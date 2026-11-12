@@ -1,0 +1,413 @@
+/** Task detail body shared by the project task drawer and the bots page task drawer. */
+import { useMemo, useState, type ReactNode } from 'react';
+import type { Feedback, Project, Task } from '@ea/shared';
+import { projectsApi, tasksApi } from './api.ts';
+import { errorText } from './api.ts';
+import { relativeTime, shortId, useMutate } from './data.ts';
+import { useToast } from './toast.ts';
+import {
+  ApprovalStatusBadge,
+  Badge,
+  BotKindBadge,
+  Checkbox,
+  EmptyState,
+  FeedbackKindBadge,
+  FeedbackStatusBadge,
+  Field,
+  InlineError,
+  KVList,
+  MetaDot,
+  Select,
+  TaskStatusBadge,
+  TextArea,
+  TextInput,
+  TimeAgo,
+} from './components.ts';
+
+type ControlMode = 'interrupt' | 'steer' | 'revise' | 'reassign' | null;
+
+const STATUS_OPTIONS = [
+  { value: 'todo', label: '待办' },
+  { value: 'ready', label: '就绪' },
+  { value: 'running', label: '进行中' },
+  { value: 'waiting_input', label: '等待输入' },
+  { value: 'review', label: '待验收' },
+  { value: 'done', label: '已完成' },
+  { value: 'failed', label: '失败' },
+  { value: 'cancelled', label: '已取消' },
+];
+
+export function TaskDetailContent({
+  task,
+  project,
+  members,
+  feedbacks,
+  readOnly = false,
+  degraded = false,
+  onRefresh,
+}: {
+  task: Task;
+  project?: Project;
+  members: Array<{ id: string; name: string; kind: 'lead' | 'worker' }>;
+  feedbacks: Feedback[];
+  readOnly?: boolean;
+  degraded?: boolean;
+  onRefresh?: () => void;
+}): ReactNode {
+  const toast = useToast();
+  const { pending, run } = useMutate();
+  const [mode, setMode] = useState<ControlMode>(null);
+  const [error, setError] = useState<string | undefined>();
+
+  // control form state
+  const [reason, setReason] = useState('用户要求停止');
+  const [clearInbox, setClearInbox] = useState(false);
+  const [steerText, setSteerText] = useState('');
+  const [reviseBrief, setReviseBrief] = useState(task.brief);
+  const [reviseAcceptance, setReviseAcceptance] = useState(task.acceptance.join('\n'));
+  const [reviseMessage, setReviseMessage] = useState('');
+  const [reassignTo, setReassignTo] = useState(task.assigneeBotId ?? members[0]?.id ?? '');
+
+  const taskFeedback = useMemo(() => feedbacks.filter((item) => item.taskId === task.id), [feedbacks, task.id]);
+  const assignee = members.find((member) => member.id === task.assigneeBotId);
+  const controlsDisabled = readOnly || degraded;
+
+  const close = () => {
+    setMode(null);
+    setError(undefined);
+  };
+
+  const after = (message: string) => {
+    toast.push('ok', message);
+    close();
+    onRefresh?.();
+  };
+
+  const submitInterrupt = () =>
+    run('interrupt', () => tasksApi.interrupt(task.id, { reason, clearInbox }), {
+      onSuccess: (updated) => after(`任务已停止（${updated.status}）`),
+      onError: (message) => setError(message),
+    });
+
+  const submitSteer = () =>
+    run('steer', () => tasksApi.steer(task.id, { message: steerText.trim(), actor: 'user' }), {
+      onSuccess: () => {
+        setSteerText('');
+        after('追加指令已发送，Host 会转达给负责的工作 Bot');
+      },
+      onError: (message) => setError(message),
+    });
+
+  const submitRevise = () =>
+    run('revise', () => tasksApi.revise(task.id, {
+      brief: reviseBrief.trim() || undefined,
+      acceptance: reviseAcceptance.split('\n').map((line) => line.trim()).filter(Boolean),
+      message: reviseMessage.trim() || undefined,
+      actor: 'user',
+    }), {
+      onSuccess: () => after('任务书已修订，历史修订已保留'),
+      onError: (message) => setError(message),
+    });
+
+  const submitReassign = () =>
+    run('reassign', () => tasksApi.reassign(task.id, reassignTo), {
+      onSuccess: (updated) => after(`已重派给 ${members.find((member) => member.id === updated.assigneeBotId)?.name ?? updated.assigneeBotId}`),
+      onError: (message) => setError(message),
+    });
+
+  const submitStatus = (status: string) =>
+    run('status', () => tasksApi.patch(task.id, { status: status as Task['status'] }), {
+      onSuccess: (updated) => {
+        toast.push('ok', `任务状态已更新为 ${updated.status}`);
+        onRefresh?.();
+      },
+      onError: (message) => toast.push('err', message),
+    });
+
+  const ack = (feedback: Feedback) =>
+    run(`ack-${feedback.id}`, () => projectsApi.ackFeedback(task.projectId, feedback.id), {
+      onSuccess: () => {
+        toast.push('ok', '反馈已标记处理');
+        onRefresh?.();
+      },
+      onError: (message) => toast.push('err', message),
+    });
+
+  return (
+    <div className="ea-task-detail">
+      <div className="ea-task-summary">
+        <div className="ea-task-summary-head">
+          <TaskStatusBadge status={task.status} />
+          <Badge tone={task.priority === 'urgent' ? 'danger' : task.priority === 'high' ? 'warn' : 'muted'}>
+            {task.priority === 'urgent' ? '紧急' : task.priority === 'high' ? '高优先级' : task.priority === 'low' ? '低优先级' : '普通'}
+          </Badge>
+          {task.reworkCount > 0 ? <Badge tone="warn">返工 {task.reworkCount}/{task.maxRework}</Badge> : null}
+          {task.approvals.length > 0 ? <Badge tone="purple">{task.approvals.length} 个审批</Badge> : null}
+        </div>
+        <div className="ea-task-meta">
+          <span>
+            负责人：{assignee ? <>{assignee.name} <BotKindBadge kind={assignee.kind} /></> : <span className="ea-muted">未指派</span>}
+          </span>
+          <MetaDot />
+          <span>更新 <TimeAgo iso={task.updatedAt} /></span>
+          {project ? (<><MetaDot /><span>{project.name}</span></>) : null}
+          <MetaDot />
+          <span className="ea-mono">{shortId(task.id)}</span>
+        </div>
+      </div>
+
+      {controlsDisabled ? (
+        <div className="ea-banner ea-banner-muted">
+          {degraded
+            ? '演示数据模式下控制按钮不可用；Host 接入后即可停止、追加、修订与重派。'
+            : '此任务为只读视图。控制操作请在项目 → 任务中执行。'}
+        </div>
+      ) : (
+        <div className="ea-control-panel">
+          <div className="ea-control-buttons">
+            <button className={`ea-btn ea-btn-sm${mode === 'interrupt' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'interrupt' ? null : 'interrupt'); setError(undefined); }}>
+              停止任务
+            </button>
+            <button className={`ea-btn ea-btn-sm${mode === 'steer' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'steer' ? null : 'steer'); setError(undefined); }}>
+              追加指令
+            </button>
+            <button className={`ea-btn ea-btn-sm${mode === 'revise' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'revise' ? null : 'revise'); setError(undefined); }}>
+              改任务书
+            </button>
+            <button className={`ea-btn ea-btn-sm${mode === 'reassign' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'reassign' ? null : 'reassign'); setError(undefined); }}>
+              重派
+            </button>
+            <div className="ea-control-status">
+              <span className="ea-muted">状态</span>
+              <Select
+                value={task.status}
+                onChange={(value) => { if (value !== task.status) void submitStatus(value); }}
+                options={STATUS_OPTIONS}
+                disabled={pending === 'status'}
+              />
+            </div>
+          </div>
+          <p className="ea-control-hint">
+            停止 / 追加 / 修订 / 重派是控制面动作，直接写任务状态并给主 Bot 一条系统事件；这里不是工作 Bot 的聊天框。
+          </p>
+
+          {mode === 'interrupt' ? (
+            <div className="ea-control-form">
+              <Field label="停止原因">
+                <TextInput value={reason} onChange={setReason} placeholder="例如：方向变了，先停一下" />
+              </Field>
+              <Checkbox checked={clearInbox} onChange={setClearInbox} label="同时清空该任务会话的待处理消息" />
+              <div className="ea-control-actions">
+                <button className="ea-btn ea-btn-danger" onClick={() => void submitInterrupt()} disabled={pending === 'interrupt'}>
+                  {pending === 'interrupt' ? '停止中…' : '确认停止'}
+                </button>
+                <button className="ea-btn" onClick={close}>取消</button>
+              </div>
+            </div>
+          ) : null}
+
+          {mode === 'steer' ? (
+            <div className="ea-control-form">
+              <Field label="追加指令（会作为 followup 转给负责的工作 Bot）">
+                <TextArea value={steerText} onChange={setSteerText} rows={3} placeholder="例如：先只做访谈记录，不要写方案。" />
+              </Field>
+              <div className="ea-control-actions">
+                <button className="ea-btn ea-btn-primary" onClick={() => void submitSteer()} disabled={!steerText.trim() || pending === 'steer'}>
+                  {pending === 'steer' ? '发送中…' : '发送追加指令'}
+                </button>
+                <button className="ea-btn" onClick={close}>取消</button>
+              </div>
+            </div>
+          ) : null}
+
+          {mode === 'revise' ? (
+            <div className="ea-control-form">
+              <Field label="任务书" hint="修订会保留历史版本，并通知负责人。">
+                <TextArea value={reviseBrief} onChange={setReviseBrief} rows={4} />
+              </Field>
+              <Field label="验收标准（每行一条）">
+                <TextArea value={reviseAcceptance} onChange={setReviseAcceptance} rows={3} />
+              </Field>
+              <Field label="修订说明（可选）">
+                <TextArea value={reviseMessage} onChange={setReviseMessage} rows={2} placeholder="给负责人的说明" />
+              </Field>
+              <div className="ea-control-actions">
+                <button className="ea-btn ea-btn-primary" onClick={() => void submitRevise()} disabled={!reviseBrief.trim() || pending === 'revise'}>
+                  {pending === 'revise' ? '保存中…' : '保存修订'}
+                </button>
+                <button className="ea-btn" onClick={close}>取消</button>
+              </div>
+            </div>
+          ) : null}
+
+          {mode === 'reassign' ? (
+            <div className="ea-control-form">
+              <Field label="重派给">
+                <Select
+                  value={reassignTo}
+                  onChange={setReassignTo}
+                  options={members.map((member) => ({ value: member.id, label: `${member.name}（${member.kind === 'lead' ? '主 Bot' : '工作 Bot'}）` }))}
+                />
+              </Field>
+              <div className="ea-control-actions">
+                <button className="ea-btn ea-btn-primary" onClick={() => void submitReassign()} disabled={!reassignTo || pending === 'reassign'}>
+                  {pending === 'reassign' ? '重派中…' : '确认重派'}
+                </button>
+                <button className="ea-btn" onClick={close}>取消</button>
+              </div>
+            </div>
+          ) : null}
+
+          <InlineError message={error} />
+        </div>
+      )}
+
+      <section className="ea-task-section">
+        <h3 className="ea-task-section-title">任务书</h3>
+        <div className="ea-pre-wrap ea-task-brief">{task.brief}</div>
+      </section>
+
+      <section className="ea-task-section">
+        <h3 className="ea-task-section-title">验收标准</h3>
+        {task.acceptance.length === 0 ? (
+          <p className="ea-muted">未填写验收标准。</p>
+        ) : (
+          <ul className="ea-check-list">
+            {task.acceptance.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {task.dependsOn.length > 0 ? (
+        <section className="ea-task-section">
+          <h3 className="ea-task-section-title">依赖任务</h3>
+          <div className="ea-chip-row">
+            {task.dependsOn.map((id) => (
+              <span className="ea-chip ea-mono" key={id}>{shortId(id)}</span>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {task.result ? (
+        <section className="ea-task-section">
+          <h3 className="ea-task-section-title">执行结果 <Badge tone={task.result.status === 'completed' ? 'ok' : task.result.status === 'blocked' ? 'warn' : 'danger'}>{task.result.status === 'completed' ? '已完成' : task.result.status === 'blocked' ? '阻塞' : '失败'}</Badge></h3>
+          <div className="ea-result-card">
+            <p className="ea-result-summary">{task.result.summary || '（未填写摘要）'}</p>
+            {task.result.output ? <pre className="ea-result-output">{task.result.output}</pre> : null}
+            {task.result.evidence.length > 0 ? (
+              <div className="ea-result-list">
+                <span className="ea-field-label">证据</span>
+                {task.result.evidence.map((item) => <code className="ea-code" key={item}>{item}</code>)}
+              </div>
+            ) : null}
+            {task.result.artifacts.length > 0 ? (
+              <div className="ea-result-list">
+                <span className="ea-field-label">产物</span>
+                {task.result.artifacts.map((item) => <code className="ea-code" key={item}>{item}</code>)}
+              </div>
+            ) : null}
+            {task.result.completedAt ? <div className="ea-muted">完成于 <TimeAgo iso={task.result.completedAt} /></div> : null}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="ea-task-section">
+        <h3 className="ea-task-section-title">执行反馈（只读）</h3>
+        {taskFeedback.length === 0 ? (
+          <p className="ea-muted">还没有该任务的执行反馈。工作 Bot 的进展 / 交付 / 阻塞会出现在这里和项目时间线。</p>
+        ) : (
+          <div className="ea-feedback-list">
+            {taskFeedback.map((item) => (
+              <article className="ea-feedback-card" key={item.id}>
+                <header className="ea-feedback-head">
+                  <FeedbackKindBadge kind={item.kind} />
+                  <FeedbackStatusBadge status={item.status} />
+                  {item.requiresAttention ? <Badge tone="warn">需要关注</Badge> : null}
+                  <TimeAgo iso={item.createdAt} />
+                </header>
+                <div className="ea-feedback-content">{item.content}</div>
+                {item.evidence.length > 0 ? (
+                  <div className="ea-chip-row">
+                    {item.evidence.map((evidence) => <code className="ea-code" key={evidence}>{evidence}</code>)}
+                  </div>
+                ) : null}
+                {!readOnly && !degraded && item.status !== 'handled' && item.status !== 'closed' ? (
+                  <button className="ea-btn ea-btn-xs" onClick={() => void ack(item)} disabled={pending === `ack-${item.id}`}>
+                    {pending === `ack-${item.id}` ? '处理中…' : '标记已处理'}
+                  </button>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {task.revisions.length > 0 ? (
+        <section className="ea-task-section">
+          <h3 className="ea-task-section-title">修订历史</h3>
+          <div className="ea-timeline-mini">
+            {[...task.revisions].reverse().map((revision) => (
+              <div className="ea-revision" key={revision.id}>
+                <div className="ea-revision-head">
+                  <Badge tone={revision.actor === 'user' ? 'info' : 'default'}>{revision.actor === 'user' ? '用户' : '主 Bot'}</Badge>
+                  <TimeAgo iso={revision.createdAt} />
+                </div>
+                <div className="ea-pre-wrap">{revision.brief}</div>
+                {revision.acceptance.length > 0 ? (
+                  <ul className="ea-check-list">
+                    {revision.acceptance.map((item, index) => <li key={index}>{item}</li>)}
+                  </ul>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {task.artifacts.length > 0 ? (
+        <section className="ea-task-section">
+          <h3 className="ea-task-section-title">任务产物</h3>
+          <div className="ea-chip-row">
+            {task.artifacts.map((item) => <code className="ea-code" key={item}>{item}</code>)}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="ea-task-section">
+        <h3 className="ea-task-section-title">元数据</h3>
+        <KVList
+          items={[
+            { key: 'id', label: '任务 ID', value: task.id, mono: true },
+            { key: 'project', label: '项目', value: project?.name ?? task.projectId },
+            { key: 'assignee', label: '负责人', value: assignee?.name ?? task.assigneeBotId ?? '未指派' },
+            { key: 'session', label: '会话', value: task.sessionId ?? '—', mono: true },
+            { key: 'created', label: '创建', value: `${relativeTime(task.createdAt)}（${task.createdBy === 'user' ? '用户' : '主 Bot'}）` },
+            { key: 'updated', label: '更新', value: relativeTime(task.updatedAt) },
+            { key: 'approvals', label: '关联审批', value: task.approvals.length === 0 ? '—' : task.approvals.map((id) => <span className="ea-chip ea-mono" key={id}>{shortId(id)}</span>) },
+          ]}
+        />
+      </section>
+    </div>
+  );
+}
+
+/** Compact feedback preview used in overview / bot pages. */
+export function FeedbackMini({ item }: { item: Feedback }): ReactNode {
+  return (
+    <div className="ea-feedback-mini">
+      <div className="ea-feedback-head">
+        <FeedbackKindBadge kind={item.kind} />
+        <Badge tone="default">{item.authorBotId}</Badge>
+        <TimeAgo iso={item.createdAt} />
+      </div>
+      <div className="ea-feedback-content">{item.content}</div>
+    </div>
+  );
+}
+
+export function ApprovalInlineStatus({ status }: { status?: string }): ReactNode {
+  return <ApprovalStatusBadge status={status} />;
+}

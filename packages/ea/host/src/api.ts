@@ -1,0 +1,554 @@
+/**
+ * /enterprise HTTP API. Routes follow docs/CONTRACTS.md. Local mode relies on
+ * the loopback listener; remote auth is a later milestone.
+ */
+import {
+  ApprovalDecisionSchema,
+  BotCreateSchema,
+  BotPatchSchema,
+  MemoryCreateSchema,
+  ProjectCreateSchema,
+  ProjectPatchSchema,
+  TaskCreateSchema,
+  TaskInterruptSchema,
+  TaskPatchSchema,
+  TaskReviseSchema,
+  TaskSteerSchema,
+  TriggerCreateSchema,
+  TriggerSchema,
+  UserMessageCreateSchema,
+  type Project,
+  type Task,
+  type Trigger,
+} from '@ea/shared';
+import type { CordisContextLike, Disposer, HttpRequestLike, HttpResponseLike } from './dsh.ts';
+import { makeId, nowIso, type EnterpriseStore } from './store.ts';
+import type { AgentOrchestrator } from './services/agents.ts';
+import type { ApprovalService } from './services/approvals.ts';
+import type { ProjectConversationService } from './services/conversation.ts';
+import type { FeedbackService } from './services/feedback.ts';
+import type { AuditService, ProjectMemoryService } from './services/memory.ts';
+import type { ProjectService } from './services/projects.ts';
+import type { TaskService } from './services/tasks.ts';
+import type { TriggerService } from './services/triggers.ts';
+import type { OntologyRuntimeLike } from './ontology-contract.ts';
+
+export interface ApiDeps {
+  ctx: CordisContextLike;
+  store: EnterpriseStore;
+  projects: ProjectService;
+  tasks: TaskService;
+  conversation: ProjectConversationService;
+  feedback: FeedbackService;
+  memory: ProjectMemoryService;
+  approvals: ApprovalService;
+  orchestrator: AgentOrchestrator;
+  audit: AuditService;
+  ontology?: OntologyRuntimeLike;
+  triggers?: TriggerService;
+  version: string;
+  startedAt: string;
+  log?: (...args: unknown[]) => void;
+}
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function sendJson(res: HttpResponseLike, status: number, body: unknown): void {
+  res.statusCode = status;
+  res.setHeader('content-type', 'application/json; charset=utf-8');
+  res.setHeader('cache-control', 'no-store');
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req: HttpRequestLike): Promise<Record<string, unknown>> {
+  const stream = req as unknown as AsyncIterable<Uint8Array>;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for await (const chunk of stream) {
+    total += chunk.byteLength;
+    if (total > 2 * 1024 * 1024) throw new HttpError(413, 'PAYLOAD_TOO_LARGE', 'Request body too large');
+    chunks.push(chunk);
+  }
+  if (chunks.length === 0) return {};
+  const text = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString('utf8');
+  if (!text.trim()) return {};
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('body must be a JSON object');
+    }
+    return parsed as Record<string, unknown>;
+  } catch (error) {
+    throw new HttpError(400, 'INVALID_JSON', error instanceof Error ? error.message : 'Invalid JSON');
+  }
+}
+
+function parse(schema: { safeParse: (value: unknown) => { success: boolean; data?: unknown; error?: { issues: unknown } } }, value: unknown): unknown {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'Request validation failed');
+  }
+  return result.data;
+}
+
+export function installEnterpriseApi(ctx: CordisContextLike, deps: ApiDeps): Disposer | undefined {
+  if (typeof ctx.inject === 'function') {
+    // The webServer seam may not be ready when this plugin loads.
+    ctx.inject(['webServer'], (webCtx: CordisContextLike) => {
+      if (typeof webCtx.effect === 'function') {
+        webCtx.effect(() => registerRoutes(webCtx, deps), 'ea-host: enterprise api');
+      } else {
+        registerRoutes(webCtx, deps);
+      }
+    });
+    return undefined;
+  }
+  return registerRoutes(ctx, deps);
+}
+
+function registerRoutes(ctx: CordisContextLike, deps: ApiDeps): Disposer | undefined {
+  const webServer = ctx.webServer;
+  if (!webServer) return undefined;
+  const handler = async (req: HttpRequestLike, res: HttpResponseLike): Promise<void> => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const path = url.pathname.startsWith('/enterprise') ? url.pathname.slice('/enterprise'.length) : url.pathname;
+    const method = (req.method ?? 'GET').toUpperCase();
+    try {
+      await route(method, path, url, req, res, deps);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        sendJson(res, error.status, { code: error.code, message: error.message });
+      } else {
+        deps.log?.('enterprise api error', error);
+        sendJson(res, 500, { code: 'INTERNAL_ERROR', message: error instanceof Error ? error.message : String(error) });
+      }
+    }
+  };
+  return webServer.register({ kind: 'prefix', path: '/enterprise', handler });
+}
+
+function findProject(deps: ApiDeps, id: string): Project {
+  const project = deps.store.getProject(id);
+  if (!project) throw new HttpError(404, 'PROJECT_NOT_FOUND', `Unknown project: ${id}`);
+  return project;
+}
+
+function findTask(deps: ApiDeps, taskId: string): { project: Project; task: Task } {
+  for (const project of deps.store.listProjects()) {
+    const task = deps.store.getTask(project.id, taskId);
+    if (task) return { project, task };
+  }
+  throw new HttpError(404, 'TASK_NOT_FOUND', `Unknown task: ${taskId}`);
+}
+
+async function route(
+  method: string,
+  path: string,
+  url: URL,
+  req: HttpRequestLike,
+  res: HttpResponseLike,
+  deps: ApiDeps,
+): Promise<void> {
+  const segments = path.split('/').filter(Boolean);
+  const query = url.searchParams;
+
+  /* debug (explicitly enabled for development only) */
+  if (process.env.EA_DEBUG === '1' && method === 'GET' && path === '/api/debug/agents') {
+    sendJson(res, 200, { items: deps.orchestrator.debugLive() });
+    return;
+  }
+
+  /* health */
+  if (method === 'GET' && path === '/api/health') {
+    sendJson(res, 200, {
+      ok: true,
+      service: '@ea/host',
+      version: deps.version,
+      startedAt: deps.startedAt,
+      uptimeSeconds: Math.round((Date.now() - Date.parse(deps.startedAt)) / 1000),
+    });
+    return;
+  }
+  if (method === 'GET' && path === '/api/ping') {
+    sendJson(res, 200, { ok: true, pong: nowIso() });
+    return;
+  }
+
+  /* bots */
+  if (segments[0] === 'api' && segments[1] === 'bots') {
+    // Session→Bot links resolve the on-screen Bot for the right Sidebar; they
+    // must precede the single-bot route, which would read `session-links` as an id.
+    if (segments.length === 3 && segments[2] === 'session-links' && method === 'GET') {
+      sendJson(res, 200, {
+        items: deps.store.listSessionLinks().map((link) => ({
+          sessionId: link.sessionId,
+          botId: link.botId,
+          kind: link.kind,
+          projectId: link.projectId ?? null,
+        })),
+      });
+      return;
+    }
+    if (segments.length === 2 && method === 'GET') {
+      sendJson(res, 200, { items: deps.store.allBots() });
+      return;
+    }
+    if (segments.length === 2 && method === 'POST') {
+      const input = parse(BotCreateSchema, await readBody(req)) as Record<string, unknown>;
+      const bot = deps.store.createBot({
+        name: String(input.name ?? '未命名 Bot'),
+        kind: (input.kind as 'lead' | 'worker') ?? 'worker',
+        role: String(input.role ?? '工作 Bot'),
+        persona: String(input.persona ?? '你是一个企业工作 Bot。'),
+        avatar: input.avatar ? String(input.avatar) : undefined,
+        model: (input.model as never) ?? { provider: 'deepseek-official', model: 'deepseek-chat' },
+        toolPolicy: (input.toolPolicy as never) ?? { allow: '*', deny: [] },
+        knowledgeScopes: (input.knowledgeScopes as string[]) ?? [],
+        approvalPolicy: (input.approvalPolicy as never) ?? 'inherit',
+        maxStepsPerTask: Number(input.maxStepsPerTask ?? 40),
+        enabled: input.enabled !== false,
+        ...(typeof input.avatarColor === 'string' ? { avatarColor: input.avatarColor } : {}),
+        ...(typeof input.activity === 'string' ? { activity: input.activity } : {}),
+        ...(typeof input.profile === 'string' ? { profile: input.profile } : {}),
+        ...(Array.isArray(input.routines) ? { routines: input.routines as never } : {}),
+        ...(Array.isArray(input.library) ? { library: input.library as never } : {}),
+      });
+      sendJson(res, 200, bot);
+      return;
+    }
+    if (segments.length === 3 && (method === 'GET' || method === 'PATCH' || method === 'DELETE')) {
+      const bot = deps.store.getBot(segments[2]!);
+      if (!bot) throw new HttpError(404, 'BOT_NOT_FOUND', 'Unknown bot');
+      if (method === 'GET') {
+        sendJson(res, 200, bot);
+        return;
+      }
+      if (method === 'DELETE') {
+        const next = deps.store.updateBot(bot.id, { enabled: false });
+        sendJson(res, 200, { ok: true, bot: next });
+        return;
+      }
+      const patch = parse(BotPatchSchema, await readBody(req)) as Record<string, unknown>;
+      const next = deps.store.updateBot(bot.id, patch as never);
+      sendJson(res, 200, next);
+      return;
+    }
+    if (segments.length === 4 && segments[2] && segments[3] === 'session' && method === 'POST') {
+      const bot = deps.store.getBot(segments[2]!);
+      if (!bot) throw new HttpError(404, 'BOT_NOT_FOUND', 'Unknown bot');
+      const existing = deps.store.listSessionLinks().filter((link) => link.kind === 'personal' && link.botId === bot.id);
+      const { sessionId } = await deps.orchestrator.ensurePersonalSession(bot);
+      sendJson(res, 200, { sessionId, created: existing.length === 0 });
+      return;
+    }
+    if (segments.length === 5 && segments[2] && segments[3] === 'routines' && segments[4] && method === 'PATCH') {
+      const bot = deps.store.getBot(segments[2]!);
+      if (!bot) throw new HttpError(404, 'BOT_NOT_FOUND', 'Unknown bot');
+      const routineId = segments[4]!;
+      const routine = bot.routines.find((item) => item.id === routineId);
+      if (!routine) throw new HttpError(404, 'ROUTINE_NOT_FOUND', `Unknown routine: ${routineId}`);
+      const body = await readBody(req);
+      const enabled = body.enabled === true;
+      const next = deps.store.updateBot(bot.id, {
+        routines: bot.routines.map((item) => (item.id === routineId ? { ...item, enabled } : item)),
+      });
+      if (!next) throw new HttpError(500, 'BOT_UPDATE_FAILED', 'Routine update failed');
+      sendJson(res, 200, next);
+      return;
+    }
+    if (segments.length === 4 && segments[2] && segments[3] === 'sessions' && method === 'GET') {
+      sendJson(res, 200, {
+        items: deps.store
+          .listSessionLinks()
+          .filter((link) => link.botId === segments[2] && link.kind === 'personal')
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      });
+      return;
+    }
+  }
+
+  /* projects */
+  if (segments[0] === 'api' && segments[1] === 'projects') {
+    if (segments.length === 2 && method === 'GET') {
+      sendJson(res, 200, { items: deps.projects.list() });
+      return;
+    }
+    if (segments.length === 2 && method === 'POST') {
+      const input = parse(ProjectCreateSchema, await readBody(req)) as never;
+      const project = await deps.projects.create(input, 'user');
+      sendJson(res, 200, project);
+      return;
+    }
+    if (segments.length >= 3 && segments[2]) {
+      const project = findProject(deps, segments[2]);
+      if (segments.length === 3 && method === 'GET') {
+        sendJson(res, 200, project);
+        return;
+      }
+      if (segments.length === 3 && method === 'PATCH') {
+        const patch = parse(ProjectPatchSchema, await readBody(req)) as never;
+        sendJson(res, 200, await deps.projects.update(project, patch));
+        return;
+      }
+      if (segments.length === 4 && segments[3] === 'members' && method === 'GET') {
+        sendJson(res, 200, { items: deps.projects.members(project) });
+        return;
+      }
+      if (segments.length === 4 && segments[3] === 'tasks') {
+        if (method === 'GET') {
+          sendJson(res, 200, { items: deps.tasks.list(project) });
+          return;
+        }
+        if (method === 'POST') {
+          const input = parse(TaskCreateSchema, await readBody(req)) as never;
+          const task = deps.tasks.create(project, input, 'lead');
+          if ((input as { assigneeBotId?: string }).assigneeBotId) {
+            const assigned = await deps.tasks.assign(project, task.id, (input as { assigneeBotId: string }).assigneeBotId, 'lead');
+            sendJson(res, 200, assigned);
+            return;
+          }
+          sendJson(res, 200, task);
+          return;
+        }
+      }
+      if (segments.length === 4 && segments[3] === 'feed' && method === 'GET') {
+        sendJson(res, 200, {
+          items: deps.conversation.listFeed(project.id, {
+            limit: Number(query.get('limit') ?? 100),
+            before: query.get('before') ?? undefined,
+          }),
+        });
+        return;
+      }
+      if (segments.length === 4 && segments[3] === 'receipts' && method === 'GET') {
+        sendJson(res, 200, {
+          items: deps.conversation.listReceipts(project.id).slice(0, Number(query.get('limit') ?? 100)),
+        });
+        return;
+      }
+      if (segments.length === 4 && segments[3] === 'memory') {
+        if (method === 'GET') {
+          sendJson(res, 200, { items: deps.memory.list(project.id, Number(query.get('limit') ?? 100)) });
+          return;
+        }
+        if (method === 'POST') {
+          const input = parse(MemoryCreateSchema, await readBody(req)) as never;
+          sendJson(res, 200, deps.memory.add(project, input, {}));
+          return;
+        }
+      }
+      if (segments.length === 4 && segments[3] === 'messages' && method === 'POST') {
+        const input = parse(UserMessageCreateSchema, await readBody(req)) as never;
+        sendJson(res, 200, await deps.conversation.postUserMessage(project, input));
+        return;
+      }
+      if (segments.length === 6 && segments[3] === 'feedback' && segments[5] === 'ack' && method === 'POST') {
+        const feedback = deps.feedback.ack(project.id, segments[4]!);
+        if (!feedback) throw new HttpError(404, 'FEEDBACK_NOT_FOUND', 'Unknown feedback');
+        sendJson(res, 200, feedback);
+        return;
+      }
+      if (segments.length === 4 && segments[3] === 'approvals' && method === 'GET') {
+        sendJson(res, 200, { items: deps.approvals.list({ projectId: project.id }) });
+        return;
+      }
+    }
+  }
+
+  /* tasks by id */
+  if (segments[0] === 'api' && segments[1] === 'tasks' && segments[2]) {
+    const { project, task } = findTask(deps, segments[2]);
+    if (segments.length === 3 && method === 'GET') {
+      sendJson(res, 200, task);
+      return;
+    }
+    if (segments.length === 3 && method === 'PATCH') {
+      const patch = parse(TaskPatchSchema, await readBody(req)) as never;
+      sendJson(res, 200, await deps.tasks.update(project, task.id, patch, 'lead'));
+      return;
+    }
+    if (segments.length === 4) {
+      const action = segments[3];
+      if (action === 'interrupt' && method === 'POST') {
+        const input = parse(TaskInterruptSchema, await readBody(req)) as never;
+        sendJson(res, 200, await deps.tasks.interrupt(project, task.id, input, 'user'));
+        return;
+      }
+      if (action === 'steer' && method === 'POST') {
+        const input = parse(TaskSteerSchema, await readBody(req)) as never;
+        sendJson(res, 200, await deps.tasks.steer(project, task.id, input));
+        return;
+      }
+      if (action === 'revise' && method === 'POST') {
+        const input = parse(TaskReviseSchema, await readBody(req)) as never;
+        sendJson(res, 200, await deps.tasks.revise(project, task.id, input));
+        return;
+      }
+      if (action === 'reassign' && method === 'POST') {
+        const body = await readBody(req);
+        const botId = String(body.assigneeBotId ?? '');
+        if (!botId) throw new HttpError(400, 'ASSIGNEE_REQUIRED', 'assigneeBotId required');
+        sendJson(res, 200, await deps.tasks.reassign(project, task.id, botId, 'user'));
+        return;
+      }
+    }
+  }
+
+  /* approvals */
+  if (segments[0] === 'api' && segments[1] === 'approvals') {
+    if (segments.length === 2 && method === 'GET') {
+      sendJson(res, 200, {
+        items: deps.approvals.list({
+          projectId: query.get('projectId') ?? undefined,
+          status: query.get('status') ?? undefined,
+        }),
+      });
+      return;
+    }
+    if (segments.length === 3 && method === 'GET') {
+      const approval = deps.approvals.get(segments[2]!);
+      if (!approval) throw new HttpError(404, 'APPROVAL_NOT_FOUND', 'Unknown approval');
+      sendJson(res, 200, approval);
+      return;
+    }
+    if (segments.length === 4 && segments[3] === 'decide' && method === 'POST') {
+      const input = parse(ApprovalDecisionSchema, await readBody(req)) as never;
+      sendJson(res, 200, await deps.approvals.decide(segments[2]!, input));
+      return;
+    }
+  }
+
+  /* ontology */
+  if (segments[0] === 'api' && segments[1] === 'ontology') {
+    if (!deps.ontology) throw new HttpError(503, 'ONTOLOGY_UNAVAILABLE', 'Ontology runtime is not loaded');
+    if (segments.length === 2 && method === 'GET') {
+      sendJson(res, 200, { items: await deps.ontology.listDomains() });
+      return;
+    }
+    if (segments.length >= 3 && segments[2]) {
+      const domain = segments[2];
+      if (segments.length === 3 && method === 'GET') {
+        const schema = await deps.ontology.getSchema(domain);
+        const domains = await deps.ontology.listDomains();
+        const summary = domains.find((item) => item.id === domain);
+        sendJson(res, 200, { domain, version: summary?.version ?? 1, schema });
+        return;
+      }
+      if (segments.length === 4 && segments[3] === 'validate' && method === 'POST') {
+        const body = await readBody(req);
+        sendJson(res, 200, await deps.ontology.validate(domain, body.schema as Record<string, unknown> | undefined));
+        return;
+      }
+      if (segments.length === 4 && segments[3] === 'publish' && method === 'POST') {
+        const body = await readBody(req);
+        sendJson(res, 200, await deps.ontology.publish(domain, body.schema as Record<string, unknown> | undefined));
+        return;
+      }
+      if (segments.length === 4 && segments[3] === 'instances' && method === 'GET') {
+        sendJson(res, 200, {
+          items: await deps.ontology.search(
+            domain,
+            query.get('type') ?? '*',
+            query.get('q') ?? '',
+            Number(query.get('limit') ?? 50),
+          ),
+        });
+        return;
+      }
+    }
+  }
+
+  /* triggers */
+  if (segments[0] === 'api' && segments[1] === 'triggers') {
+    if (segments.length === 2 && method === 'GET') {
+      sendJson(res, 200, { items: deps.store.listTriggers() });
+      return;
+    }
+    if (segments.length === 2 && method === 'POST') {
+      const input = parse(TriggerCreateSchema, await readBody(req)) as Record<string, unknown>;
+      const now = nowIso();
+      const trigger = TriggerSchema.parse({
+        ...input,
+        id: makeId('trg'),
+        createdAt: now,
+        updatedAt: now,
+      });
+      sendJson(res, 200, deps.store.createTrigger(trigger));
+      return;
+    }
+    if (segments.length === 3 && (method === 'PATCH' || method === 'GET')) {
+      const trigger = deps.store.listTriggers().find((item) => item.id === segments[2]);
+      if (!trigger) throw new HttpError(404, 'TRIGGER_NOT_FOUND', 'Unknown trigger');
+      if (method === 'GET') {
+        sendJson(res, 200, trigger);
+        return;
+      }
+      const patch = await readBody(req);
+      sendJson(res, 200, deps.store.updateTrigger(trigger.id, patch as never));
+      return;
+    }
+    if (segments.length === 4 && segments[3] === 'run' && method === 'POST') {
+      const trigger = deps.store.listTriggers().find((item) => item.id === segments[2]);
+      if (!trigger) throw new HttpError(404, 'TRIGGER_NOT_FOUND', 'Unknown trigger');
+      const result = deps.triggers ? await deps.triggers.run(trigger, 'manual') : await runTrigger(deps, trigger);
+      deps.store.updateTrigger(trigger.id, { lastRunAt: nowIso(), lastResult: JSON.stringify(result).slice(0, 1000) });
+      sendJson(res, 200, { ok: true, result });
+      return;
+    }
+  }
+
+  /* receipts retry */
+  if (segments[0] === 'api' && segments[1] === 'receipts' && segments[3] === 'retry' && method === 'POST') {
+    const receipt = deps.store.listReceipts().find((item) => item.id === segments[2]);
+    if (!receipt) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'Unknown receipt');
+    const project = findProject(deps, receipt.projectId);
+    sendJson(res, 200, await deps.conversation.retryReceipt(project, receipt));
+    return;
+  }
+
+  /* audit */
+  if (method === 'GET' && segments[0] === 'api' && segments[1] === 'audit') {
+    sendJson(res, 200, { items: deps.audit.list(Number(query.get('limit') ?? 200)) });
+    return;
+  }
+
+  throw new HttpError(404, 'NOT_FOUND', `Unknown enterprise API route: ${method} ${path}`);
+}
+
+async function runTrigger(deps: ApiDeps, trigger: Trigger): Promise<unknown> {
+  const action = trigger.action;
+  const project = action.projectId ? deps.store.getProject(action.projectId) : trigger.projectId ? deps.store.getProject(trigger.projectId) : undefined;
+  if (action.kind === 'create_task') {
+    if (!project) throw new HttpError(400, 'PROJECT_REQUIRED', 'Trigger create_task needs a project');
+    const task = deps.tasks.create(project, {
+      title: action.title ?? trigger.name,
+      brief: action.prompt ?? trigger.name,
+      createdBy: 'lead',
+    }, 'lead');
+    return { taskId: task.id };
+  }
+  if (action.kind === 'wake_bot') {
+    if (!project) throw new HttpError(400, 'PROJECT_REQUIRED', 'Trigger wake_bot needs a project');
+    await deps.orchestrator.wakeLeadWithInstruction(project, action.prompt ?? `[自动化] ${trigger.name}`);
+    return { woke: true };
+  }
+  if (action.kind === 'run_action') {
+    if (!deps.ontology) throw new HttpError(503, 'ONTOLOGY_UNAVAILABLE', 'Ontology runtime is not loaded');
+    const result = await deps.ontology.execute({
+      domainId: action.ontologyAction?.split(':')[0] ?? 'project-delivery',
+      action: action.ontologyAction?.split(':').slice(1).join(':') ?? action.ontologyAction ?? '',
+      params: action.params ?? {},
+      actor: { botId: action.botId, projectId: trigger.projectId ?? action.projectId },
+    });
+    return result;
+  }
+  return { notified: true };
+}

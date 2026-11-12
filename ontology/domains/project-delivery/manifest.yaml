@@ -1,0 +1,8 @@
+# project-delivery 领域清单。
+# id 必须与目录名一致，由运行时校验。
+id: project-delivery
+label: 项目交付
+description: 企业项目交付领域的核心对象、关系、动作、策略与术语表。
+version: 1
+status: draft
+owner: enterprise-agent

@@ -1,0 +1,6 @@
+# @ea/ui host half: no host behavior; the Loader entry exists so the client
+# manifest in package.json (`dsh.client`) is scanned and served.
+- insert:
+    - id: ea-ui
+      name: '@ea/ui'
+      config: {}

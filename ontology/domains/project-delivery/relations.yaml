@@ -1,0 +1,35 @@
+# 对象关系定义。
+# many-to-one 用 field 表达 from 侧外键；one-to-many 用 inverseField 表达 to 侧外键。
+relations:
+  - id: project_client
+    label: 项目所属客户
+    from: Project
+    to: Client
+    cardinality: many-to-one
+    field: clientId
+    description: Project.clientId 指向客户。
+  - id: project_tasks
+    label: 项目任务
+    from: Project
+    to: Task
+    cardinality: one-to-many
+    inverseField: projectId
+    description: 任务通过项目作用域归属项目。
+  - id: project_deliverables
+    label: 项目交付物
+    from: Project
+    to: Deliverable
+    cardinality: one-to-many
+    inverseField: projectId
+  - id: task_deliverable
+    label: 任务关联交付物
+    from: Task
+    to: Deliverable
+    cardinality: many-to-one
+    field: deliverableId
+  - id: deliverable_approvals
+    label: 交付物审批记录
+    from: Deliverable
+    to: Approval
+    cardinality: one-to-many
+    inverseField: deliverableId

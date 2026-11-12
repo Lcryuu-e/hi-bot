@@ -1,0 +1,8 @@
+# EA product overlay: adds the enterprise host plugin and the product client
+# shell to any base-backed profile. Load it with `dsh web --patch ea.overlay.yml`.
+- insert:
+    - id: ea-host
+      name: '@ea/host'
+      config: {}
+    - id: ea-ui
+      name: '@ea/ui'

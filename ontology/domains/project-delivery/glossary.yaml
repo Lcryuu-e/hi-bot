@@ -1,0 +1,28 @@
+# 领域术语表，供 Host 在提示词/UI 中展示。
+terms:
+  - term: 客户
+    aliases:
+      - Client
+      - 甲方
+    definition: 项目需求的委托方。
+    object: Client
+  - term: 项目
+    aliases:
+      - Project
+    definition: 一次交付的聚合根，绑定客户、目标与交付物。
+    object: Project
+  - term: 任务
+    aliases:
+      - Task
+    definition: 项目内由 Bot 或成员执行的工作单元。
+    object: Task
+  - term: 交付物
+    aliases:
+      - Deliverable
+    definition: 项目产出的可验收成果。
+    object: Deliverable
+  - term: 审批
+    aliases:
+      - Approval
+    definition: 中高风险动作在执行前产生的人工决策记录。
+    object: Approval

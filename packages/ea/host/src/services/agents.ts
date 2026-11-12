@@ -1,0 +1,631 @@
+/**
+ * DSH agent orchestration for enterprise sessions.
+ *
+ * One root session per purpose:
+ * - personal: a Bot's own conversation page (no project memory)
+ * - lead: a project's user-facing room; only this agent receives user messages
+ * - worker: a project task execution session; never receives user messages
+ *
+ * The orchestrator owns agent creation/resume, scoped persona injection, tool
+ * restrictions, message delivery and completion notification. Business state
+ * lives in the store; this file never invents task results.
+ */
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { LEAD_DENIED_TOOLS, type Bot, type Project, type Task } from '@ea/shared';
+import type {
+  AgentHandleLike,
+  AgentLike,
+  CordisContextLike,
+  MessageSource,
+  UserMessageInput,
+} from '../dsh.ts';
+import { makeId, nowIso, type EnterpriseStore, type SessionLink } from '../store.ts';
+import type { ProjectMemoryService } from './memory.ts';
+
+export interface OrchestratorOptions {
+  ctx: CordisContextLike;
+  store: EnterpriseStore;
+  memory: ProjectMemoryService;
+  log?: (...args: unknown[]) => void;
+  /** Called when a worker session goes idle without completing its task. */
+  onWorkerIdle?: (project: Project, task: Task) => void | Promise<void>;
+}
+
+const LEAD_DENY = new Set<string>(LEAD_DENIED_TOOLS);
+const WORKER_DENY = new Set<string>([
+  'project_create',
+  'project_update',
+  'task_create',
+  'task_assign',
+  'task_interrupt',
+  'task_steer',
+  'task_revise',
+  'task_reassign',
+  'project_feedback_read',
+  'project_feedback_ack',
+]);
+
+function textOf(content: unknown): string {
+  if (!content) return '';
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((block) => {
+        if (!block || typeof block !== 'object') return '';
+        const typed = block as { type?: string; text?: string };
+        return typed.type === 'text' && typeof typed.text === 'string' ? typed.text : '';
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  return '';
+}
+
+function nowTurnId(): string {
+  return makeId('turn');
+}
+
+export class AgentOrchestrator {
+  private readonly handles = new Map<string, AgentHandleLike>();
+  private readonly taskGenerations = new Map<string, number>();
+  private readonly ctx: CordisContextLike;
+  private readonly store: EnterpriseStore;
+  private readonly memory: ProjectMemoryService;
+  private readonly log: (...args: unknown[]) => void;
+
+  constructor(private readonly options: OrchestratorOptions) {
+    this.ctx = options.ctx;
+    this.store = options.store;
+    this.memory = options.memory;
+    this.log = options.log ?? (() => {});
+  }
+
+  installEventHooks(): void {
+    const on = this.ctx.on;
+    if (typeof on !== 'function') return;
+    on('session/event', (session: unknown, event: unknown) => {
+      try {
+        this.handleSessionEvent(session as { id?: string }, event as { type?: string; data?: unknown });
+      } catch (error) {
+        this.log('session event projection failed', error);
+      }
+    });
+    if (process.env.EA_DEBUG !== '1') return;
+    on('agent/request-error', (...args: unknown[]) => {
+      try {
+        this.log('[ea-debug] agent/request-error', args.map((arg) => {
+          if (arg instanceof Error) {
+            const cause = (arg as { cause?: unknown }).cause;
+            return {
+              message: arg.message,
+              name: arg.name,
+              cause: cause instanceof Error ? { message: cause.message, name: cause.name, stack: cause.stack } : cause,
+              stack: arg.stack,
+            };
+          }
+          return arg;
+        }));
+      } catch (error) {
+        this.log('[ea-debug] request-error logging failed', error);
+      }
+    });
+  }
+
+  private handleSessionEvent(session: { id?: string }, event: { type?: string; data?: unknown }): void {
+    if (!session.id || event?.type !== 'assistant/message') return;
+    const link = this.store.getSessionLink(session.id);
+    if (!link) return;
+    if (link.kind !== 'lead') return;
+    const data = event.data as { message?: { content?: unknown } } | undefined;
+    const text = textOf(data?.message?.content).trim();
+    if (!text) return;
+    const at = nowIso();
+    this.store.appendMessage({
+      id: makeId('msg'),
+      projectId: link.projectId!,
+      authorType: 'lead',
+      authorId: link.botId,
+      content: text,
+      createdAt: at,
+      updatedAt: at,
+    });
+    // A lead assistant message settles the oldest delivered receipt for the session.
+    const pending = this.store
+      .listReceipts()
+      .filter((receipt) => receipt.leadSessionId === session.id && (receipt.status === 'delivered' || receipt.status === 'queued'))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    if (pending[0]) {
+      this.store.updateReceipt(pending[0].id, { status: 'handled', handledAt: at });
+    }
+  }
+
+  private scopeEffect(agentCtx: unknown, fn: () => unknown): void {
+    const scope = agentCtx as { effect?: (fn: () => void) => void };
+    if (typeof scope.effect === 'function') {
+      scope.effect(() => {
+        fn();
+      });
+    } else {
+      fn();
+    }
+  }
+
+  private buildIdentitySection(bot: Bot, project?: Project, task?: Task): string {
+    const lines = [
+      `# 身份：${bot.name}`,
+      `岗位：${bot.role}`,
+      '',
+      bot.persona,
+      '',
+      '## 运行规则',
+      '- 不要伪造工具结果、文件内容或外部系统回执。',
+      '- 需要长期共享的事实/决策，写入项目记忆并带证据。',
+      '- 高风险外部写操作先申请审批。',
+    ];
+    if (project) {
+      lines.push(
+        '',
+        '## 当前项目',
+        `名称：${project.name}`,
+        `目标：${project.goal}`,
+        project.scope ? `范围：${project.scope}` : '',
+        project.successCriteria.length ? `验收标准：${project.successCriteria.join('；')}` : '',
+        '',
+        '## 项目记忆摘要',
+        this.memory.contextSummary(project, task ? `${task.title}\n${task.brief}` : undefined),
+      );
+    }
+    return lines.filter(Boolean).join('\n');
+  }
+
+  private makeSetup(bot: Bot, project?: Project, task?: Task) {
+    return async (agentCtx: unknown): Promise<void> => {
+      try {
+        const ctx = agentCtx as {
+          get?: (name: string) => unknown;
+          systemPrompt?: { section: (section: { name: string; order: number; text: string }) => unknown };
+          tools?: {
+            definitions?: () => ReadonlyArray<{ name: string }>;
+            restrict?: (filter: { allow?: string[]; deny?: string[] }) => unknown;
+          };
+        };
+        // `ctx.agents.create` records meta.agentPreset but does not mount the
+        // preset itself; the session controller normally does this in setup.
+        // Mount here so workers get the full standard toolset and the lead gets
+        // its intentionally minimal composition.
+        const presets = ctx.get?.('agentPresets') as {
+          composedPreset?: (ctx: unknown) => string | undefined;
+          mount?: (ctx: unknown, id: string) => Promise<{ id: string }>;
+        } | undefined;
+        if (presets?.mount) {
+          try {
+            if (!presets.composedPreset?.(agentCtx)) {
+              await presets.mount(agentCtx, bot.kind === 'lead' ? 'enterprise-lead' : 'standard');
+            }
+          } catch (error) {
+            this.log('agent preset mount failed', error);
+          }
+        }
+        const prompt = (ctx.systemPrompt ?? (ctx.get?.('systemPrompt') as typeof ctx.systemPrompt)) as typeof ctx.systemPrompt;
+        if (prompt?.section) {
+          const text = this.buildIdentitySection(bot, project, task);
+          this.scopeEffect(agentCtx, () =>
+            prompt.section({
+              name: 'ea:bot-identity',
+              order: 1,
+              text,
+            }),
+          );
+        }
+        const tools = (ctx.tools ?? (ctx.get?.('tools') as typeof ctx.tools)) as typeof ctx.tools;
+        if (tools?.restrict) {
+          const existing = new Set((tools.definitions?.() ?? []).map((definition) => definition.name));
+          const deny = [...(bot.kind === 'lead' ? LEAD_DENY : WORKER_DENY)].filter((name) => existing.size === 0 || existing.has(name));
+          if (deny.length > 0) {
+            this.scopeEffect(agentCtx, () => {
+              try {
+                tools.restrict?.({ deny });
+              } catch (error) {
+                this.log('tool restriction skipped', error);
+              }
+            });
+          }
+        }
+      } catch (error) {
+        this.log('agent setup failed', error);
+      }
+    };
+  }
+
+  private ensureDir(path: string): void {
+    mkdirSync(path, { recursive: true });
+  }
+
+  private agentOptionsFor(bot: Bot): { provider: string; model: string; reasoningEffort?: string } {
+    return {
+      provider: bot.model.provider,
+      model: bot.model.model,
+      ...(bot.model.reasoningEffort ? { reasoningEffort: bot.model.reasoningEffort } : {}),
+    };
+  }
+
+  private async createAgent(params: {
+    sessionId: string;
+    bot: Bot;
+    project?: Project;
+    task?: Task;
+    cwd: string;
+    kind: SessionLink['kind'];
+  }): Promise<AgentLike> {
+    this.ensureDir(params.cwd);
+    const handle = await this.ctx.agents.create({
+      sessionId: params.sessionId,
+      meta: { cwd: params.cwd, agentPreset: params.bot.kind === 'lead' ? 'enterprise-lead' : 'standard' },
+      agentOptions: this.agentOptionsFor(params.bot),
+      setup: this.makeSetup(params.bot, params.project, params.task),
+    });
+    this.handles.set(params.sessionId, handle);
+    this.store.setSessionLink({
+      sessionId: params.sessionId,
+      botId: params.bot.id,
+      projectId: params.project?.id,
+      taskId: params.task?.id,
+      kind: params.kind,
+      createdAt: nowIso(),
+    });
+    return handle.agent;
+  }
+
+  private async resumeAgent(params: {
+    sessionId: string;
+    bot: Bot;
+    project?: Project;
+    task?: Task;
+    kind: SessionLink['kind'];
+    cwd: string;
+  }): Promise<AgentLike> {
+    const existing = this.handles.get(params.sessionId);
+    if (existing) return existing.agent;
+    // Another host (or this host after an agent was published without a handle)
+    // may already own the session. Reuse the live Agent instead of resuming or
+    // creating a duplicate.
+    const live = this.ctx.agents.get?.(params.sessionId);
+    if (live) {
+      this.handles.set(params.sessionId, { agent: live, dispose: async () => {} });
+      return live;
+    }
+    try {
+      const handle = await this.ctx.agents.resume({
+        resumeSessionId: params.sessionId,
+        agentOptions: this.agentOptionsFor(params.bot),
+        setup: this.makeSetup(params.bot, params.project, params.task),
+      });
+      this.handles.set(params.sessionId, handle);
+      return handle.agent;
+    } catch (error) {
+      this.log('resume failed, creating a fresh session', params.sessionId, error);
+      return this.createAgent({ ...params, cwd: params.cwd });
+    }
+  }
+
+  async ensurePersonalSession(bot: Bot): Promise<{ sessionId: string; agent: AgentLike }> {
+    const existing = this.store
+      .listSessionLinks()
+      .filter((link) => link.kind === 'personal' && link.botId === bot.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const sessionId = existing?.sessionId ?? `session-${makeId('personal')}`;
+    const cwd = join(this.store.paths.botWorkspacesDir, bot.id);
+    this.ensureDir(cwd);
+    let workspaceId: string | undefined;
+    try {
+      const registry = this.ctx.get?.('workspaceRegistry') as {
+        create?: (path: string, title?: string) => Promise<{ id?: string }>;
+      } | undefined;
+      const workspace = await registry?.create?.(cwd, `${bot.name} 的个人空间`);
+      workspaceId = workspace?.id;
+    } catch (error) {
+      this.log('personal workspace registration failed', error);
+    }
+    // Prefer the DSH Session Controller for personal conversations: it owns
+    // Workspace placement, preset mounting and the list metadata that makes
+    // openSession(target) resolve instead of falling back to a blank page.
+    const controller = this.ctx.get?.('sessionController') as {
+      create?: (request: { cwd?: string; sessionId?: string; agentPreset?: string }) => Promise<{ sessionId: string }>;
+    } | undefined;
+    if (controller?.create) {
+      try {
+        // Attach the stored Session before asking the controller to reuse it: the
+        // controller reuses a requested id only while that id is an unarchived
+        // member of the requested Workspace, and an unattached id would make it
+        // mint a fresh Session on every call.
+        if (existing) await this.attachToWorkspace(workspaceId, existing.sessionId);
+        const placement = existing ? { sessionId: existing.sessionId } : {};
+        const request = {
+          ...(workspaceId ? { workspaceId } : { cwd }),
+          ...placement,
+        };
+        // A profile that does not mount the product presets must still get a
+        // usable Session: retry without a preset instead of falling back to an
+        // unregistered Agent, which would leave the conversation off every
+        // Workspace and open as an empty page.
+        let created: { sessionId: string };
+        try {
+          created = await controller.create({
+            ...request,
+            agentPreset: bot.kind === 'lead' ? 'enterprise-lead' : 'standard',
+          });
+        } catch (error) {
+          const code = (error as { rpcError?: { code?: string } }).rpcError?.code
+            ?? (error as { code?: string }).code;
+          if (code !== 'agent-preset/not-found' && code !== 'agent-preset/invalid') throw error;
+          created = await controller.create(request);
+        }
+        const live = this.ctx.agents.get?.(created.sessionId);
+        if (live) {
+          this.handles.set(created.sessionId, { agent: live, dispose: async () => {} });
+          const setup = this.makeSetup(bot);
+          await setup(live.ctx);
+          // The controller may hand back a different Session than the one asked
+          // for (an unattached or archived candidate is not reusable), so the
+          // link records the Session that actually exists.
+          if (existing?.sessionId !== created.sessionId) {
+            this.store.setSessionLink({
+              sessionId: created.sessionId,
+              botId: bot.id,
+              kind: 'personal',
+              createdAt: nowIso(),
+            });
+          }
+          return { sessionId: created.sessionId, agent: live };
+        }
+      } catch (error) {
+        this.log('session controller personal create failed; falling back', error);
+      }
+    }
+    if (existing) {
+      const agent = await this.resumeAgent({ sessionId, bot, kind: 'personal', cwd });
+      await this.attachToWorkspace(workspaceId, sessionId);
+      return { sessionId, agent };
+    }
+    const agent = await this.createAgent({ sessionId, bot, cwd, kind: 'personal' });
+    // The fallback path bypasses the Session Controller, which is what normally
+    // records Workspace membership. Attach explicitly so the Session resolves
+    // through `openSession` instead of opening an empty conversation.
+    await this.attachToWorkspace(workspaceId, sessionId);
+    return { sessionId, agent };
+  }
+
+  /**
+   * Record one already-created Session under a Workspace record.
+   * @param workspaceId - Workspace that owns the Session, when known.
+   * @param sessionId - Session to attach.
+   */
+  private async attachToWorkspace(workspaceId: string | undefined, sessionId: string): Promise<void> {
+    if (workspaceId === undefined) return;
+    try {
+      const registry = this.ctx.get?.('workspaceRegistry') as {
+        get?: (id: string) => { attachSession?: (sessionId: string) => Promise<void>; sessionIds?: readonly string[] } | undefined;
+      } | undefined;
+      const workspace = registry?.get?.(workspaceId);
+      if (workspace === undefined || workspace.sessionIds?.includes(sessionId) === true) return;
+      await workspace.attachSession?.(sessionId);
+    } catch (error) {
+      this.log('personal session attach to workspace failed', sessionId, error);
+    }
+  }
+
+  async ensureProjectLead(project: Project): Promise<{ sessionId: string; agent: AgentLike }> {
+    const bot = this.store.getBot(project.leadBotId) ?? this.store.getLeadBot();
+    if (!bot) throw new Error('No lead bot configured');
+    const existing = this.store.findSessionLink((link) => link.kind === 'lead' && link.projectId === project.id);
+    const sessionId = existing?.sessionId ?? `session-${makeId('project')}`;
+    if (existing) {
+      const agent = await this.resumeAgent({ sessionId, bot, project, kind: 'lead', cwd: project.workspacePath });
+      return { sessionId, agent };
+    }
+    const agent = await this.createAgent({
+      sessionId,
+      bot,
+      project,
+      cwd: project.workspacePath,
+      kind: 'lead',
+    });
+    return { sessionId, agent };
+  }
+
+  async ensureWorkerSession(project: Project, task: Task, bot: Bot): Promise<{ sessionId: string; agent: AgentLike }> {
+    if (task.sessionId) {
+      const agent = await this.resumeAgent({ sessionId: task.sessionId, bot, project, task, kind: 'worker', cwd: project.workspacePath });
+      return { sessionId: task.sessionId, agent };
+    }
+    const sessionId = `session-${makeId('task')}`;
+    const agent = await this.createAgent({
+      sessionId,
+      bot,
+      project,
+      task,
+      cwd: project.workspacePath,
+      kind: 'worker',
+    });
+    return { sessionId, agent };
+  }
+
+  private source(kind: string, extra: Record<string, unknown> = {}): MessageSource {
+    // Session event sources are persisted as JSON; undefined members are not
+    // JSON-serializable and DSH rejects the append.
+    const out: MessageSource = { kind };
+    for (const [key, value] of Object.entries(extra)) {
+      if (value !== undefined) out[key] = value;
+    }
+    return out;
+  }
+
+  private userMessage(text: string, source: MessageSource): UserMessageInput {
+    // DSH's durable user message requires identity and role; omitting them
+    // leaves a role-less inbox item that the provider serializer cannot turn
+    // into a Messages wire message.
+    return { id: makeId('msg'), role: 'user', content: [{ type: 'text', text }], source };
+  }
+
+  async sendTask(project: Project, task: Task): Promise<{ sessionId: string }> {
+    const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined;
+    if (!bot) throw new Error('Task has no assignable bot');
+    const { sessionId, agent } = await this.ensureWorkerSession(project, task, bot);
+    const prompt = [
+      `[项目任务] ${task.title}`,
+      '',
+      `任务 ID：${task.id}`,
+      `项目：${project.name}`,
+      `负责人：${bot.name}`,
+      '',
+      '## 任务书',
+      task.brief,
+      '',
+      '## 验收标准',
+      ...(task.acceptance.length ? task.acceptance.map((item) => `- ${item}`) : ['- （未提供，按任务书交付）']),
+      '',
+      '## 执行要求',
+      '1. 先读项目目录下的 PROJECT.md 和 MEMORY.md，了解共享上下文。',
+      '2. 任务开始、遇到阻塞、交付、需要评审时，调用 project_feedback 反馈；不要等全部结束才说。',
+      '3. 需要主 Bot 或用户决策时，在反馈里标记 requiresAttention=true。',
+      '4. 长期共享的事实/决策用 project_memory_write 写入，并带证据。',
+      '5. 完成时**必须**调用 task_complete，提交 summary/output/evidence/artifacts；不要只在回复里说完成。',
+      '6. 需要外部写操作时先 approval_request；不要伪造执行结果。',
+    ].join('\n');
+    const generation = (this.taskGenerations.get(task.id) ?? 0) + 1;
+    this.taskGenerations.set(task.id, generation);
+    agent.followup?.(this.userMessage(prompt, this.source('ea-task', { projectId: project.id, taskId: task.id, sessionId })));
+    void this.monitorWorker(project, task, agent, generation);
+    return { sessionId };
+  }
+
+  private async monitorWorker(project: Project, task: Task, agent: AgentLike, generation: number): Promise<void> {
+    try {
+      await agent.whenIdle?.();
+    } catch (error) {
+      this.log('worker idle watch failed', error);
+      return;
+    }
+    if ((this.taskGenerations.get(task.id) ?? 0) !== generation) return;
+    const latest = this.store.getTask(project.id, task.id);
+    if (!latest || latest.status === 'done' || latest.status === 'failed' || latest.status === 'cancelled') return;
+    if (latest.status === 'running' || latest.status === 'waiting_input') {
+      await this.options.onWorkerIdle?.(project, latest);
+    }
+  }
+
+  async steerTask(project: Project, task: Task, message: string, actor: 'user' | 'lead'): Promise<boolean> {
+    const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined;
+    if (!bot) return false;
+    const { agent } = await this.ensureWorkerSession(project, task, bot);
+    this.taskGenerations.set(task.id, (this.taskGenerations.get(task.id) ?? 0) + 1);
+    agent.steer?.(this.userMessage(
+      `[${actor === 'lead' ? '主 Bot' : '用户'}补充/纠偏]\n${message}`,
+      this.source('ea-steer', { projectId: project.id, taskId: task.id, actor }),
+    ));
+    task.sessionId && this.store.setSessionLink({
+      sessionId: task.sessionId,
+      botId: bot.id,
+      projectId: project.id,
+      taskId: task.id,
+      kind: 'worker',
+      createdAt: nowIso(),
+    });
+    return true;
+  }
+
+  async interruptTask(_project: Project, task: Task): Promise<boolean> {
+    const sessionId = task.sessionId;
+    if (!sessionId) return false;
+    const handle = this.handles.get(sessionId);
+    if (!handle) return false;
+    handle.agent.cancel?.({ kind: 'user' }, { keepInbox: false });
+    return true;
+  }
+
+  /** Deliver a project user message to the lead only. */
+  async deliverUserMessage(project: Project, message: { id: string; content: string }, replyToFeedbackId?: string): Promise<{ delivered: boolean; sessionId?: string; error?: string }> {
+    try {
+      const { sessionId, agent } = await this.ensureProjectLead(project);
+      const text = replyToFeedbackId
+        ? `[项目用户消息，回复反馈 ${replyToFeedbackId}]\n${message.content}`
+        : message.content;
+      const input = this.userMessage(text, this.source('ea-project-user', {
+        projectId: project.id,
+        messageId: message.id,
+        replyToFeedbackId,
+      }));
+      if (agent.status === 'running') {
+        agent.steer?.(input);
+      } else {
+        agent.followup?.(input);
+      }
+      this.log('project user message delivered', sessionId, 'status=', agent.status, 'followup=', typeof agent.followup, 'steer=', typeof agent.steer);
+      return { delivered: true, sessionId };
+    } catch (error) {
+      return { delivered: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /** Wake the lead for feedback that requests attention; otherwise park context. */
+  async notifyLead(project: Project, text: string, options: { wake: boolean; source?: string } = { wake: false }): Promise<void> {
+    try {
+      const { agent } = await this.ensureProjectLead(project);
+      const input = this.userMessage(text, this.source(options.source ?? 'ea-feedback', { projectId: project.id }));
+      if (options.wake) agent.followup?.(input);
+      else agent.inject?.(input);
+    } catch (error) {
+      this.log('lead notification failed', error);
+    }
+  }
+
+  /** Deliver a peer/worker notice without waking it when possible. */
+  async notifySession(sessionId: string, project: Project, text: string, wake: boolean): Promise<void> {
+    const link = this.store.getSessionLink(sessionId);
+    if (!link) return;
+    const bot = this.store.getBot(link.botId);
+    if (!bot) return;
+    const agent = link.kind === 'lead'
+      ? (await this.ensureProjectLead(project)).agent
+      : (await this.resumeAgent({ sessionId, bot, project, kind: link.kind, cwd: project.workspacePath }));
+    const input = this.userMessage(text, this.source('ea-peernote', { projectId: project.id }));
+    if (wake) agent.followup?.(input);
+    else agent.inject?.(input);
+  }
+
+  async wakeLeadWithInstruction(project: Project, text: string): Promise<void> {
+    const { agent } = await this.ensureProjectLead(project);
+    agent.followup?.(this.userMessage(text, this.source('ea-system', { projectId: project.id })));
+  }
+
+  listLiveSessions(): string[] {
+    return [...this.handles.keys()];
+  }
+
+  debugLive(): Array<Record<string, unknown>> {
+    return [...this.handles.entries()].map(([sessionId, handle]) => ({
+      sessionId,
+      status: handle.agent.status,
+      link: this.store.getSessionLink(sessionId),
+      hasFollowup: typeof handle.agent.followup === 'function',
+      hasSteer: typeof handle.agent.steer === 'function',
+      model: handle.agent.model?.current?.(),
+      events: (() => {
+        try {
+          const session = handle.agent.session as unknown as { snapshotEvents?: () => ReadonlyArray<{ seq: number; type: string; data?: unknown }> };
+          const events = session.snapshotEvents?.() ?? [];
+          return events.slice(-25).map((event) => ({
+            seq: event.seq,
+            type: event.type,
+            data: JSON.stringify(event.data ?? {}).slice(0, 500),
+          }));
+        } catch (error) {
+          return [{ type: 'debug-error', data: String(error) }];
+        }
+      })(),
+    }));
+  }
+}
+
+export { nowTurnId };

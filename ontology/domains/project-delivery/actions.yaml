@@ -1,0 +1,99 @@
+# 领域动作定义。
+# read 走实例检索；create/update 由 mock 连接器写入 JSONL 并回查验证。
+actions:
+  - id: search_projects
+    label: 查询项目
+    description: 按关键字检索项目，只读低风险动作。
+    kind: read
+    risk: low
+    object: Project
+    connector: mock
+    projectScoped: false
+    params:
+      - name: query
+        type: string
+        description: 关键字，匹配项目名称、编号、目标等字段。
+      - name: limit
+        type: number
+        description: 返回条数上限。
+  - id: search_tasks
+    label: 查询项目任务
+    description: 检索当前项目内的任务，只读并强制项目隔离。
+    kind: read
+    risk: low
+    object: Task
+    connector: mock
+    projectScoped: true
+    params:
+      - name: query
+        type: string
+      - name: limit
+        type: number
+      - name: projectId
+        type: string
+  - id: create_task
+    label: 创建任务
+    description: 在项目内创建任务，低风险动作。
+    kind: create
+    risk: low
+    object: Task
+    connector: mock
+    projectScoped: true
+    params:
+      - name: title
+        type: string
+        required: true
+      - name: brief
+        type: string
+        required: true
+      - name: projectId
+        type: string
+      - name: assigneeBotId
+        type: string
+      - name: priority
+        type: enum
+        enum:
+          - low
+          - normal
+          - high
+          - urgent
+  - id: create_deliverable
+    label: 登记交付物
+    description: 登记项目交付物，中风险动作，必须审批通过后执行。
+    kind: create
+    risk: medium
+    object: Deliverable
+    connector: mock
+    projectScoped: true
+    params:
+      - name: title
+        type: string
+        required: true
+      - name: kind
+        type: enum
+        required: true
+        enum:
+          - document
+          - code
+          - design
+          - report
+      - name: summary
+        type: string
+      - name: url
+        type: string
+      - name: projectId
+        type: string
+  - id: complete_task
+    label: 完成任务
+    description: 将任务标记为完成，低风险更新动作。
+    kind: update
+    risk: low
+    object: Task
+    connector: mock
+    projectScoped: true
+    params:
+      - name: id
+        type: string
+        required: true
+    apply:
+      status: done

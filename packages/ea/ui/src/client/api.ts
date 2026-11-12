@@ -1,0 +1,321 @@
+/**
+ * Typed client for the enterprise host API (`/enterprise/api/**`).
+ *
+ * Everything goes through `request()`, which:
+ * - always resolves relative to the current origin (DSH web shell),
+ * - normalises the `{ code, message, details }` error envelope into `ApiError`,
+ * - never throws a raw `TypeError` for offline hosts.
+ */
+import type {
+  Approval,
+  ApprovalDecision,
+  ApprovalStatus,
+  AuditEvent,
+  Bot,
+  BotCreate,
+  BotPatch,
+  Feedback,
+  FeedItem,
+  MemoryCreate,
+  MemoryEntry,
+  MessageReceipt,
+  OntologyDomainSummary,
+  Project,
+  ProjectCreate,
+  ProjectMessage,
+  ProjectPatch,
+  Task,
+  TaskCreate,
+  TaskInterrupt,
+  TaskPatch,
+  TaskRevise,
+  TaskSteer,
+  Trigger,
+  TriggerCreate,
+  UserMessageCreate,
+} from '@ea/shared';
+
+export const API_BASE = '/enterprise';
+
+export interface HealthResponse {
+  ok: boolean;
+  service: string;
+  version: string;
+  startedAt: string;
+  uptimeSeconds: number;
+}
+
+export interface ListResponse<T> {
+  items: T[];
+}
+
+export interface MessagePostResponse {
+  message: ProjectMessage;
+  receipt: MessageReceipt;
+}
+
+export interface BotSessionResponse {
+  sessionId: string;
+  created?: boolean;
+}
+
+export interface BotSessionListResponse {
+  items: Array<{ sessionId: string; createdAt?: string; title?: string }>;
+}
+
+export interface TriggerRunResponse {
+  ok: boolean;
+  result?: unknown;
+}
+
+export interface OntologyValidateResponse {
+  ok: boolean;
+  errors: string[];
+}
+
+export interface OntologyPublishResponse {
+  ok: boolean;
+  version: number;
+  errors?: string[];
+}
+
+export interface OntologySchemaResponse {
+  domain: string;
+  version: number;
+  schema: Record<string, unknown>;
+}
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly details?: unknown;
+
+  constructor(code: string, message: string, status = 0, details?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export function isApiError(error: unknown): error is ApiError {
+  return error instanceof ApiError;
+}
+
+/** A 404/405 means the host predates this route (M0 host), not that the caller broke. */
+export function isMissingEndpoint(error: unknown): boolean {
+  if (!isApiError(error)) return true; // network / non-JSON failures degrade the same way
+  return error.status === 404 || error.status === 405 || error.code === 'NOT_FOUND' || error.status === 0;
+}
+
+export function errorText(error: unknown): string {
+  if (isApiError(error)) {
+    if (error.status === 0) return `无法连接 Host：${error.message}`;
+    return error.message;
+  }
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+interface RequestOptions {
+  query?: Record<string, string | number | boolean | undefined | null>;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+function buildQuery(query: RequestOptions['query']): string {
+  if (!query) return '';
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === null || value === '') continue;
+    params.set(key, String(value));
+  }
+  const text = params.toString();
+  return text ? `?${text}` : '';
+}
+
+async function request<T>(method: HttpMethod, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
+  const controller = new AbortController();
+  const timeoutMs = options.timeoutMs ?? 15000;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  options.signal?.addEventListener('abort', onAbort);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}${buildQuery(options.query)}`, {
+      method,
+      headers: {
+        accept: 'application/json',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      credentials: 'same-origin',
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (cause) {
+    if (options.signal?.aborted) throw new ApiError('ABORTED', '请求已取消', 0);
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw new ApiError('NETWORK_ERROR', detail || '网络请求失败', 0);
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onAbort);
+  }
+
+  const text = await response.text().catch(() => '');
+  let payload: unknown;
+  if (text.trim()) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = undefined;
+    }
+  }
+
+  if (!response.ok) {
+    const envelope = (payload ?? {}) as { code?: string; message?: string; details?: unknown };
+    const message =
+      typeof envelope.message === 'string' && envelope.message
+        ? envelope.message
+        : `请求失败（HTTP ${response.status}）`;
+    throw new ApiError(
+      typeof envelope.code === 'string' && envelope.code ? envelope.code : `HTTP_${response.status}`,
+      message,
+      response.status,
+      envelope.details,
+    );
+  }
+
+  return payload as T;
+}
+
+const get = <T>(path: string, options?: RequestOptions) => request<T>('GET', path, undefined, options);
+const post = <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body ?? {}, options);
+const patch = <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PATCH', path, body ?? {}, options);
+const del = <T>(path: string, options?: RequestOptions) => request<T>('DELETE', path, undefined, options);
+
+const enc = encodeURIComponent;
+
+function normalizeList<T>(value: ListResponse<T> | T[]): T[] {
+  if (Array.isArray(value)) return value;
+  if (value && Array.isArray((value as ListResponse<T>).items)) return (value as ListResponse<T>).items;
+  return [];
+}
+
+/* ------------------------------------------------------------------ */
+/* health & ping                                                       */
+/* ------------------------------------------------------------------ */
+
+export const getHealth = () => get<HealthResponse>('/api/health', { timeoutMs: 8000 });
+export const getPing = () => get<{ ok: boolean; pong: string }>('/api/ping', { timeoutMs: 8000 });
+
+/* ------------------------------------------------------------------ */
+/* bots                                                                */
+/* ------------------------------------------------------------------ */
+
+export const botsApi = {
+  list: async () => normalizeList(await get<ListResponse<Bot>>('/api/bots')),
+  get: (id: string) => get<Bot>(`/api/bots/${enc(id)}`),
+  create: (input: BotCreate) => post<Bot>('/api/bots', input),
+  patch: (id: string, input: BotPatch) => patch<Bot>(`/api/bots/${enc(id)}`, input),
+  remove: (id: string) => del<{ ok: true }>(`/api/bots/${enc(id)}`),
+  /** CREATE-or-reuse the personal conversation for one bot (host creates on first call). */
+  openPersonalSession: (id: string) =>
+    post<BotSessionResponse>(`/api/bots/${enc(id)}/session`, {}, { timeoutMs: 30000 }),
+  /** List the personal sessions already created for one bot. */
+  personalSessions: async (id: string) =>
+    normalizeList(await get<BotSessionListResponse>(`/api/bots/${enc(id)}/sessions`)),
+  /** Session→Bot links the right Sidebar uses to resolve the on-screen Bot. */
+  sessionLinks: async () => {
+    const response = await get<{ items: Array<{ sessionId: string; botId: string; kind: string }> }>('/api/bots/session-links');
+    return response.items;
+  },
+  /** Toggle one routine on or off. */
+  updateRoutine: (id: string, routineId: string, input: { enabled: boolean }) =>
+    patch<Bot>(`/api/bots/${enc(id)}/routines/${enc(routineId)}`, input),
+};
+
+/* ------------------------------------------------------------------ */
+/* projects                                                            */
+/* ------------------------------------------------------------------ */
+
+export const projectsApi = {
+  list: async () => normalizeList(await get<ListResponse<Project>>('/api/projects')),
+  get: (id: string) => get<Project>(`/api/projects/${enc(id)}`),
+  create: (input: ProjectCreate) => post<Project>('/api/projects', input),
+  patch: (id: string, input: ProjectPatch) => patch<Project>(`/api/projects/${enc(id)}`, input),
+  members: async (id: string) => normalizeList(await get<ListResponse<Bot>>(`/api/projects/${enc(id)}/members`)),
+  tasks: async (id: string) => normalizeList(await get<ListResponse<Task>>(`/api/projects/${enc(id)}/tasks`)),
+  taskCreate: (id: string, input: TaskCreate) => post<Task>(`/api/projects/${enc(id)}/tasks`, input),
+  feed: async (id: string, query?: { limit?: number; before?: string }) =>
+    normalizeList(await get<ListResponse<FeedItem>>(`/api/projects/${enc(id)}/feed`, { query })),
+  receipts: async (id: string) =>
+    normalizeList(await get<ListResponse<MessageReceipt>>(`/api/projects/${enc(id)}/receipts`, { query: { limit: 100 } })),
+  memory: async (id: string, query?: { limit?: number }) =>
+    normalizeList(await get<ListResponse<MemoryEntry>>(`/api/projects/${enc(id)}/memory`, { query })),
+  memoryCreate: (id: string, input: MemoryCreate) => post<MemoryEntry>(`/api/projects/${enc(id)}/memory`, input),
+  message: (id: string, input: UserMessageCreate) =>
+    post<MessagePostResponse>(`/api/projects/${enc(id)}/messages`, input, { timeoutMs: 30000 }),
+  ackFeedback: (id: string, feedbackId: string) =>
+    post<Feedback>(`/api/projects/${enc(id)}/feedback/${enc(feedbackId)}/ack`, {}),
+  approvals: async (id: string) => normalizeList(await get<ListResponse<Approval>>(`/api/projects/${enc(id)}/approvals`)),
+};
+
+/* ------------------------------------------------------------------ */
+/* tasks                                                               */
+/* ------------------------------------------------------------------ */
+
+export const tasksApi = {
+  get: (id: string) => get<Task>(`/api/tasks/${enc(id)}`),
+  patch: (id: string, input: TaskPatch) => patch<Task>(`/api/tasks/${enc(id)}`, input),
+  interrupt: (id: string, input: TaskInterrupt) => post<Task>(`/api/tasks/${enc(id)}/interrupt`, input),
+  steer: (id: string, input: TaskSteer) => post<{ ok: true }>(`/api/tasks/${enc(id)}/steer`, input),
+  revise: (id: string, input: TaskRevise) => post<Task>(`/api/tasks/${enc(id)}/revise`, input),
+  reassign: (id: string, assigneeBotId: string) =>
+    post<Task>(`/api/tasks/${enc(id)}/reassign`, { assigneeBotId }),
+};
+
+/* ------------------------------------------------------------------ */
+/* approvals                                                           */
+/* ------------------------------------------------------------------ */
+
+export const approvalsApi = {
+  list: async (query?: { projectId?: string; status?: ApprovalStatus }) =>
+    normalizeList(await get<ListResponse<Approval>>('/api/approvals', { query })),
+  get: (id: string) => get<Approval>(`/api/approvals/${enc(id)}`),
+  decide: (id: string, input: ApprovalDecision) => post<Approval>(`/api/approvals/${enc(id)}/decide`, input),
+};
+
+/* ------------------------------------------------------------------ */
+/* ontology                                                            */
+/* ------------------------------------------------------------------ */
+
+export const ontologyApi = {
+  list: async () => normalizeList(await get<ListResponse<OntologyDomainSummary>>('/api/ontology')),
+  get: (domain: string) => get<OntologySchemaResponse>(`/api/ontology/${enc(domain)}`),
+  validate: (domain: string, schema?: Record<string, unknown>) =>
+    post<OntologyValidateResponse>(`/api/ontology/${enc(domain)}/validate`, schema ? { schema } : {}),
+  publish: (domain: string, schema?: Record<string, unknown>) =>
+    post<OntologyPublishResponse>(`/api/ontology/${enc(domain)}/publish`, schema ? { schema } : {}),
+  instances: async (domain: string, query?: { type?: string; q?: string; limit?: number }) =>
+    normalizeList(await get<ListResponse<unknown>>(`/api/ontology/${enc(domain)}/instances`, { query })),
+};
+
+/* ------------------------------------------------------------------ */
+/* triggers & audit                                                    */
+/* ------------------------------------------------------------------ */
+
+export const triggersApi = {
+  list: async () => normalizeList(await get<ListResponse<Trigger>>('/api/triggers')),
+  create: (input: TriggerCreate) => post<Trigger>('/api/triggers', input),
+  patch: (id: string, input: Partial<Trigger>) => patch<Trigger>(`/api/triggers/${enc(id)}`, input),
+  run: (id: string) => post<TriggerRunResponse>(`/api/triggers/${enc(id)}/run`, {}),
+};
+
+export const auditApi = {
+  list: async (query?: { projectId?: string; limit?: number }) =>
+    normalizeList(await get<ListResponse<AuditEvent>>('/api/audit', { query })),
+};

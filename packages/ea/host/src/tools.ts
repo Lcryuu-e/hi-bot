@@ -1,0 +1,704 @@
+/**
+ * Model-facing enterprise tools. Every handler resolves the caller from the
+ * live agent's session and enforces project/bot scope before touching state.
+ */
+import {
+  EA_TOOL_NAMES,
+  ProjectMessageSchema,
+  TaskPriority,
+  TaskResultSchema,
+  TaskStatus,
+  type Bot,
+  type Project,
+  type Task,
+} from '@ea/shared';
+import type { CordisContextLike, ToolRunContextLike } from './dsh.ts';
+import { defineEaTool } from './dsh.ts';
+import { makeId, nowIso, type EnterpriseStore } from './store.ts';
+import type { AgentOrchestrator } from './services/agents.ts';
+import type { ApprovalService } from './services/approvals.ts';
+import type { ProjectConversationService } from './services/conversation.ts';
+import type { FeedbackService } from './services/feedback.ts';
+import type { AuditService, ProjectMemoryService } from './services/memory.ts';
+import type { ProjectService } from './services/projects.ts';
+import type { TaskService } from './services/tasks.ts';
+import type { OntologyRuntimeLike } from './ontology-contract.ts';
+
+export interface ToolDeps {
+  ctx: CordisContextLike;
+  store: EnterpriseStore;
+  projects: ProjectService;
+  tasks: TaskService;
+  conversation: ProjectConversationService;
+  feedback: FeedbackService;
+  memory: ProjectMemoryService;
+  approvals: ApprovalService;
+  orchestrator: AgentOrchestrator;
+  audit: AuditService;
+  ontology?: OntologyRuntimeLike;
+  log?: (...args: unknown[]) => void;
+}
+
+type Args = Record<string, unknown>;
+type Scope = {
+  sessionId: string;
+  link?: ReturnType<EnterpriseStore['getSessionLink']>;
+  bot?: Bot;
+  projectId: string;
+  taskId: string;
+};
+
+class EaToolError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const sv = (description: string, extra: Record<string, unknown> = {}) => ({ type: 'string', description, ...extra });
+const num = (description: string, extra: Record<string, unknown> = {}) => ({ type: 'number', description, ...extra });
+const bool = (description: string) => ({ type: 'boolean', description });
+const arr = (description: string, items: Record<string, unknown> = { type: 'string' }) => ({ type: 'array', description, items });
+const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
+  type: 'object',
+  properties,
+  required,
+  additionalProperties: false,
+});
+
+function ok<T>(data: T) {
+  return { ok: true as const, data };
+}
+
+async function guard(fn: () => Promise<unknown> | unknown): Promise<Record<string, unknown>> {
+  try {
+    return { ok: true, data: await fn() };
+  } catch (error) {
+    if (error instanceof EaToolError) {
+      return { ok: false, error: { code: error.code, message: error.message } };
+    }
+    return {
+      ok: false,
+      error: {
+        code: 'EA_TOOL_ERROR',
+        message: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}
+
+export function registerEaTools(deps: ToolDeps): void {
+  const { ctx, store } = deps;
+  const register = (name: string, description: string, parameters: Record<string, unknown>, handler: (args: Args, exec: ToolRunContextLike) => Promise<unknown>) => {
+    const definition = defineEaTool({
+      name,
+      description,
+      parameters,
+      execute: async (args, exec) => {
+        const started = Date.now();
+        const result = await guard(() => handler(args, exec));
+        deps.audit.append({
+          actorType: 'bot',
+          actorId: resolveScope(exec, args).bot?.id,
+          action: name,
+          decision: result.ok ? 'executed' : 'failed',
+          result: result.ok ? `ok in ${Date.now() - started}ms` : String((result as { error?: { message?: string } }).error?.message ?? 'failed'),
+        });
+        return result;
+      },
+    });
+    if (typeof ctx.effect === 'function') {
+      ctx.effect(() => ctx.tools.register(definition), `ea-tool:${name}`);
+    } else {
+      ctx.tools.register(definition);
+    }
+  };
+
+  const resolveScope = (exec: ToolRunContextLike, args: Args): Scope => {
+    const sessionId = exec.agent?.session?.id ?? '';
+    const link = sessionId ? store.getSessionLink(sessionId) : undefined;
+    const bot = link ? store.getBot(link.botId) : store.getLeadBot();
+    return {
+      sessionId,
+      link,
+      bot,
+      projectId: String(args.projectId ?? link?.projectId ?? ''),
+      taskId: String(args.taskId ?? link?.taskId ?? ''),
+    };
+  };
+
+  const requireProject = (scope: Scope, options: { allowWorkerPersonal?: boolean } = {}): Project => {
+    if (!scope.projectId) throw new EaToolError('E_PROJECT_REQUIRED', 'projectId is required; call project_list/project_create first.');
+    const project = store.getProject(scope.projectId);
+    if (!project) throw new EaToolError('E_PROJECT_NOT_FOUND', `Unknown project: ${scope.projectId}`);
+    if (scope.link?.kind === 'personal' && scope.bot?.kind === 'worker' && !options.allowWorkerPersonal) {
+      throw new EaToolError('E_PROJECT_SCOPE', '工作 Bot 的个人对话不能访问项目；请在主 Bot 分配的项目任务里操作。');
+    }
+    return project;
+  };
+
+  const requireLead = (scope: Scope, _project?: Project): Bot => {
+    const bot = scope.bot ?? store.getLeadBot();
+    const isProjectLead = scope.link?.kind === 'lead' || (scope.link?.kind === 'personal' && bot?.kind === 'lead');
+    if (!isProjectLead) throw new EaToolError('E_LEAD_ONLY', '只有主 Bot 可以执行该操作。');
+    if (!bot) throw new EaToolError('E_NO_LEAD', 'No lead bot configured.');
+    return bot;
+  };
+
+  const requireTask = (scope: Scope, project: Project): Task => {
+    if (!scope.taskId) throw new EaToolError('E_TASK_REQUIRED', 'taskId is required.');
+    const task = store.getTask(project.id, scope.taskId);
+    if (!task) throw new EaToolError('E_TASK_NOT_FOUND', `Unknown task: ${scope.taskId}`);
+    if (scope.link?.kind === 'worker' && scope.bot?.id && task.assigneeBotId && task.assigneeBotId !== scope.bot.id) {
+      throw new EaToolError('E_TASK_SCOPE', '只能操作分配给自己的工作。');
+    }
+    return task;
+  };
+
+  const requireWorker = (scope: Scope): Bot => {
+    if (!scope.bot || scope.bot.kind !== 'worker') throw new EaToolError('E_WORKER_ONLY', '只有工作 Bot 可以执行该操作。');
+    return scope.bot;
+  };
+
+  const projectArgs = {
+    projectId: sv('项目 ID；省略时取当前会话所属项目'),
+  };
+
+  /* ------------------------------- projects ------------------------------- */
+
+  register(
+    'project_create',
+    '创建一个项目。项目有独立目录、共享记忆和任务板；项目内用户消息随后只由主 Bot 承接。',
+    obj(
+      {
+        name: sv('项目名称'),
+        goal: sv('项目目标，一句话说明要达成什么'),
+        scope: sv('项目范围/边界，可选'),
+        successCriteria: arr('验收标准列表，可选'),
+        memberBotIds: arr('参与的工作 Bot ID；省略则默认全部工作 Bot，可选'),
+        ontologyDomain: sv('本体域，默认 project-delivery，可选'),
+      },
+      ['name', 'goal'],
+    ),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      requireLead(scope, { id: 'new', leadBotId: scope.bot?.id ?? '' } as Project);
+      const project = await deps.projects.create(
+        {
+          name: String(args.name),
+          goal: String(args.goal),
+          scope: args.scope ? String(args.scope) : undefined,
+          successCriteria: Array.isArray(args.successCriteria) ? args.successCriteria.map(String) : undefined,
+          memberBotIds: Array.isArray(args.memberBotIds) ? args.memberBotIds.map(String) : undefined,
+          ontologyDomain: args.ontologyDomain ? String(args.ontologyDomain) : undefined,
+        },
+        'lead',
+      );
+      return ok(project);
+    },
+  );
+
+  register('project_list', '列出当前企业工作台的全部项目。', obj({}), async (_args, exec) => {
+    resolveScope(exec, _args);
+    return ok(deps.projects.list().map((project) => ({
+      id: project.id,
+      name: project.name,
+      goal: project.goal,
+      status: project.status,
+      leadBotId: project.leadBotId,
+      memberBotIds: project.memberBotIds,
+      updatedAt: project.updatedAt,
+      summaries: project.summaries,
+    })));
+  });
+
+  register('project_get', '读取一个项目的详情、成员和摘要。', obj(projectArgs), async (args, exec) => {
+    const scope = resolveScope(exec, args);
+    const project = requireProject(scope);
+    return ok({ project, members: deps.projects.members(project), tasks: deps.tasks.list(project) });
+  });
+
+  register(
+    'project_update',
+    '更新项目名称、目标、范围、验收标准、状态或成员。',
+    obj({
+      ...projectArgs,
+      name: sv('新名称，可选'),
+      goal: sv('新目标，可选'),
+      scope: sv('新范围，可选'),
+      successCriteria: arr('新验收标准，可选'),
+      status: sv('新状态：planning/active/paused/completed/archived，可选'),
+      memberBotIds: arr('新成员 Bot ID，可选'),
+    }),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope);
+      requireLead(scope, project);
+      const next = await deps.projects.update(project, {
+        ...(args.name ? { name: String(args.name) } : {}),
+        ...(args.goal ? { goal: String(args.goal) } : {}),
+        ...(args.scope !== undefined ? { scope: String(args.scope) } : {}),
+        ...(Array.isArray(args.successCriteria) ? { successCriteria: args.successCriteria.map(String) } : {}),
+        ...(args.status ? { status: String(args.status) as Project['status'] } : {}),
+        ...(Array.isArray(args.memberBotIds) ? { memberBotIds: args.memberBotIds.map(String) } : {}),
+      });
+      return ok(next);
+    },
+  );
+
+  /* -------------------------------- tasks --------------------------------- */
+
+  register(
+    'task_create',
+    '在项目中创建一个任务。可指定负责人；有依赖时任务先进入 todo，依赖完成后再派发。',
+    obj(
+      {
+        ...projectArgs,
+        title: sv('任务标题'),
+        brief: sv('任务书：要做什么、约束、输入、期望产出'),
+        acceptance: arr('验收标准，可选'),
+        assigneeBotId: sv('负责人 Bot ID，可选'),
+        priority: sv('优先级：low/normal/high/urgent，可选'),
+        dependsOn: arr('依赖的任务 ID，可选'),
+      },
+      ['title', 'brief'],
+    ),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope);
+      requireLead(scope, project);
+      const task = deps.tasks.create(
+        project,
+        {
+          title: String(args.title),
+          brief: String(args.brief),
+          acceptance: Array.isArray(args.acceptance) ? args.acceptance.map(String) : undefined,
+          assigneeBotId: args.assigneeBotId ? String(args.assigneeBotId) : undefined,
+          priority: (args.priority ? String(args.priority) : undefined) as TaskPriority | undefined,
+          dependsOn: Array.isArray(args.dependsOn) ? args.dependsOn.map(String) : undefined,
+        },
+        'lead',
+      );
+      return ok(task);
+    },
+  );
+
+  register(
+    'task_list',
+    '列出项目任务（标题、状态、负责人、依赖、结果摘要）。派发前先查，避免重复建任务。',
+    obj({ ...projectArgs, status: sv('可选：按状态过滤'), assigneeBotId: sv('可选：按负责人过滤') }),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope);
+      let items = deps.tasks.list(project);
+      if (args.status) items = items.filter((task) => task.status === String(args.status));
+      if (args.assigneeBotId) items = items.filter((task) => task.assigneeBotId === String(args.assigneeBotId));
+      return ok(items.map((task) => ({
+        id: task.id,
+        title: task.title,
+        status: task.status,
+        assigneeBotId: task.assigneeBotId,
+        dependsOn: task.dependsOn,
+        priority: task.priority,
+        result: task.result?.summary,
+      })));
+    },
+  );
+
+  register(
+    'task_assign',
+    '把任务派给一个工作 Bot 并启动执行。派发后主 Bot 不需要等待，工作 Bot 完成后会通知你。',
+    obj({ ...projectArgs, taskId: sv('任务 ID'), botId: sv('工作 Bot ID；省略则用任务已有负责人') }, ['taskId']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope);
+      requireLead(scope, project);
+      const task = requireTask(scope, project);
+      const botId = args.botId ? String(args.botId) : task.assigneeBotId;
+      if (!botId) throw new EaToolError('E_ASSIGNEE_REQUIRED', 'botId is required when the task has no assignee.');
+      return ok(await deps.tasks.assign(project, task.id, botId, 'lead'));
+    },
+  );
+
+  register(
+    'task_update',
+    '更新任务状态、优先级、摘要或结果。工作 Bot 只能更新自己的任务。',
+    obj({
+      ...projectArgs,
+      taskId: sv('任务 ID'),
+      status: sv('新状态：todo/ready/running/waiting_input/review/done/failed/cancelled，可选'),
+      priority: sv('优先级，可选'),
+      result: obj({ summary: sv('结果摘要'), output: sv('详细输出'), evidence: arr('证据'), artifacts: arr('交付物路径/链接'), status: sv('completed/blocked/failed') }, []),
+    }, ['taskId']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope);
+      const task = requireTask(scope, project);
+      const isWorker = scope.link?.kind === 'worker';
+      if (!isWorker) requireLead(scope, project);
+      const patch: Record<string, unknown> = {};
+      if (args.status) patch.status = String(args.status) as TaskStatus;
+      if (args.priority) patch.priority = String(args.priority) as TaskPriority;
+      if (args.result && !isWorker) patch.result = TaskResultSchema.parse(args.result);
+      const next = await deps.tasks.update(project, task.id, patch as never, isWorker ? 'worker' : 'lead');
+      return ok(next);
+    },
+  );
+
+  register(
+    'task_revise',
+    '修改任务书或验收标准，并把变更同步给正在执行的工作 Bot。',
+    obj({ ...projectArgs, taskId: sv('任务 ID'), brief: sv('新任务书，可选'), acceptance: arr('新验收标准，可选'), message: sv('给工作 Bot 的补充说明，可选') }, ['taskId']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope);
+      requireLead(scope, project);
+      const task = requireTask(scope, project);
+      return ok(await deps.tasks.revise(project, task.id, {
+        brief: args.brief ? String(args.brief) : undefined,
+        acceptance: Array.isArray(args.acceptance) ? args.acceptance.map(String) : undefined,
+        message: args.message ? String(args.message) : undefined,
+        actor: 'lead',
+      }));
+    },
+  );
+
+  register(
+    'task_interrupt',
+    '停止任务当前执行。保留会话和输入，可之后继续或重派。',
+    obj({ ...projectArgs, taskId: sv('任务 ID'), reason: sv('停止原因，可选'), clearInbox: bool('是否清空未处理输入，默认 false') }, ['taskId']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope);
+      requireLead(scope, project);
+      const task = requireTask(scope, project);
+      return ok(await deps.tasks.interrupt(project, task.id, {
+        reason: args.reason ? String(args.reason) : 'lead requested stop',
+        clearInbox: args.clearInbox === true,
+      }, 'lead'));
+    },
+  );
+
+  register(
+    'task_steer',
+    '给正在执行的任务追加指令或纠偏。',
+    obj({ ...projectArgs, taskId: sv('任务 ID'), message: sv('补充/纠偏内容') }, ['taskId', 'message']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope);
+      requireLead(scope, project);
+      const task = requireTask(scope, project);
+      return ok(await deps.tasks.steer(project, task.id, { message: String(args.message), actor: 'lead' }));
+    },
+  );
+
+  register('task_claim', '工作 Bot 领取一个已分配/未分配的任务并开始执行。', obj({ ...projectArgs, taskId: sv('任务 ID') }, ['taskId']), async (args, exec) => {
+    const scope = resolveScope(exec, args);
+    const project = requireProject(scope);
+    const bot = requireWorker(scope);
+    const task = requireTask(scope, project);
+    return ok(await deps.tasks.claim(project, task.id, bot.id));
+  });
+
+  register(
+    'task_complete',
+    '工作 Bot 完成任务并提交结果。必须调用，不要只在回复里说完成。',
+    obj({
+      ...projectArgs,
+      taskId: sv('任务 ID'),
+      summary: sv('一句话结果摘要'),
+      output: sv('详细产出/结论'),
+      evidence: arr('证据：文件、链接、查询结果、回执 ID 等'),
+      artifacts: arr('交付物路径/链接'),
+      status: sv('completed（默认）/blocked/failed'),
+    }, ['taskId', 'summary']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope);
+      const task = requireTask(scope, project);
+      const bot = scope.bot?.kind === 'worker' ? scope.bot : undefined;
+      const result = TaskResultSchema.parse({
+        summary: String(args.summary),
+        output: args.output ? String(args.output) : '',
+        evidence: Array.isArray(args.evidence) ? args.evidence.map(String) : [],
+        artifacts: Array.isArray(args.artifacts) ? args.artifacts.map(String) : [],
+        status: args.status ? String(args.status) : 'completed',
+      });
+      return ok(await deps.tasks.complete(project, task.id, result, bot?.id));
+    },
+  );
+
+  register(
+    'task_report',
+    '工作 Bot 在任务节点发阶段反馈（开始/进度/阻塞/交付/待评审）。反馈直接进项目动态，不需要主 Bot 转述。',
+    obj({
+      ...projectArgs,
+      taskId: sv('任务 ID，可选'),
+      kind: sv('类型：progress/blocker/delivery/review_request/handoff/peer_review'),
+      content: sv('反馈内容'),
+      evidence: arr('证据，可选'),
+      requiresAttention: bool('是否需要主 Bot 处理；blocker 默认 true'),
+      targetBotId: sv('可选：反馈给哪个 Bot（peer_review）'),
+      targetTaskId: sv('可选：针对哪个任务（peer_review）'),
+    }, ['kind', 'content']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope);
+      const bot = requireWorker(scope);
+      const task = scope.taskId ? requireTask(scope, project) : undefined;
+      return ok(await deps.tasks.report(
+        project,
+        task?.id ?? '',
+        {
+          kind: String(args.kind) as never,
+          content: String(args.content),
+          evidence: Array.isArray(args.evidence) ? args.evidence.map(String) : undefined,
+          requiresAttention: args.requiresAttention === true,
+          targetBotId: args.targetBotId ? String(args.targetBotId) : undefined,
+          targetTaskId: args.targetTaskId ? String(args.targetTaskId) : undefined,
+        },
+        bot.id,
+      ));
+    },
+  );
+
+  /* ------------------------------ memory --------------------------------- */
+
+  register('project_memory_read', '读取项目共享记忆（事实/决策/交付/交接）。', obj({ ...projectArgs, limit: num('最多返回条数，默认 20') }), async (args, exec) => {
+    const scope = resolveScope(exec, args);
+    const project = requireProject(scope, { allowWorkerPersonal: true });
+    return ok(deps.memory.list(project.id, typeof args.limit === 'number' ? args.limit : 20));
+  });
+
+  register('project_memory_search', '按关键词搜索项目共享记忆。', obj({ ...projectArgs, query: sv('关键词'), limit: num('最多返回条数，默认 20') }, ['query']), async (args, exec) => {
+    const scope = resolveScope(exec, args);
+    const project = requireProject(scope, { allowWorkerPersonal: true });
+    return ok(deps.memory.search(project.id, String(args.query), typeof args.limit === 'number' ? args.limit : 20));
+  });
+
+  register(
+    'project_memory_write',
+    '把值得跨任务共享的事实/决策/交付/交接写入项目记忆。必须带证据。',
+    obj({
+      ...projectArgs,
+      kind: sv('类型：fact/decision/artifact/handoff/status'),
+      content: sv('记忆内容'),
+      evidence: arr('证据：来源、文件、链接、回执'),
+      taskId: sv('关联任务 ID，可选'),
+    }, ['kind', 'content']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope, { allowWorkerPersonal: true });
+      return ok(deps.memory.add(
+        project,
+        {
+          kind: String(args.kind) as never,
+          content: String(args.content),
+          evidence: Array.isArray(args.evidence) ? args.evidence.map(String) : [],
+          taskId: args.taskId ? String(args.taskId) : scope.taskId || undefined,
+        },
+        { botId: scope.bot?.id, sessionId: scope.sessionId },
+      ));
+    },
+  );
+
+  /* ------------------------------ feedback ------------------------------- */
+
+  register(
+    'project_feedback',
+    '向项目发阶段反馈。直接进项目动态，用户和其他 Bot 可见；requiresAttention=true 时唤醒主 Bot。',
+    obj({
+      ...projectArgs,
+      taskId: sv('任务 ID，可选'),
+      kind: sv('类型：progress/blocker/delivery/review_request/handoff/peer_review'),
+      content: sv('反馈内容'),
+      evidence: arr('证据，可选'),
+      requiresAttention: bool('是否需要主 Bot 处理'),
+      targetBotId: sv('可选：反馈给哪个 Bot'),
+      targetTaskId: sv('可选：针对哪个任务'),
+    }, ['kind', 'content']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = requireProject(scope, { allowWorkerPersonal: true });
+      const author = scope.bot;
+      if (!author || author.kind !== 'worker') throw new EaToolError('E_WORKER_ONLY', '阶段反馈由工作 Bot 发起；主 Bot 请直接回复用户。');
+      return ok(await deps.feedback.create(project, {
+        taskId: args.taskId ? String(args.taskId) : scope.taskId || undefined,
+        kind: String(args.kind) as never,
+        content: String(args.content),
+        evidence: Array.isArray(args.evidence) ? args.evidence.map(String) : undefined,
+        requiresAttention: args.requiresAttention === true,
+        targetBotId: args.targetBotId ? String(args.targetBotId) : undefined,
+        targetTaskId: args.targetTaskId ? String(args.targetTaskId) : undefined,
+      }, author.id));
+    },
+  );
+
+  register('project_feedback_read', '读取项目阶段反馈；可按状态过滤。', obj({ ...projectArgs, status: sv('状态：new/seen/handled/closed，可选'), limit: num('最多返回条数，默认 50') }), async (args, exec) => {
+    const scope = resolveScope(exec, args);
+    const project = requireProject(scope, { allowWorkerPersonal: true });
+    let items = deps.feedback.list(project.id);
+    if (args.status) items = items.filter((item) => item.status === String(args.status));
+    if (typeof args.limit === 'number') items = items.slice(-args.limit);
+    return ok(items);
+  });
+
+  register('project_feedback_ack', '把一条阶段反馈标记为已处理。', obj({ ...projectArgs, feedbackId: sv('反馈 ID') }, ['feedbackId']), async (args, exec) => {
+    const scope = resolveScope(exec, args);
+    const project = requireProject(scope, { allowWorkerPersonal: true });
+    const feedback = deps.feedback.ack(project.id, String(args.feedbackId), scope.bot?.id);
+    if (!feedback) throw new EaToolError('E_FEEDBACK_NOT_FOUND', 'Unknown feedback');
+    return ok(feedback);
+  });
+
+  register('project_message', '在项目内给另一个 Bot 留言（不经过用户对话入口）。', obj({ ...projectArgs, toBotId: sv('目标 Bot ID'), content: sv('留言内容'), taskId: sv('关联任务 ID，可选') }, ['toBotId', 'content']), async (args, exec) => {
+    const scope = resolveScope(exec, args);
+    const project = requireProject(scope, { allowWorkerPersonal: true });
+    const author = scope.bot;
+    if (!author) throw new EaToolError('E_NO_BOT', 'No bot identity');
+    const now = nowIso();
+    const message = ProjectMessageSchema.parse({
+      id: makeId('msg'),
+      projectId: project.id,
+      authorType: author.kind === 'lead' ? 'lead' : 'worker',
+      authorId: author.id,
+      content: String(args.content),
+      taskId: args.taskId ? String(args.taskId) : undefined,
+      createdAt: now,
+      updatedAt: now,
+    });
+    store.appendMessage(message);
+    await deps.orchestrator.notifyLead(project, `[项目内留言] ${author.name} → ${args.toBotId}：${args.content}`, {
+      wake: false,
+      source: 'ea-peer-message',
+    });
+    return ok(message);
+  });
+
+  /* -------------------------------- bots --------------------------------- */
+
+  register('bot_list', '列出可用的主 Bot 和工作 Bot。', obj({ kind: sv('可选：lead/worker') }), async (args, exec) => {
+    resolveScope(exec, args);
+    const kind = args.kind ? String(args.kind) : undefined;
+    return ok(store.listBots().filter((bot) => (kind ? bot.kind === kind : true)).map((bot) => ({
+      id: bot.id,
+      name: bot.name,
+      kind: bot.kind,
+      role: bot.role,
+      model: bot.model,
+    })));
+  });
+
+  /* ------------------------------ ontology ------------------------------- */
+
+  const ontology = () => {
+    if (!deps.ontology) throw new EaToolError('E_ONTOLOGY_UNAVAILABLE', '本体运行时未加载。');
+    return deps.ontology;
+  };
+
+  register('ontology_schema', '读取本体域的对象/关系/动作/策略摘要。', obj({ domain: sv('本体域 ID，默认 project-delivery') }), async (args, exec) => {
+    resolveScope(exec, args);
+    return ok(await ontology().getSchema(String(args.domain ?? 'project-delivery')));
+  });
+
+  register('ontology_search', '按类型和关键词检索企业本体实例。', obj({ domain: sv('本体域 ID'), type: sv('对象类型，如 Project/Client/Task'), query: sv('关键词'), limit: num('最多返回条数') }, ['type']), async (args, exec) => {
+    resolveScope(exec, args);
+    return ok(await ontology().search(String(args.domain ?? 'project-delivery'), String(args.type), String(args.query ?? ''), typeof args.limit === 'number' ? args.limit : 20));
+  });
+
+  register('ontology_get', '按类型和 ID 读取一个本体实例及其关系。', obj({ domain: sv('本体域 ID'), type: sv('对象类型'), id: sv('对象 ID') }, ['type', 'id']), async (args, exec) => {
+    resolveScope(exec, args);
+    return ok(await ontology().get(String(args.domain ?? 'project-delivery'), String(args.type), String(args.id)));
+  });
+
+  register(
+    'ontology_action',
+    '执行一个企业本体动作。中高风险动作会进入审批，不会直接执行。',
+    obj({
+      ...projectArgs,
+      domain: sv('本体域 ID，默认 project-delivery'),
+      action: sv('动作名，如 create_deliverable'),
+      params: { type: 'object', description: '动作参数', additionalProperties: true },
+    }, ['action']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = scope.projectId ? requireProject(scope, { allowWorkerPersonal: true }) : undefined;
+      const domain = String(args.domain ?? project?.ontologyDomain ?? 'project-delivery');
+      const result = await ontology().execute({
+        domainId: domain,
+        action: String(args.action),
+        params: (args.params as Record<string, unknown>) ?? {},
+        actor: {
+          botId: scope.bot?.id,
+          botRole: scope.bot?.kind,
+          projectId: project?.id,
+        },
+      });
+      if (result.approvalRequired) {
+        const approval = deps.approvals.create({
+          projectId: project?.id,
+          taskId: scope.taskId || undefined,
+          botId: scope.bot?.id,
+          action: `ontology:${domain}:${String(args.action)}`,
+          risk: result.decision.risk,
+          payload: { domain, action: String(args.action), params: args.params ?? {} },
+          reason: result.decision.reason ?? '本体动作需要审批',
+        });
+        return ok({ ...result, approvalId: approval.id, message: '动作需要审批，已创建审批请求；批准后由主 Bot 继续执行。' });
+      }
+      if (!result.ok) {
+        throw new EaToolError('E_ONTOLOGY_DENIED', result.error ?? result.decision.reason ?? '本体动作被拒绝');
+      }
+      return ok(result);
+    },
+  );
+
+  register(
+    'approval_request',
+    '为高风险动作创建审批请求。批准前不要执行外部写操作。',
+    obj({
+      ...projectArgs,
+      action: sv('动作名'),
+      risk: sv('风险等级：low/medium/high/critical'),
+      reason: sv('为什么需要审批'),
+      payload: { type: 'object', description: '动作参数', additionalProperties: true },
+    }, ['action', 'reason']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args);
+      const project = scope.projectId ? requireProject(scope, { allowWorkerPersonal: true }) : undefined;
+      const approval = deps.approvals.create({
+        projectId: project?.id,
+        taskId: scope.taskId || undefined,
+        botId: scope.bot?.id,
+        action: String(args.action),
+        risk: String(args.risk ?? 'medium') as never,
+        payload: (args.payload as Record<string, unknown>) ?? {},
+        reason: String(args.reason),
+      });
+      if (project) {
+        deps.conversation.systemEvent(project, `${scope.bot?.name ?? 'Bot'} 请求审批：${approval.action}（${approval.risk}）。`, {
+          approvalId: approval.id,
+        });
+      }
+      return ok(approval);
+    },
+  );
+
+  register('notify_user', '向项目动态发一条通知/摘要（不唤醒用户）。', obj({ ...projectArgs, title: sv('标题'), body: sv('内容'), level: sv('info/warn/error，可选') }, ['title', 'body']), async (args, exec) => {
+    const scope = resolveScope(exec, args);
+    const project = scope.projectId ? requireProject(scope, { allowWorkerPersonal: true }) : undefined;
+    if (!project) return ok({ delivered: false });
+    const message = deps.conversation.systemEvent(project, `[${args.title}] ${args.body}`, {
+      level: args.level ?? 'info',
+      botId: scope.bot?.id,
+    });
+    return ok({ delivered: true, messageId: message.id });
+  });
+
+  // Guard against accidental drift between the shared name list and this module.
+  const registered = new Set<string>();
+  for (const name of EA_TOOL_NAMES) registered.add(name);
+  if (deps.log) deps.log(`enterprise tools registered: ${[...registered].length} names defined`);
+}

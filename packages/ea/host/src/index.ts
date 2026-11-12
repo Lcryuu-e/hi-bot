@@ -1,0 +1,248 @@
+/**
+ * @ea/host — enterprise host plugin for DeepSeek Harness.
+ *
+ * Wires the M1 product core: bots, projects, tasks, project conversation,
+ * worker feedback, project memory, approvals, audit, model-facing tools and
+ * the /enterprise HTTP API.
+ */
+import {
+  type Project,
+} from '@ea/shared';
+import { getLogger, type CordisContextLike, type Disposer } from './dsh.ts';
+import { createStore, defaultDataDir, makeId, nowIso } from './store.ts';
+import { registerEaTools } from './tools.ts';
+import { installEnterpriseApi } from './api.ts';
+import { AgentOrchestrator } from './services/agents.ts';
+import { ApprovalService } from './services/approvals.ts';
+import { ProjectConversationService } from './services/conversation.ts';
+import { FeedbackService } from './services/feedback.ts';
+import { AuditService, ProjectMemoryService } from './services/memory.ts';
+import { ProjectService } from './services/projects.ts';
+import { TaskService } from './services/tasks.ts';
+import { TriggerService } from './services/triggers.ts';
+import type { OntologyRuntimeLike } from './ontology-contract.ts';
+import { createOntologyRuntime, resolveOntologyRoot } from './ontology/index.ts';
+
+export const name = '@ea/host';
+export const inject = ['tools', 'agents'];
+
+export interface EaHostConfig {
+  dataDir?: string;
+  /** Optional ontology root override; defaults to <repo>/ontology/domains. */
+  ontologyRoot?: string;
+}
+
+export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): void {
+  const logger = getLogger(ctx);
+  const startedAt = nowIso();
+  const version = '0.1.0';
+  const dataDir = String(rawConfig.dataDir ?? process.env.EA_DATA_DIR ?? defaultDataDir());
+
+  logger.info(`enterprise host starting (dataDir=${dataDir})`);
+
+  const effect = ctx.effect ?? ((fn: () => Disposer | void) => {
+    const dispose = fn();
+    if (typeof dispose === 'function') process.once('exit', dispose);
+  });
+
+  let tasksRef: TaskService | undefined;
+  let triggers: TriggerService | undefined;
+  let ontology: OntologyRuntimeLike | undefined;
+
+  const store = createStore(dataDir);
+  const audit = new AuditService(store);
+  const memory = new ProjectMemoryService(store);
+
+  const orchestrator = new AgentOrchestrator({
+    ctx,
+    store,
+    memory,
+    log: (...args) => logger.warn(...args),
+    onWorkerIdle: async (project: Project, task) => {
+      await tasksRef?.onWorkerIdle(project, task);
+    },
+  });
+  orchestrator.installEventHooks();
+
+  const feedback = new FeedbackService({
+    store,
+    orchestrator,
+    audit,
+    log: (...args) => logger.warn(...args),
+  });
+  const projects = new ProjectService({
+    ctx,
+    store,
+    orchestrator,
+    memory,
+    audit,
+    log: (...args) => logger.warn(...args),
+  });
+  const tasks = new TaskService({
+    store,
+    orchestrator,
+    feedback,
+    audit,
+    onEvent: async (event, project, task) => {
+      await triggers?.emit(event, { projectId: project.id, taskId: task.id, summary: task.result?.summary });
+    },
+    log: (...args) => logger.warn(...args),
+  });
+  tasksRef = tasks;
+  const conversation = new ProjectConversationService({
+    store,
+    orchestrator,
+    audit,
+    log: (...args) => logger.warn(...args),
+  });
+  const approvals = new ApprovalService({
+    store,
+    audit,
+    onDecided: async (approval) => {
+      const project = approval.projectId ? store.getProject(approval.projectId) : undefined;
+      if (approval.status === 'approved' && approval.action.startsWith('ontology:')) {
+        if (!ontology) {
+          if (project) conversation.systemEvent(project, `审批已通过，但本体运行时未加载，动作 ${approval.action} 未执行。`);
+          return;
+        }
+        const payload = approval.payload as { domain?: string; action?: string; params?: Record<string, unknown> };
+        try {
+          const result = await ontology.execute({
+            domainId: String(payload.domain ?? 'project-delivery'),
+            action: String(payload.action ?? ''),
+            params: payload.params ?? {},
+            actor: { botId: approval.botId, botRole: 'lead', projectId: approval.projectId },
+            approvalGranted: true,
+          });
+          audit.append({
+            actorType: 'system',
+            projectId: approval.projectId,
+            taskId: approval.taskId,
+            action: approval.action,
+            decision: result.ok ? 'executed' : 'failed',
+            result: JSON.stringify(result.receipt ?? result.result ?? result.decision).slice(0, 1000),
+            risk: approval.risk,
+          });
+          if (project) {
+            conversation.systemEvent(
+              project,
+              result.ok
+                ? `审批通过并已执行 ${approval.action}。回执：${JSON.stringify(result.receipt ?? result.result ?? {}).slice(0, 500)}`
+                : `审批通过，但执行失败：${result.error ?? '未知错误'}`,
+              { approvalId: approval.id },
+            );
+          }
+        } catch (error) {
+          if (project) conversation.systemEvent(project, `审批通过，但执行异常：${error instanceof Error ? error.message : String(error)}`);
+        }
+        return;
+      }
+      if (project) {
+        conversation.systemEvent(
+          project,
+          approval.status === 'approved'
+            ? `审批已通过：${approval.action}。`
+            : `审批被拒绝：${approval.action}${approval.comment ? `（${approval.comment}）` : ''}。`,
+          { approvalId: approval.id },
+        );
+      }
+    },
+  });
+
+  triggers = new TriggerService({
+    store,
+    projects,
+    tasks,
+    conversation,
+    approvals,
+    orchestrator,
+    audit,
+    get ontology() {
+      return ontology;
+    },
+    log: (...args) => logger.warn(...args),
+  });
+  triggers.start();
+  effect(() => () => triggers?.stop(), 'ea-host: triggers');
+
+  registerEaTools({
+    ctx,
+    store,
+    projects,
+    tasks,
+    conversation,
+    feedback,
+    memory,
+    approvals,
+    orchestrator,
+    audit,
+    get ontology() {
+      return ontology;
+    },
+    log: (...args) => logger.info(...args),
+  });
+
+  installEnterpriseApi(ctx, {
+    ctx,
+    store,
+    projects,
+    tasks,
+    conversation,
+    feedback,
+    memory,
+    approvals,
+    orchestrator,
+    audit,
+    get ontology() {
+      return ontology;
+    },
+    get triggers() {
+      return triggers;
+    },
+    version,
+    startedAt,
+    log: (...args) => logger.warn(...args),
+  });
+
+  // Reap user messages that never reached the lead (model down, host busy).
+  const reaper = setInterval(() => {
+    try {
+      conversation.reapStale(undefined, 5 * 60 * 1000);
+    } catch (error) {
+      logger.warn('receipt reaper failed', error);
+    }
+  }, 60_000);
+  if (typeof reaper.unref === 'function') reaper.unref();
+
+  effect(() => () => clearInterval(reaper), 'ea-host: receipt reaper');
+
+  audit.append({
+    id: makeId('audit'),
+    at: startedAt,
+    actorType: 'system',
+    action: 'host.start',
+    decision: 'executed',
+    result: dataDir,
+  });
+
+  try {
+    ontology = loadOntology(dataDir, rawConfig.ontologyRoot, audit);
+    if (ontology) logger.info('ontology runtime loaded');
+  } catch (error) {
+    logger.warn('ontology runtime not loaded', error);
+  }
+
+  logger.info('enterprise host ready');
+}
+
+function loadOntology(dataDir: string, root: string | undefined, audit: AuditService): OntologyRuntimeLike | undefined {
+  const ontologyRoot = root ?? resolveOntologyRoot();
+  if (!ontologyRoot) return undefined;
+  return createOntologyRuntime({
+    dataDir,
+    ontologyRoot,
+    onAudit: (event) => { audit.append(event as never); },
+  }) as OntologyRuntimeLike;
+}
+
+export default { name, inject, apply };

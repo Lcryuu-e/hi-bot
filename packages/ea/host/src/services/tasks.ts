@@ -1,0 +1,394 @@
+import {
+  TaskSchema,
+  type Feedback,
+  type Project,
+  type Task,
+  type TaskCreate,
+  type TaskInterrupt,
+  type TaskPatch,
+  type TaskResult,
+  type TaskRevise,
+  type TaskStatus,
+  type TaskSteer,
+} from '@ea/shared';
+import { makeId, nowIso, type EnterpriseStore, type TaskEvent } from '../store.ts';
+import type { AgentOrchestrator } from './agents.ts';
+import type { FeedbackService } from './feedback.ts';
+import type { AuditService } from './memory.ts';
+
+export interface TaskServiceOptions {
+  store: EnterpriseStore;
+  orchestrator: AgentOrchestrator;
+  feedback: FeedbackService;
+  audit: AuditService;
+  onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>;
+  log?: (...args: unknown[]) => void;
+}
+
+const TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
+  todo: ['ready', 'running', 'cancelled'],
+  ready: ['running', 'cancelled'],
+  running: ['waiting_input', 'review', 'done', 'failed', 'cancelled'],
+  waiting_input: ['running', 'review', 'cancelled'],
+  review: ['running', 'done', 'failed', 'cancelled'],
+  done: [],
+  failed: ['ready', 'cancelled'],
+  cancelled: ['ready'],
+};
+
+function assertTransition(from: TaskStatus, to: TaskStatus): void {
+  if (from === to) return;
+  if (!TRANSITIONS[from].includes(to)) {
+    throw new Error(`Invalid task transition: ${from} -> ${to}`);
+  }
+}
+
+export class TaskService {
+  private readonly store: EnterpriseStore;
+  private readonly orchestrator: AgentOrchestrator;
+  private readonly feedback: FeedbackService;
+  private readonly audit: AuditService;
+  private readonly onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>;
+  private readonly log: (...args: unknown[]) => void;
+
+  constructor(options: TaskServiceOptions) {
+    this.store = options.store;
+    this.orchestrator = options.orchestrator;
+    this.feedback = options.feedback;
+    this.audit = options.audit;
+    this.onEvent = options.onEvent;
+    this.log = options.log ?? (() => {});
+  }
+
+  list(project: Project): Task[] {
+    return this.store.listTasks(project.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  get(project: Project, taskId: string): Task | undefined {
+    return this.store.getTask(project.id, taskId);
+  }
+
+  private require(project: Project, taskId: string): Task {
+    const task = this.store.getTask(project.id, taskId);
+    if (!task) throw new Error(`Unknown task: ${taskId}`);
+    return task;
+  }
+
+  private event(project: Project, task: Task, type: string, actor: string, payload?: Record<string, unknown>): TaskEvent {
+    const event: TaskEvent = {
+      id: makeId('tevt'),
+      taskId: task.id,
+      at: nowIso(),
+      type,
+      actor,
+      payload,
+    };
+    this.store.appendTaskEvent(project.id, event);
+    return event;
+  }
+
+  create(project: Project, input: TaskCreate, actor: 'user' | 'lead' = 'lead'): Task {
+    if (project.status === 'archived') throw new Error('Project is archived');
+    const dependsOn = input.dependsOn ?? [];
+    for (const dependency of dependsOn) {
+      const existing = this.store.getTask(project.id, dependency);
+      if (!existing) throw new Error(`Unknown dependency: ${dependency}`);
+    }
+    if (input.assigneeBotId) {
+      const bot = this.store.getBot(input.assigneeBotId);
+      if (!bot) throw new Error(`Unknown assignee bot: ${input.assigneeBotId}`);
+      if (bot.kind !== 'worker') throw new Error('Tasks can only be assigned to worker bots');
+    }
+    const now = nowIso();
+    const task = TaskSchema.parse({
+      id: makeId('task'),
+      projectId: project.id,
+      title: input.title,
+      brief: input.brief,
+      acceptance: input.acceptance ?? [],
+      assigneeBotId: input.assigneeBotId,
+      status: dependsOn.length > 0 ? 'todo' : 'ready',
+      priority: input.priority ?? 'normal',
+      dependsOn,
+      artifacts: [],
+      approvals: [],
+      revisions: [],
+      maxRework: 3,
+      reworkCount: 0,
+      createdBy: input.createdBy ?? actor,
+      createdAt: now,
+      updatedAt: now,
+    });
+    this.store.createTask(project.id, task);
+    this.event(project, task, 'task.create', actor, { title: task.title });
+    this.audit.append({
+      actorType: actor === 'user' ? 'user' : 'bot',
+      projectId: project.id,
+      taskId: task.id,
+      action: 'task.create',
+      decision: 'executed',
+      result: task.title,
+    });
+    return task;
+  }
+
+  async update(project: Project, taskId: string, patch: TaskPatch, actor: 'user' | 'lead' | 'worker' = 'lead'): Promise<Task> {
+    const task = this.require(project, taskId);
+    if (patch.status && patch.status !== task.status) assertTransition(task.status, patch.status);
+    if (patch.assigneeBotId) {
+      const bot = this.store.getBot(patch.assigneeBotId);
+      if (!bot || bot.kind !== 'worker') throw new Error('Tasks can only be assigned to worker bots');
+    }
+    const next = this.store.updateTask(project.id, taskId, patch);
+    if (!next) throw new Error('Task update failed');
+    this.event(project, next, 'task.update', actor, { patch: Object.keys(patch) });
+    return next;
+  }
+
+  async assign(project: Project, taskId: string, botId: string, actor: 'user' | 'lead' = 'lead'): Promise<Task> {
+    const task = this.require(project, taskId);
+    if (task.status === 'done' || task.status === 'cancelled') throw new Error(`Cannot assign a ${task.status} task`);
+    const bot = this.store.getBot(botId);
+    if (!bot || bot.kind !== 'worker' || !bot.enabled) throw new Error(`Unknown or disabled worker bot: ${botId}`);
+    const blocking = task.dependsOn.filter((dependency) => this.store.getTask(project.id, dependency)?.status !== 'done');
+    if (blocking.length > 0) throw new Error(`Task is blocked by: ${blocking.join(', ')}`);
+    if (task.sessionId && task.assigneeBotId !== botId) {
+      await this.orchestrator.interruptTask(project, task);
+    }
+    const updated = this.store.updateTask(project.id, taskId, {
+      assigneeBotId: botId,
+      status: 'running',
+      ...(task.assigneeBotId !== botId ? { sessionId: undefined } : {}),
+    });
+    if (!updated) throw new Error('Task assign failed');
+    const { sessionId } = await this.orchestrator.sendTask(project, updated);
+    const withSession = this.store.updateTask(project.id, taskId, { sessionId }) ?? updated;
+    this.event(project, withSession, 'task.assign', actor, { botId, sessionId });
+    this.audit.append({
+      actorType: actor === 'user' ? 'user' : 'bot',
+      projectId: project.id,
+      taskId: task.id,
+      action: 'task.assign',
+      decision: 'executed',
+      result: `${bot.name} / ${sessionId}`,
+    });
+    return withSession;
+  }
+
+  async interrupt(project: Project, taskId: string, input: TaskInterrupt, actor: 'user' | 'lead' = 'user'): Promise<Task> {
+    const task = this.require(project, taskId);
+    const interrupted = await this.orchestrator.interruptTask(project, task);
+    const next = this.store.updateTask(project.id, taskId, {
+      status: input.clearInbox ? 'cancelled' : 'waiting_input',
+    });
+    if (!next) throw new Error('Task interrupt failed');
+    this.event(project, next, 'task.interrupt', actor, { reason: input.reason, interrupted });
+    const text = `用户${actor === 'lead' ? '（经主 Bot）' : ''}停止了任务「${next.title}」（${next.id}）：${input.reason}。任务状态：${next.status}。`;
+    this.store.appendMessage({
+      id: makeId('msg'),
+      projectId: project.id,
+      authorType: 'system',
+      content: text,
+      taskId: task.id,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    });
+    await this.orchestrator.notifyLead(project, `[系统事件] ${text}`, { wake: false, source: 'ea-control' });
+    this.audit.append({
+      actorType: actor === 'user' ? 'user' : 'bot',
+      projectId: project.id,
+      taskId: task.id,
+      action: 'task.interrupt',
+      decision: 'executed',
+      result: input.reason,
+    });
+    try {
+      await this.onEvent?.('task.interrupted', project, next);
+    } catch (error) {
+      this.log('task event dispatch failed', error);
+    }
+    return next;
+  }
+
+  async steer(project: Project, taskId: string, input: TaskSteer): Promise<Task> {
+    const task = this.require(project, taskId);
+    const sent = await this.orchestrator.steerTask(project, task, input.message, input.actor);
+    if (!sent) throw new Error('Task has no live worker session to steer');
+    const next = this.store.updateTask(project.id, taskId, { status: 'running' }) ?? task;
+    this.event(project, next, 'task.steer', input.actor, { message: input.message.slice(0, 500) });
+    this.store.appendMessage({
+      id: makeId('msg'),
+      projectId: project.id,
+      authorType: 'system',
+      content: `${input.actor === 'lead' ? '主 Bot' : '用户'}给任务「${task.title}」补充指令：${input.message}`,
+      taskId: task.id,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    });
+    await this.orchestrator.notifyLead(project, `[系统事件] 用户/主 Bot 已给任务 ${task.id} 补充指令。`, { wake: false, source: 'ea-control' });
+    return next;
+  }
+
+  async revise(project: Project, taskId: string, input: TaskRevise): Promise<Task> {
+    const task = this.require(project, taskId);
+    const revision = {
+      id: makeId('rev'),
+      brief: input.brief ?? task.brief,
+      acceptance: input.acceptance ?? task.acceptance,
+      actor: input.actor,
+      createdAt: nowIso(),
+    };
+    const next = this.store.updateTask(project.id, taskId, {
+      brief: revision.brief,
+      acceptance: revision.acceptance,
+      revisions: [...task.revisions, revision],
+      status: task.status === 'review' || task.status === 'waiting_input' ? 'running' : task.status,
+    });
+    if (!next) throw new Error('Task revise failed');
+    this.event(project, next, 'task.revise', input.actor, { revisionId: revision.id });
+    if (next.sessionId) {
+      await this.orchestrator.steerTask(
+        project,
+        next,
+        input.message ?? `任务书已更新：\n${revision.brief}`,
+        input.actor,
+      );
+    }
+    this.store.appendMessage({
+      id: makeId('msg'),
+      projectId: project.id,
+      authorType: 'system',
+      content: `任务「${task.title}」的任务书已更新（${revision.id}）。`,
+      taskId: task.id,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    });
+    return next;
+  }
+
+  async reassign(project: Project, taskId: string, botId: string, actor: 'user' | 'lead' = 'lead'): Promise<Task> {
+    const task = this.require(project, taskId);
+    if (task.reworkCount >= task.maxRework) throw new Error('Task reached its maximum rework count');
+    await this.orchestrator.interruptTask(project, task);
+    const bot = this.store.getBot(botId);
+    if (!bot || bot.kind !== 'worker') throw new Error(`Unknown worker bot: ${botId}`);
+    const next = this.store.updateTask(project.id, taskId, {
+      assigneeBotId: botId,
+      sessionId: undefined,
+      status: 'ready',
+      reworkCount: task.reworkCount + 1,
+      result: undefined,
+    });
+    if (!next) throw new Error('Task reassign failed');
+    this.event(project, next, 'task.reassign', actor, { botId, reworkCount: next.reworkCount });
+    return this.assign(project, taskId, botId, actor);
+  }
+
+  async claim(project: Project, taskId: string, botId: string): Promise<Task> {
+    const task = this.require(project, taskId);
+    if (task.assigneeBotId && task.assigneeBotId !== botId) throw new Error('Task is assigned to another bot');
+    const next = this.store.updateTask(project.id, taskId, { assigneeBotId: botId, status: 'running' });
+    if (!next) throw new Error('Task claim failed');
+    this.event(project, next, 'task.claim', 'worker', { botId });
+    return next;
+  }
+
+  async report(project: Project, taskId: string, input: {
+    kind: 'progress' | 'blocker' | 'delivery' | 'review_request' | 'handoff' | 'peer_review';
+    content: string;
+    evidence?: string[];
+    targetBotId?: string;
+    targetTaskId?: string;
+    requiresAttention?: boolean;
+  }, botId: string): Promise<Feedback> {
+    return this.feedback.create(
+      project,
+      {
+        taskId,
+        kind: input.kind,
+        content: input.content,
+        evidence: input.evidence,
+        targetBotId: input.targetBotId,
+        targetTaskId: input.targetTaskId,
+        requiresAttention: input.requiresAttention,
+      },
+      botId,
+    );
+  }
+
+  async complete(
+    project: Project,
+    taskId: string,
+    result: TaskResult,
+    botId: string | undefined,
+  ): Promise<Task> {
+    const task = this.require(project, taskId);
+    if (botId && task.assigneeBotId && task.assigneeBotId !== botId) {
+      throw new Error('Only the assigned worker can complete this task');
+    }
+    const next = this.store.updateTask(project.id, taskId, {
+      status: result.status === 'failed' ? 'failed' : result.status === 'blocked' ? 'review' : 'review',
+      result: { ...result, completedAt: nowIso() },
+    });
+    if (!next) throw new Error('Task completion failed');
+    this.event(project, next, 'task.complete', botId ? 'worker' : 'lead', {
+      status: result.status,
+      summary: result.summary,
+    });
+    const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined;
+    if (bot) {
+      await this.feedback.create(
+        project,
+        {
+          taskId,
+          kind: result.status === 'blocked' ? 'blocker' : 'delivery',
+          content: result.summary || result.output || '任务已完成，等待验收。',
+          evidence: result.evidence,
+          requiresAttention: true,
+        },
+        bot.id,
+      );
+    } else {
+      await this.orchestrator.notifyLead(project, `[任务完成] ${task.title}：${result.summary}`, { wake: true, source: 'ea-task-result' });
+    }
+    this.audit.append({
+      actorType: botId ? 'bot' : 'bot',
+      actorId: botId,
+      projectId: project.id,
+      taskId,
+      action: 'task.complete',
+      decision: 'executed',
+      result: `${result.status}: ${result.summary.slice(0, 200)}`,
+    });
+    try {
+      await this.onEvent?.('task.completed', project, next);
+    } catch (error) {
+      this.log('task event dispatch failed', error);
+    }
+    return next;
+  }
+
+  /** Called when a worker settles without task_complete; never lose the turn. */
+  async onWorkerIdle(project: Project, task: Task): Promise<void> {
+    const next = this.store.updateTask(project.id, task.id, { status: 'review' });
+    if (!next) return;
+    this.event(project, next, 'task.idle_without_report', 'system');
+    const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined;
+    if (bot) {
+      try {
+        await this.feedback.create(
+          project,
+          {
+            taskId: task.id,
+            kind: 'review_request',
+            content: '执行会话已闲置，但没有调用 task_complete。请检查产出并决定验收/返工/重派。',
+            requiresAttention: true,
+          },
+          bot.id,
+        );
+      } catch (error) {
+        this.log('idle feedback failed', error);
+      }
+    }
+  }
+}

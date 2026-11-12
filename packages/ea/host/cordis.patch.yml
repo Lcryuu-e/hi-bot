@@ -1,0 +1,19 @@
+# @ea/host bundle: the enterprise product host plugin.
+- insert:
+    - id: ea-host
+      name: '@ea/host'
+      config: {}
+
+    - id: ea-preset-lead
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: enterprise-lead
+        name: 项目主管
+        description: 企业主 Bot：承接用户对话、立项、派活、汇总；不挂重工具。
+        order: 1
+        plugins: []
+
+    - id: agent-team
+      name: '@deepseek-ai/dsh-agent-team'
+    - id: tool-agent-team
+      name: '@deepseek-ai/dsh-tool-agent-team'

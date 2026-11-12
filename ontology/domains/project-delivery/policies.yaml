@@ -1,0 +1,26 @@
+# 策略规则。
+# 匹配到的规则按 deny > require_approval > allow 聚合，无命中时使用 defaultDecision。
+# 项目作用域校验内建于运行时：项目作用域动作不得跨项目执行。
+defaultDecision: deny
+rules:
+  - id: deny_high_risk_non_lead
+    description: 高风险动作只允许项目主管角色执行。
+    decision: deny
+    riskAtLeast: high
+    rolesExclude:
+      - lead
+    reason: 高风险动作仅允许项目主管执行。
+  - id: require_approval_medium_risk
+    description: 中高风险动作一律需要人工审批。
+    decision: require_approval
+    risks:
+      - medium
+      - high
+      - critical
+    reason: 中高风险动作需要审批后执行。
+  - id: allow_low_risk
+    description: 低风险动作默认放行。
+    decision: allow
+    risks:
+      - low
+    reason: 低风险动作自动放行。

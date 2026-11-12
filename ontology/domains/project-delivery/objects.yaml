@@ -1,0 +1,143 @@
+# 领域对象定义。
+# 每个对象隐式拥有 id、createdAt、updatedAt；projectScoped 为 true 的对象隐式拥有 projectId。
+objects:
+  - id: Client
+    label: 客户
+    description: 项目需求的委托方，跨项目共享。
+    projectScoped: false
+    properties:
+      - name: name
+        type: string
+        required: true
+        description: 客户名称。
+      - name: industry
+        type: string
+        description: 所属行业。
+      - name: contact
+        type: string
+        description: 联系人信息。
+      - name: tier
+        type: enum
+        enum:
+          - key
+          - normal
+          - prospect
+        description: 客户分层。
+  - id: Project
+    label: 项目
+    description: 一次交付的聚合根，绑定客户与交付目标。
+    projectScoped: false
+    properties:
+      - name: name
+        type: string
+        required: true
+      - name: code
+        type: string
+      - name: clientId
+        type: ref
+        ref: Client
+        required: true
+      - name: status
+        type: enum
+        required: true
+        enum:
+          - planning
+          - active
+          - paused
+          - completed
+      - name: goal
+        type: string
+      - name: dueDate
+        type: date
+  - id: Task
+    label: 任务
+    description: 项目内可执行的工作单元。
+    projectScoped: true
+    properties:
+      - name: title
+        type: string
+        required: true
+      - name: brief
+        type: string
+        required: true
+      - name: status
+        type: enum
+        enum:
+          - todo
+          - ready
+          - running
+          - review
+          - done
+          - cancelled
+      - name: priority
+        type: enum
+        enum:
+          - low
+          - normal
+          - high
+          - urgent
+      - name: assigneeBotId
+        type: string
+      - name: deliverableId
+        type: ref
+        ref: Deliverable
+      - name: dueDate
+        type: date
+  - id: Deliverable
+    label: 交付物
+    description: 项目产出的可验收成果。
+    projectScoped: true
+    properties:
+      - name: title
+        type: string
+        required: true
+      - name: kind
+        type: enum
+        required: true
+        enum:
+          - document
+          - code
+          - design
+          - report
+      - name: status
+        type: enum
+        enum:
+          - draft
+          - in_review
+          - accepted
+      - name: summary
+        type: string
+      - name: url
+        type: string
+      - name: taskId
+        type: ref
+        ref: Task
+  - id: Approval
+    label: 审批
+    description: 中高风险动作产生的人工审批记录。
+    projectScoped: true
+    properties:
+      - name: action
+        type: string
+        required: true
+      - name: risk
+        type: enum
+        required: true
+        enum:
+          - low
+          - medium
+          - high
+          - critical
+      - name: reason
+        type: string
+      - name: status
+        type: enum
+        enum:
+          - pending
+          - approved
+          - rejected
+      - name: deliverableId
+        type: ref
+        ref: Deliverable
+      - name: decidedBy
+        type: string

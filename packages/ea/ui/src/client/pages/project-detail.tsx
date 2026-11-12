@@ -1,10 +1,10 @@
 /** 项目详情：统一 Tabs（对话 / 任务 / 记忆 / 交付物 / 本体 / 概览 / 设置）。 */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Bot, FeedItem, MessageReceipt, Project, Task } from '@ea/shared';
-import { botsApi, projectsApi } from '../api.ts';
-import { relativeTime, shortId, useApiData, useMutate, type ResourceState } from '../data.ts';
-import { mockBots, mockFeed, mockProjects, mockTasks } from '../mock.ts';
-import { useToast } from '../toast.ts';
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { Bot, FeedItem, MessageReceipt, Project, Task } from '@ea/shared'
+import { botsApi, projectsApi } from '../api.ts'
+import { relativeTime, shortId, useApiData, useMutate, type ResourceState } from '../data.ts'
+import { mockBots, mockFeed, mockProjects, mockTasks } from '../mock.ts'
+import { useToast } from '../toast.ts'
 import {
   Avatar,
   Badge,
@@ -28,12 +28,12 @@ import {
   TextArea,
   TextInput,
   TimeAgo,
-} from '../components.ts';
-import { ArrowLeftIcon, FileIcon, RefreshIcon, SettingsIcon } from '../icons.ts';
-import { ProjectTimeline } from './project-timeline.ts';
-import { ProjectTasks } from './project-tasks.ts';
-import { ProjectMemory } from './project-memory.ts';
-import { ProjectOntology } from './project-ontology.ts';
+} from '../components.ts'
+import { ArrowLeftIcon, FileIcon, RefreshIcon, SettingsIcon } from '../icons.ts'
+import { ProjectTimeline } from './project-timeline.ts'
+import { ProjectTasks } from './project-tasks.ts'
+import { ProjectMemory } from './project-memory.ts'
+import { ProjectOntology } from './project-ontology.ts'
 
 const TABS = [
   { key: 'timeline', label: '项目对话' },
@@ -43,72 +43,72 @@ const TABS = [
   { key: 'ontology', label: '本体' },
   { key: 'overview', label: '概览' },
   { key: 'settings', label: '设置' },
-];
+]
 
 export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projectId: string; onBack: () => void; onProjectGone: () => void }): ReactNode {
-  const toast = useToast();
-  const [tab, setTab] = useState('timeline');
-  const [receipts, setReceipts] = useState<Record<string, MessageReceipt>>({});
+  const toast = useToast()
+  const [tab, setTab] = useState('timeline')
+  const [receipts, setReceipts] = useState<Record<string, MessageReceipt>>({})
 
   const projectRes = useApiData<Project>(`project:${projectId}`, () => projectsApi.get(projectId), {
-    mock: mockProjects.find((project) => project.id === projectId),
+    mock: mockProjects.find(project => project.id === projectId),
     cacheMs: 5_000,
     pollMs: 15_000,
-  });
-  const botsRes = useApiData<Bot[]>('bots', botsApi.list, { mock: mockBots, cacheMs: 10_000 });
+  })
+  const botsRes = useApiData<Bot[]>('bots', botsApi.list, { mock: mockBots, cacheMs: 10_000 })
   const membersRes = useApiData<Bot[]>(`project:${projectId}:members`, () => projectsApi.members(projectId), {
-    mock: mockBots.filter((bot) => (mockProjects.find((project) => project.id === projectId)?.memberBotIds ?? []).includes(bot.id)),
+    mock: mockBots.filter(bot => (mockProjects.find(project => project.id === projectId)?.memberBotIds ?? []).includes(bot.id)),
     cacheMs: 10_000,
-  });
+  })
   const tasksRes = useApiData<Task[]>(`project:${projectId}:tasks`, () => projectsApi.tasks(projectId), {
     mock: mockTasks[projectId] ?? [],
     cacheMs: 4_000,
     pollMs: 10_000,
-  });
+  })
   const feedRes = useApiData<FeedItem[]>(`project:${projectId}:feed`, () => projectsApi.feed(projectId, { limit: 100 }), {
     mock: mockFeed[projectId] ?? [],
     cacheMs: 2_000,
     pollMs: 4_000,
-  });
+  })
   const receiptsRes = useApiData<MessageReceipt[]>(`project:${projectId}:receipts`, () => projectsApi.receipts(projectId), {
     cacheMs: 0,
     pollMs: 4_000,
-  });
+  })
   useEffect(() => {
-    const rows = receiptsRes.data;
-    if (!rows || rows.length === 0) return;
+    const rows = receiptsRes.data
+    if (!rows || rows.length === 0) return
     setReceipts((previous) => {
-      const next = { ...previous };
-      for (const receipt of rows) next[receipt.messageId] = receipt;
-      return next;
-    });
-  }, [receiptsRes.data]);
+      const next = { ...previous }
+      for (const receipt of rows) next[receipt.messageId] = receipt
+      return next
+    })
+  }, [receiptsRes.data])
 
-  const project = projectRes.data;
-  const bots = botsRes.data ?? [];
+  const project = projectRes.data
+  const bots = botsRes.data ?? []
   const members = useMemo(() => {
-    const list = [...(membersRes.data ?? [])];
+    const list = [...(membersRes.data ?? [])]
     if (project) {
-      const lead = bots.find((bot) => bot.id === project.leadBotId);
-      if (lead && !list.some((member) => member.id === lead.id)) list.unshift(lead);
+      const lead = bots.find(bot => bot.id === project.leadBotId)
+      if (lead && !list.some(member => member.id === lead.id)) list.unshift(lead)
     }
-    return list;
-  }, [membersRes.data, bots, project]);
-  const tasks = tasksRes.data ?? [];
+    return list
+  }, [membersRes.data, bots, project])
+  const tasks = tasksRes.data ?? []
 
   const refreshAll = () => {
-    projectRes.refresh();
-    membersRes.refresh();
-    tasksRes.refresh();
-    feedRes.refresh();
-  };
+    projectRes.refresh()
+    membersRes.refresh()
+    tasksRes.refresh()
+    feedRes.refresh()
+  }
 
   if (projectRes.loading && !project) {
     return (
       <Page>
         <LoadingBlock label="加载项目…" rows={4} />
       </Page>
-    );
+    )
   }
 
   if (!project) {
@@ -129,13 +129,13 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
           <button className="ea-btn" onClick={onProjectGone}>返回项目列表</button>
         </div>
       </Page>
-    );
+    )
   }
 
-  const taskCount = tasks.length || project.summaries.taskCount;
-  const doneCount = tasks.filter((task) => task.status === 'done').length || project.summaries.doneCount;
-  const runningCount = tasks.filter((task) => task.status === 'running' || task.status === 'waiting_input').length;
-  const openApprovals = project.summaries.openApprovals;
+  const taskCount = tasks.length || project.summaries.taskCount
+  const doneCount = tasks.filter(task => task.status === 'done').length || project.summaries.doneCount
+  const runningCount = tasks.filter(task => task.status === 'running' || task.status === 'waiting_input').length
+  const openApprovals = project.summaries.openApprovals
 
   return (
     <Page>
@@ -188,7 +188,7 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
         <div className="ea-stat">
           <div className="ea-stat-label">项目成员</div>
           <div className="ea-stat-avatars">
-            {members.length === 0 ? <span className="ea-muted">未绑定</span> : members.map((member) => (
+            {members.length === 0 ? <span className="ea-muted">未绑定</span> : members.map(member => (
               <span className="ea-avatar-stack" key={member.id} title={`${member.name} · ${member.role}`}>
                 <Avatar name={member.name} kind={member.kind} size="sm" />
               </span>
@@ -200,9 +200,9 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
 
       <Tabs
         tabs={TABS.map((item) => {
-          if (item.key === 'tasks') return { ...item, badge: tasks.length || undefined };
-          if (item.key === 'memory') return item;
-          return item;
+          if (item.key === 'tasks') return { ...item, badge: tasks.length || undefined }
+          if (item.key === 'memory') return item
+          return item
         })}
         active={tab}
         onChange={setTab}
@@ -217,7 +217,7 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
             tasks={tasks}
             feed={feedRes}
             receipts={receipts}
-            onReceipt={(receipt) => setReceipts((current) => ({ ...current, [receipt.messageId]: receipt }))}
+            onReceipt={receipt => setReceipts(current => ({ ...current, [receipt.messageId]: receipt }))}
           />
         ) : null}
         {tab === 'tasks' ? (
@@ -247,23 +247,23 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
             project={project}
             bots={bots}
             onSaved={() => {
-              projectRes.refresh();
-              toast.push('ok', '项目设置已保存');
+              projectRes.refresh()
+              toast.push('ok', '项目设置已保存')
             }}
-            onError={(message) => toast.push('err', message)}
+            onError={message => toast.push('err', message)}
           />
         ) : null}
       </div>
     </Page>
-  );
+  )
 }
 
 function DeliverablesTab({ project, tasks }: { project: Project; tasks: Task[] }): ReactNode {
-  const artifacts = tasks.flatMap((task) => [
+  const artifacts = tasks.flatMap(task => [
     ...task.artifacts,
     ...(task.result?.artifacts ?? []),
-  ]);
-  const unique = [...new Set(artifacts)];
+  ])
+  const unique = [...new Set(artifacts)]
   return (
     <div className="ea-deliverables">
       <EmptyState
@@ -275,7 +275,7 @@ function DeliverablesTab({ project, tasks }: { project: Project; tasks: Task[] }
       {unique.length > 0 ? (
         <Section title="来自任务产物的文件">
           <div className="ea-chip-row">
-            {unique.map((item) => <code className="ea-code" key={item}>{item}</code>)}
+            {unique.map(item => <code className="ea-code" key={item}>{item}</code>)}
           </div>
         </Section>
       ) : null}
@@ -289,7 +289,7 @@ function DeliverablesTab({ project, tasks }: { project: Project; tasks: Task[] }
         <p className="ea-muted">项目：{project.name} · 关联本体域 {project.ontologyDomain}</p>
       </section>
     </div>
-  );
+  )
 }
 
 function OverviewTab({
@@ -299,14 +299,14 @@ function OverviewTab({
   feed,
   onNavigate,
 }: {
-  project: Project;
-  members: Bot[];
-  tasks: Task[];
-  feed: ResourceState<FeedItem[]>;
-  onNavigate: (tab: string) => void;
+  project: Project
+  members: Bot[]
+  tasks: Task[]
+  feed: ResourceState<FeedItem[]>
+  onNavigate: (tab: string) => void
 }): ReactNode {
-  const lead = members.find((member) => member.id === project.leadBotId);
-  const recent = (feed.data ?? []).slice(-8).reverse();
+  const lead = members.find(member => member.id === project.leadBotId)
+  const recent = (feed.data ?? []).slice(-8).reverse()
 
   return (
     <div className="ea-overview">
@@ -317,7 +317,7 @@ function OverviewTab({
             items={[
               { key: 'status', label: '状态', value: <ProjectStatusBadge status={project.status} /> },
               { key: 'lead', label: '主 Bot', value: lead ? `${lead.name}（${lead.id}）` : project.leadBotId },
-              { key: 'members', label: '成员', value: members.length === 0 ? '—' : members.map((member) => member.name).join('、') },
+              { key: 'members', label: '成员', value: members.length === 0 ? '—' : members.map(member => member.name).join('、') },
               { key: 'workspace', label: '工作区', value: project.workspacePath, mono: true },
               { key: 'ontology', label: '本体域', value: project.ontologyDomain, mono: true },
               { key: 'createdBy', label: '创建者', value: project.createdBy === 'user' ? '用户' : '主 Bot' },
@@ -377,33 +377,33 @@ function OverviewTab({
       <Section title="任务分布">
         <div className="ea-distribution">
           {(['todo', 'ready', 'running', 'waiting_input', 'review', 'done', 'failed', 'cancelled'] as const).map((status) => {
-            const count = tasks.filter((task) => task.status === status).length;
+            const count = tasks.filter(task => task.status === status).length
             return (
               <div className={`ea-dist-item${count === 0 ? ' ea-dist-empty' : ''}`} key={status}>
                 <TaskStatusBadge status={status} />
                 <span className="ea-dist-count">{count}</span>
               </div>
-            );
+            )
           })}
         </div>
       </Section>
     </div>
-  );
+  )
 }
 
 function ActivityText({ item, members }: { item: FeedItem; members: Bot[] }): ReactNode {
   if (item.type === 'message') {
-    const name = item.message.authorType === 'user' ? '你' : members.find((member) => member.id === item.message.authorId)?.name ?? '主 Bot';
-    return <span><strong>{name}</strong>：{item.message.content.slice(0, 96)}{item.message.content.length > 96 ? '…' : ''}</span>;
+    const name = item.message.authorType === 'user' ? '你' : members.find(member => member.id === item.message.authorId)?.name ?? '主 Bot'
+    return <span><strong>{name}</strong>：{item.message.content.slice(0, 96)}{item.message.content.length > 96 ? '…' : ''}</span>
   }
   if (item.type === 'feedback') {
-    const author = members.find((member) => member.id === item.feedback.authorBotId)?.name ?? item.feedback.authorBotId;
-    return <span><strong>{author}</strong>（工作 Bot 反馈）：{item.feedback.content.slice(0, 96)}{item.feedback.content.length > 96 ? '…' : ''}</span>;
+    const author = members.find(member => member.id === item.feedback.authorBotId)?.name ?? item.feedback.authorBotId
+    return <span><strong>{author}</strong>（工作 Bot 反馈）：{item.feedback.content.slice(0, 96)}{item.feedback.content.length > 96 ? '…' : ''}</span>
   }
-  const event = item.event as Record<string, unknown>;
-  const kind = typeof event.kind === 'string' ? event.kind : '系统事件';
-  const message = typeof event.message === 'string' ? event.message : '';
-  return <span><strong>系统</strong>：{kind}{message ? ` · ${message}` : ''}</span>;
+  const event = item.event as Record<string, unknown>
+  const kind = typeof event.kind === 'string' ? event.kind : '系统事件'
+  const message = typeof event.message === 'string' ? event.message : ''
+  return <span><strong>系统</strong>：{kind}{message ? ` · ${message}` : ''}</span>
 }
 
 function SettingsTab({
@@ -412,44 +412,44 @@ function SettingsTab({
   onSaved,
   onError,
 }: {
-  project: Project;
-  bots: Bot[];
-  onSaved: () => void;
-  onError: (message: string) => void;
+  project: Project
+  bots: Bot[]
+  onSaved: () => void
+  onError: (message: string) => void
 }): ReactNode {
-  const { pending, run } = useMutate();
-  const [name, setName] = useState(project.name);
-  const [goal, setGoal] = useState(project.goal);
-  const [scope, setScope] = useState(project.scope);
-  const [criteria, setCriteria] = useState(project.successCriteria.join('\n'));
-  const [status, setStatus] = useState(project.status);
-  const [memberIds, setMemberIds] = useState<string[]>(project.memberBotIds);
-  const [ontologyDomain, setOntologyDomain] = useState(project.ontologyDomain);
-  const [error, setError] = useState<string | undefined>();
+  const { pending, run } = useMutate()
+  const [name, setName] = useState(project.name)
+  const [goal, setGoal] = useState(project.goal)
+  const [scope, setScope] = useState(project.scope)
+  const [criteria, setCriteria] = useState(project.successCriteria.join('\n'))
+  const [status, setStatus] = useState(project.status)
+  const [memberIds, setMemberIds] = useState<string[]>(project.memberBotIds)
+  const [ontologyDomain, setOntologyDomain] = useState(project.ontologyDomain)
+  const [error, setError] = useState<string | undefined>()
 
   const toggleMember = (botId: string, checked: boolean) => {
-    setMemberIds((current) => checked ? [...new Set([...current, botId])] : current.filter((id) => id !== botId));
-  };
+    setMemberIds(current => checked ? [...new Set([...current, botId])] : current.filter(id => id !== botId))
+  }
 
   const save = () =>
     run('save', () => projectsApi.patch(project.id, {
       name: name.trim(),
       goal: goal.trim(),
       scope,
-      successCriteria: criteria.split('\n').map((line) => line.trim()).filter(Boolean),
+      successCriteria: criteria.split('\n').map(line => line.trim()).filter(Boolean),
       status: status as Project['status'],
       memberBotIds: memberIds,
       ontologyDomain: ontologyDomain.trim(),
     }), {
       onSuccess: () => {
-        setError(undefined);
-        onSaved();
+        setError(undefined)
+        onSaved()
       },
       onError: (message) => {
-        setError(message);
-        onError(message);
+        setError(message)
+        onError(message)
       },
-    });
+    })
 
   return (
     <div className="ea-settings">
@@ -473,7 +473,7 @@ function SettingsTab({
               <Field label="项目状态">
                 <Select
                   value={status}
-                  onChange={(value) => setStatus(value as Project['status'])}
+                  onChange={value => setStatus(value as Project['status'])}
                   options={[
                     { value: 'planning', label: '规划中' },
                     { value: 'active', label: '进行中' },
@@ -501,7 +501,7 @@ function SettingsTab({
           <p className="ea-role">成员 Bot 可被主 Bot 派活；主 Bot 固定为项目对话唯一承接者，不可移除。</p>
           <div className="ea-member-list">
             {bots.map((bot) => {
-              const isLead = bot.id === project.leadBotId;
+              const isLead = bot.id === project.leadBotId
               return (
                 <div className="ea-member-row" key={bot.id}>
                   <Avatar name={bot.name} kind={bot.kind} size="sm" />
@@ -512,11 +512,11 @@ function SettingsTab({
                   <Checkbox
                     checked={isLead || memberIds.includes(bot.id)}
                     disabled={isLead}
-                    onChange={(checked) => toggleMember(bot.id, checked)}
+                    onChange={checked => toggleMember(bot.id, checked)}
                     label=""
                   />
                 </div>
-              );
+              )
             })}
           </div>
           <div className="ea-banner ea-banner-muted" style={{ marginTop: 12 }}>
@@ -532,5 +532,5 @@ function SettingsTab({
         </section>
       </div>
     </div>
-  );
+  )
 }

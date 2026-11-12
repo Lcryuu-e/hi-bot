@@ -78,4 +78,4 @@ export const sidebarStyles = String.raw`
   width: 28px; height: 28px; border-radius: 50%; border: none; cursor: pointer;
   color: #0b0d10; font-size: 12px; font-weight: 650;
 }
-`;
+`

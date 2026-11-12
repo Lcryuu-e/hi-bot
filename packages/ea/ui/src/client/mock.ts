@@ -19,9 +19,9 @@ import type {
   ProjectMessage,
   Task,
   Trigger,
-} from '@ea/shared';
+} from '@ea/shared'
 
-const at = (minutesAgo: number): string => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+const at = (minutesAgo: number): string => new Date(Date.now() - minutesAgo * 60_000).toISOString()
 
 export const mockBots: Bot[] = [
   {
@@ -48,9 +48,9 @@ export const mockBots: Bot[] = [
     approvalPolicy: 'strict',
     maxStepsPerTask: 24,
     enabled: true,
-  profile: '',
-  routines: [],
-  library: [],
+    profile: '',
+    routines: [],
+    library: [],
   },
   {
     id: 'bot-researcher',
@@ -68,9 +68,9 @@ export const mockBots: Bot[] = [
     approvalPolicy: 'inherit',
     maxStepsPerTask: 40,
     enabled: true,
-  profile: '',
-  routines: [],
-  library: [],
+    profile: '',
+    routines: [],
+    library: [],
   },
   {
     id: 'bot-engineer',
@@ -107,11 +107,11 @@ export const mockBots: Bot[] = [
     approvalPolicy: 'strict',
     maxStepsPerTask: 20,
     enabled: false,
-  profile: '',
-  routines: [],
-  library: [],
+    profile: '',
+    routines: [],
+    library: [],
   },
-];
+]
 
 export const mockProjects: Project[] = [
   {
@@ -151,7 +151,7 @@ export const mockProjects: Project[] = [
     createdBy: 'lead',
     summaries: { taskCount: 3, doneCount: 0, openApprovals: 1, lastActivityAt: at(60 * 3) },
   },
-];
+]
 
 export const mockTasks: Record<string, Task[]> = {
   'proj-agent': [
@@ -254,7 +254,7 @@ export const mockTasks: Record<string, Task[]> = {
       assigneeBotId: 'bot-lead', status: 'running', priority: 'high', dependsOn: [], artifacts: [], approvals: [], revisions: [], maxRework: 3, reworkCount: 0, createdBy: 'user',
     },
   ],
-};
+}
 
 function msg(
   id: string,
@@ -265,7 +265,7 @@ function msg(
   minutesAgo: number,
   extra: Partial<ProjectMessage> = {},
 ): ProjectMessage {
-  return { id, createdAt: at(minutesAgo), updatedAt: at(minutesAgo), projectId, authorType, authorId, content, ...extra };
+  return { id, createdAt: at(minutesAgo), updatedAt: at(minutesAgo), projectId, authorType, authorId, content, ...extra }
 }
 
 function feedback(
@@ -281,7 +281,7 @@ function feedback(
     id, createdAt: at(minutesAgo), updatedAt: at(minutesAgo), projectId, taskId: undefined,
     authorBotId, authorType: 'worker', kind, content, evidence: [], requiresAttention: false,
     status: 'new', ...extra,
-  };
+  }
 }
 
 export const mockFeed: Record<string, FeedItem[]> = {
@@ -304,7 +304,7 @@ export const mockFeed: Record<string, FeedItem[]> = {
     { type: 'message', message: msg('p-m2', 'proj-pilot', 'lead', 'bot-lead', '已立项「客户交付自动化试点」，成员是研究员和执行工程师。第一步派研究员做 2 个客户的交付流程访谈，验收标准是访谈记录 + 痛点清单 + 可自动化环节标注。', 60 * 23) },
     { type: 'system', event: { kind: 'project.created', actor: 'bot-lead', message: '项目创建，工作区已注册' } },
   ],
-};
+}
 
 export const mockMemory: Record<string, MemoryEntry[]> = {
   'proj-agent': [
@@ -346,7 +346,7 @@ export const mockMemory: Record<string, MemoryEntry[]> = {
       evidence: ['project scope'], sourceBotId: 'bot-lead',
     },
   ],
-};
+}
 
 export const mockApprovals: Approval[] = [
   {
@@ -376,7 +376,7 @@ export const mockApprovals: Approval[] = [
     payload: { command: 'npm publish --access public' }, reason: '发布公共包属于高风险外发动作',
     status: 'rejected', decidedBy: 'local-user', decidedAt: at(60 * 27), comment: 'M1 不对外发布，等安全评审。',
   },
-];
+]
 
 export const mockTriggers: Trigger[] = [
   {
@@ -402,7 +402,7 @@ export const mockTriggers: Trigger[] = [
     action: { kind: 'wake_bot', botId: 'bot-lead', prompt: '检查本周项目状态，给用户一条周计划。' },
     enabled: false, cooldownSeconds: 60, maxRunsPerHour: 2,
   },
-];
+]
 
 export const mockAudit: AuditEvent[] = [
   { id: 'audit-1', at: at(60 * 1), actorType: 'bot', actorId: 'bot-engineer', projectId: 'proj-pilot', action: 'send_weekly_report', decision: 'require_approval', risk: 'high', result: '已进入审批队列 approval-202' },
@@ -413,11 +413,11 @@ export const mockAudit: AuditEvent[] = [
   { id: 'audit-6', at: at(60 * 20), actorType: 'system', projectId: 'proj-agent', action: 'task.dispatch', decision: 'executed', result: 'task-101 派发给 bot-researcher' },
   { id: 'audit-7', at: at(60 * 25), actorType: 'user', actorId: 'local-user', projectId: 'proj-agent', action: 'approval.decide', decision: 'executed', result: 'approval-203 approved' },
   { id: 'audit-8', at: at(60 * 27), actorType: 'user', actorId: 'local-user', projectId: 'proj-agent', action: 'approval.decide', decision: 'deny', risk: 'critical', result: 'approval-204 rejected' },
-];
+]
 
 export const mockOntologyDomains: OntologyDomainSummary[] = [
   { id: 'project-delivery', label: '项目交付', version: 3, status: 'published', objectCount: 6, actionCount: 5, updatedAt: at(60 * 30) },
-];
+]
 
 export const mockOntologySchema: Record<string, unknown> = {
   manifest: { id: 'project-delivery', label: '项目交付', version: 3, description: '客户项目交付域：项目、任务、交付物与审批。' },
@@ -446,7 +446,7 @@ export const mockOntologySchema: Record<string, unknown> = {
     { id: 'project-scope', rule: '动作只能作用于 actor.projectId 范围内的实例' },
     { id: 'unknown-deny', rule: '未知动作/类型一律拒绝' },
   ],
-};
+}
 
 export const mockOntologyInstances: Record<string, unknown[]> = {
   'project-delivery': [
@@ -455,6 +455,6 @@ export const mockOntologyInstances: Record<string, unknown[]> = {
     { id: 'project-agent', type: 'Project', name: '企业级桌面 Agent 落地', status: 'active', lead: '项目主管' },
     { id: 'deliverable-1', type: 'Deliverable', title: 'M1 验收汇报', deliverableType: 'report', recipient: '客户 A 项目经理', approved: false },
   ],
-};
+}
 
-export const mockReceipts: MessageReceipt[] = [];
+export const mockReceipts: MessageReceipt[] = []

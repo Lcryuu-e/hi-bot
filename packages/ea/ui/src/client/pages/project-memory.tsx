@@ -1,10 +1,10 @@
 /** 项目记忆：检索、新增、来源与证据。 */
-import { useMemo, useState, type ReactNode } from 'react';
-import type { MemoryEntry, MemoryKind, Project } from '@ea/shared';
-import { projectsApi } from '../api.ts';
-import { relativeTime, shortId, useApiData, useMutate, type ResourceState } from '../data.ts';
-import { mockMemory } from '../mock.ts';
-import { useToast } from '../toast.ts';
+import { useMemo, useState, type ReactNode } from 'react'
+import type { MemoryEntry, MemoryKind, Project } from '@ea/shared'
+import { projectsApi } from '../api.ts'
+import { relativeTime, shortId, useApiData, useMutate, type ResourceState } from '../data.ts'
+import { mockMemory } from '../mock.ts'
+import { useToast } from '../toast.ts'
 import {
   Badge,
   DegradedBanner,
@@ -18,8 +18,8 @@ import {
   Select,
   TextArea,
   TimeAgo,
-} from '../components.ts';
-import { MemoryIcon, PlusIcon, RefreshIcon } from '../icons.ts';
+} from '../components.ts'
+import { MemoryIcon, PlusIcon, RefreshIcon } from '../icons.ts'
 
 const KINDS: Array<{ value: MemoryKind | 'all'; label: string }> = [
   { value: 'all', label: '全部' },
@@ -28,27 +28,27 @@ const KINDS: Array<{ value: MemoryKind | 'all'; label: string }> = [
   { value: 'artifact', label: '产物' },
   { value: 'handoff', label: '交接' },
   { value: 'status', label: '状态' },
-];
+]
 
 export function ProjectMemory({ project }: { project: Project }): ReactNode {
-  const toast = useToast();
-  const [query, setQuery] = useState('');
-  const [kind, setKind] = useState<MemoryKind | 'all'>('all');
-  const [adding, setAdding] = useState(false);
+  const toast = useToast()
+  const [query, setQuery] = useState('')
+  const [kind, setKind] = useState<MemoryKind | 'all'>('all')
+  const [adding, setAdding] = useState(false)
   const memory = useApiData<MemoryEntry[]>(`project:${project.id}:memory`, () => projectsApi.memory(project.id, { limit: 200 }), {
     mock: mockMemory[project.id] ?? [],
     cacheMs: 5_000,
     pollMs: 20_000,
-  });
+  })
 
   const items = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
+    const keyword = query.trim().toLowerCase()
     return (memory.data ?? []).filter((entry) => {
-      if (kind !== 'all' && entry.kind !== kind) return false;
-      if (keyword && !entry.content.toLowerCase().includes(keyword)) return false;
-      return true;
-    }).slice().sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
-  }, [memory.data, kind, query]);
+      if (kind !== 'all' && entry.kind !== kind) return false
+      if (keyword && !entry.content.toLowerCase().includes(keyword)) return false
+      return true
+    }).slice().sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+  }, [memory.data, kind, query])
 
   return (
     <div className="ea-memory-view">
@@ -56,7 +56,7 @@ export function ProjectMemory({ project }: { project: Project }): ReactNode {
         <div className="ea-toolbar-left">
           <SearchInput value={query} onChange={setQuery} placeholder="搜索项目记忆…" />
           <div className="ea-chip-row">
-            {KINDS.map((item) => (
+            {KINDS.map(item => (
               <button
                 key={item.value}
                 className={`ea-chip ea-chip-button${kind === item.value ? ' ea-chip-active' : ''}`}
@@ -87,7 +87,7 @@ export function ProjectMemory({ project }: { project: Project }): ReactNode {
         />
       ) : (
         <div className="ea-memory-list">
-          {items.map((entry) => (
+          {items.map(entry => (
             <article className="ea-card ea-memory-card" key={entry.id}>
               <header className="ea-memory-head">
                 <MemoryKindBadge kind={entry.kind} />
@@ -100,7 +100,7 @@ export function ProjectMemory({ project }: { project: Project }): ReactNode {
                 {entry.taskId ? <span className="ea-chip ea-mono">任务 {shortId(entry.taskId)}</span> : null}
                 {entry.evidence.length > 0 ? (
                   <span className="ea-chip-row">
-                    {entry.evidence.map((evidence) => <code className="ea-code" key={evidence}>{evidence}</code>)}
+                    {entry.evidence.map(evidence => <code className="ea-code" key={evidence}>{evidence}</code>)}
                   </span>
                 ) : null}
               </footer>
@@ -114,14 +114,14 @@ export function ProjectMemory({ project }: { project: Project }): ReactNode {
         project={project}
         onClose={() => setAdding(false)}
         onCreated={() => {
-          setAdding(false);
-          memory.refresh();
-          toast.push('ok', '记忆已写入项目');
+          setAdding(false)
+          memory.refresh()
+          toast.push('ok', '记忆已写入项目')
         }}
-        onError={(message) => toast.push('err', message)}
+        onError={message => toast.push('err', message)}
       />
     </div>
-  );
+  )
 }
 
 function AddMemoryModal({
@@ -131,35 +131,35 @@ function AddMemoryModal({
   onCreated,
   onError,
 }: {
-  open: boolean;
-  project: Project;
-  onClose: () => void;
-  onCreated: () => void;
-  onError: (message: string) => void;
+  open: boolean
+  project: Project
+  onClose: () => void
+  onCreated: () => void
+  onError: (message: string) => void
 }): ReactNode {
-  const { pending, run } = useMutate();
-  const [kind, setKind] = useState<MemoryKind>('fact');
-  const [content, setContent] = useState('');
-  const [evidence, setEvidence] = useState('');
-  const [error, setError] = useState<string | undefined>();
+  const { pending, run } = useMutate()
+  const [kind, setKind] = useState<MemoryKind>('fact')
+  const [content, setContent] = useState('')
+  const [evidence, setEvidence] = useState('')
+  const [error, setError] = useState<string | undefined>()
 
   const submit = () =>
     run('create', () => projectsApi.memoryCreate(project.id, {
       kind,
       content: content.trim(),
-      evidence: evidence.split('\n').map((line) => line.trim()).filter(Boolean),
+      evidence: evidence.split('\n').map(line => line.trim()).filter(Boolean),
     }), {
       onSuccess: () => {
-        setContent('');
-        setEvidence('');
-        setError(undefined);
-        onCreated();
+        setContent('')
+        setEvidence('')
+        setError(undefined)
+        onCreated()
       },
       onError: (message) => {
-        setError(message);
-        onError(message);
+        setError(message)
+        onError(message)
       },
-    });
+    })
 
   return (
     <Modal
@@ -181,7 +181,7 @@ function AddMemoryModal({
         <Field label="类型">
           <Select
             value={kind}
-            onChange={(value) => setKind(value as MemoryKind)}
+            onChange={value => setKind(value as MemoryKind)}
             options={[
               { value: 'fact', label: '事实 fact' },
               { value: 'decision', label: '决策 decision' },
@@ -201,5 +201,5 @@ function AddMemoryModal({
         {error ? <p className="ea-error">{error}</p> : null}
       </div>
     </Modal>
-  );
+  )
 }

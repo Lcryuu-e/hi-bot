@@ -1,11 +1,11 @@
 /** 项目本体：域摘要、对象/动作/策略、校验与实例预览。 */
-import { useMemo, useState, type ReactNode } from 'react';
-import type { OntologyDomainSummary, Project } from '@ea/shared';
-import { ontologyApi } from '../api.ts';
-import { errorText } from '../api.ts';
-import { type ResourceState, useApiData, useMutate } from '../data.ts';
-import { mockOntologyDomains, mockOntologyInstances, mockOntologySchema } from '../mock.ts';
-import { useToast } from '../toast.ts';
+import { useMemo, useState, type ReactNode } from 'react'
+import type { OntologyDomainSummary, Project } from '@ea/shared'
+import { ontologyApi } from '../api.ts'
+import { errorText } from '../api.ts'
+import { type ResourceState, useApiData, useMutate } from '../data.ts'
+import { mockOntologyDomains, mockOntologyInstances, mockOntologySchema } from '../mock.ts'
+import { useToast } from '../toast.ts'
 import {
   Badge,
   CodeBlock,
@@ -17,79 +17,79 @@ import {
   RiskBadge,
   Select,
   Spinner,
-} from '../components.ts';
-import { CubeIcon, RefreshIcon, ShieldIcon } from '../icons.ts';
+} from '../components.ts'
+import { CubeIcon, RefreshIcon, ShieldIcon } from '../icons.ts'
 
 interface SchemaAction {
-  name?: string;
-  label?: string;
-  risk?: string;
-  requireApproval?: boolean;
-  connector?: string;
+  name?: string
+  label?: string
+  risk?: string
+  requireApproval?: boolean
+  connector?: string
 }
 
 interface SchemaObject {
-  name?: string;
-  label?: string;
-  fields?: unknown[];
+  name?: string
+  label?: string
+  fields?: unknown[]
 }
 
 interface SchemaPolicy {
-  id?: string;
-  rule?: string;
+  id?: string
+  rule?: string
 }
 
 function readArray<T>(schema: Record<string, unknown> | undefined, key: string): T[] {
-  if (!schema) return [];
-  const candidates: unknown[] = [schema[key]];
-  const nested = schema.schema;
-  if (nested && typeof nested === 'object') candidates.push((nested as Record<string, unknown>)[key]);
+  if (!schema) return []
+  const candidates: unknown[] = [schema[key]]
+  const nested = schema.schema
+  if (nested && typeof nested === 'object') candidates.push((nested as Record<string, unknown>)[key])
   for (const candidate of candidates) {
-    if (Array.isArray(candidate)) return candidate as T[];
+    if (Array.isArray(candidate)) return candidate as T[]
   }
-  return [];
+  return []
 }
 
 export function ProjectOntology({ project }: { project: Project }): ReactNode {
-  const toast = useToast();
-  const domainId = project.ontologyDomain || 'project-delivery';
+  const toast = useToast()
+  const domainId = project.ontologyDomain || 'project-delivery'
   const domains = useApiData<OntologyDomainSummary[]>('ontology:domains', ontologyApi.list, {
     mock: mockOntologyDomains,
     cacheMs: 15_000,
-  });
+  })
   const schemaState = useApiData<{ domain: string; version: number; schema: Record<string, unknown> }>(
     `ontology:schema:${domainId}`,
     () => ontologyApi.get(domainId),
     { mock: { domain: domainId, version: 3, schema: mockOntologySchema }, cacheMs: 15_000 },
-  );
+  )
 
-  const schema = schemaState.data?.schema;
-  const actions = useMemo(() => readArray<SchemaAction>(schema, 'actions'), [schema]);
-  const objects = useMemo(() => readArray<SchemaObject>(schema, 'objects'), [schema]);
-  const policies = useMemo(() => readArray<SchemaPolicy>(schema, 'policies'), [schema]);
+  const schema = schemaState.data?.schema
+  const actions = useMemo(() => readArray<SchemaAction>(schema, 'actions'), [schema])
+  const objects = useMemo(() => readArray<SchemaObject>(schema, 'objects'), [schema])
+  const policies = useMemo(() => readArray<SchemaPolicy>(schema, 'policies'), [schema])
 
-  const [instanceType, setInstanceType] = useState('');
-  const objectTypes = useMemo(() => objects.map((item) => item.name).filter((name): name is string => Boolean(name)), [objects]);
-  const activeType = instanceType || objectTypes[0] || '';
+  const [instanceType, setInstanceType] = useState('')
+  const objectTypes = useMemo(() => objects.map(item => item.name).filter((name): name is string => Boolean(name)), [objects])
+  const activeType = instanceType || objectTypes[0] || ''
   const instances = useApiData<unknown[]>(
     `ontology:instances:${domainId}:${activeType}`,
     () => ontologyApi.instances(domainId, { type: activeType, limit: 20 }),
     { mock: mockOntologyInstances[domainId] ?? [], cacheMs: 15_000, enabled: Boolean(activeType) },
-  );
+  )
 
-  const { pending, run } = useMutate();
-  const [validateResult, setValidateResult] = useState<{ ok: boolean; errors: string[] } | null>(null);
+  const { pending, run } = useMutate()
+  const [validateResult, setValidateResult] = useState<{ ok: boolean; errors: string[] } | null>(null)
 
   const validate = () =>
     run('validate', () => ontologyApi.validate(domainId), {
       onSuccess: (result) => {
-        setValidateResult(result);
-        toast.push(result.ok ? 'ok' : 'err', result.ok ? '本体校验通过' : `校验失败：${result.errors.length} 个错误`);
+        setValidateResult(result)
+        toast.push(result.ok ? 'ok' : 'err', result.ok ? '本体校验通过' : `校验失败：${result.errors.length} 个错误`)
       },
-      onError: (message) => toast.push('err', message),
-    });
+      onError: message => toast.push('err', message),
+    })
 
-  const summary = (domains.data ?? []).find((item) => item.id === domainId);
+  const summary = (domains.data ?? []).find(item => item.id === domainId)
 
   return (
     <div className="ea-ontology-view">
@@ -121,7 +121,7 @@ export function ProjectOntology({ project }: { project: Project }): ReactNode {
             <button className="ea-btn ea-btn-primary" onClick={() => void validate()} disabled={pending === 'validate'}>
               {pending === 'validate' ? '校验中…' : '校验本体配置'}
             </button>
-            <button className="ea-btn" onClick={() => { schemaState.refresh(); domains.refresh(); }}>
+            <button className="ea-btn" onClick={() => { schemaState.refresh(); domains.refresh() }}>
               <RefreshIcon size={14} /> 刷新
             </button>
           </div>
@@ -130,7 +130,7 @@ export function ProjectOntology({ project }: { project: Project }): ReactNode {
               {validateResult.ok ? '校验通过：引用完整性与策略语法都正常。' : (
                 <>
                   <strong>校验失败：</strong>
-                  <ul className="ea-error-list">{validateResult.errors.map((error) => <li key={error}>{error}</li>)}</ul>
+                  <ul className="ea-error-list">{validateResult.errors.map(error => <li key={error}>{error}</li>)}</ul>
                 </>
               )}
             </div>
@@ -173,7 +173,7 @@ export function ProjectOntology({ project }: { project: Project }): ReactNode {
           <EmptyState icon={<CubeIcon size={26} />} title="没有解析到对象类型" description="schema 结构可能来自不同版本；可在管理后台查看原始 schema。" />
         ) : (
           <div className="ea-object-grid">
-            {objects.map((object) => (
+            {objects.map(object => (
               <div className="ea-card ea-object-card" key={object.name}>
                 <div className="ea-object-name">{object.label ?? object.name}</div>
                 <div className="ea-mono ea-muted">{object.name}</div>
@@ -213,7 +213,7 @@ export function ProjectOntology({ project }: { project: Project }): ReactNode {
             <Select
               value={activeType}
               onChange={setInstanceType}
-              options={objectTypes.length === 0 ? [{ value: '', label: '无对象类型' }] : objectTypes.map((name) => ({ value: name, label: name }))}
+              options={objectTypes.length === 0 ? [{ value: '', label: '无对象类型' }] : objectTypes.map(name => ({ value: name, label: name }))}
             />
             <button className="ea-btn" onClick={instances.refresh} disabled={instances.loading}>刷新</button>
           </div>
@@ -232,15 +232,15 @@ export function ProjectOntology({ project }: { project: Project }): ReactNode {
                 </thead>
                 <tbody>
                   {(instances.data ?? []).map((instance, index) => {
-                    const record = (instance ?? {}) as Record<string, unknown>;
-                    const label = typeof record.title === 'string' ? record.title : typeof record.name === 'string' ? record.name : '—';
+                    const record = (instance ?? {}) as Record<string, unknown>
+                    const label = typeof record.title === 'string' ? record.title : typeof record.name === 'string' ? record.name : '—'
                     return (
                       <tr key={String(record.id ?? index)}>
                         <td className="ea-mono">{String(record.id ?? '—')}</td>
                         <td>{String(record.type ?? activeType)}</td>
                         <td>{label}</td>
                       </tr>
-                    );
+                    )
                   })}
                 </tbody>
               </table>
@@ -254,5 +254,5 @@ export function ProjectOntology({ project }: { project: Project }): ReactNode {
         <CodeBlock value={schema ?? {}} maxHeight={420} />
       </details>
     </div>
-  );
+  )
 }

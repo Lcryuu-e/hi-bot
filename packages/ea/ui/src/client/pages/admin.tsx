@@ -1,11 +1,11 @@
 /** 管理后台：Bot 配置、本体查看/校验、审计查询、系统健康。 */
-import { useEffect, useState, type ReactNode } from 'react';
-import type { AuditEvent, Bot, BotPatch, OntologyDomainSummary, Project } from '@ea/shared';
-import { auditApi, botsApi, ontologyApi, projectsApi } from '../api.ts';
-import { errorText } from '../api.ts';
-import { relativeTime, useApiData, useHostHealth, useMutate } from '../data.ts';
-import { mockAudit, mockBots, mockOntologyDomains, mockOntologySchema, mockProjects } from '../mock.ts';
-import { useToast } from '../toast.ts';
+import { useEffect, useState, type ReactNode } from 'react'
+import type { AuditEvent, Bot, BotPatch, OntologyDomainSummary, Project } from '@ea/shared'
+import { auditApi, botsApi, ontologyApi, projectsApi } from '../api.ts'
+import { errorText } from '../api.ts'
+import { relativeTime, useApiData, useHostHealth, useMutate } from '../data.ts'
+import { mockAudit, mockBots, mockOntologyDomains, mockOntologySchema, mockProjects } from '../mock.ts'
+import { useToast } from '../toast.ts'
 import {
   ApprovalPolicyBadge,
   Avatar,
@@ -29,8 +29,8 @@ import {
   TextArea,
   TextInput,
   TimeAgo,
-} from '../components.ts';
-import { AdminIcon, RefreshIcon } from '../icons.ts';
+} from '../components.ts'
+import { AdminIcon, RefreshIcon } from '../icons.ts'
 
 const ENDPOINTS: Array<{ method: string; path: string; label: string }> = [
   { method: 'GET', path: '/api/health', label: '健康检查' },
@@ -48,14 +48,14 @@ const ENDPOINTS: Array<{ method: string; path: string; label: string }> = [
   { method: 'GET', path: '/api/ontology', label: '本体域' },
   { method: 'GET', path: '/api/triggers', label: '触发器' },
   { method: 'GET', path: '/api/audit', label: '审计' },
-];
+]
 
 const SECTIONS = [
   { key: 'bots', label: 'Bot 配置' },
   { key: 'ontology', label: '本体' },
   { key: 'audit', label: '审计' },
   { key: 'health', label: '健康' },
-];
+]
 
 const DECISION_TONE: Record<string, 'ok' | 'danger' | 'warn' | 'info' | 'muted'> = {
   allow: 'ok',
@@ -63,10 +63,10 @@ const DECISION_TONE: Record<string, 'ok' | 'danger' | 'warn' | 'info' | 'muted'>
   deny: 'danger',
   require_approval: 'warn',
   failed: 'danger',
-};
+}
 
 export function AdminPanel(): ReactNode {
-  const [section, setSection] = useState('bots');
+  const [section, setSection] = useState('bots')
   return (
     <Page>
       <PageHeader
@@ -75,7 +75,7 @@ export function AdminPanel(): ReactNode {
         actions={<HealthPill />}
       />
       <Segmented
-        items={SECTIONS.map((item) => ({ key: item.key, label: item.label }))}
+        items={SECTIONS.map(item => ({ key: item.key, label: item.label }))}
         value={section}
         onChange={setSection}
       />
@@ -86,7 +86,7 @@ export function AdminPanel(): ReactNode {
         {section === 'health' ? <HealthAdmin /> : null}
       </div>
     </Page>
-  );
+  )
 }
 
 /* ------------------------------------------------------------------ */
@@ -94,11 +94,11 @@ export function AdminPanel(): ReactNode {
 /* ------------------------------------------------------------------ */
 
 function BotAdmin(): ReactNode {
-  const toast = useToast();
-  const bots = useApiData<Bot[]>('bots', botsApi.list, { mock: mockBots, cacheMs: 10_000, pollMs: 30_000 });
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const list = bots.data ?? [];
-  const selected = list.find((bot) => bot.id === selectedId) ?? list[0];
+  const toast = useToast()
+  const bots = useApiData<Bot[]>('bots', botsApi.list, { mock: mockBots, cacheMs: 10_000, pollMs: 30_000 })
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const list = bots.data ?? []
+  const selected = list.find(bot => bot.id === selectedId) ?? list[0]
 
   return (
     <div className="ea-admin-grid">
@@ -109,7 +109,7 @@ function BotAdmin(): ReactNode {
         </div>
         {bots.loading && list.length === 0 ? <Spinner label="加载…" /> : (
           <div className="ea-admin-bot-list">
-            {list.map((bot) => (
+            {list.map(bot => (
               <button
                 key={bot.id}
                 className={`ea-admin-bot-item${selected?.id === bot.id ? ' ea-admin-bot-active' : ''}`}
@@ -135,34 +135,34 @@ function BotAdmin(): ReactNode {
             key={selected.id}
             bot={selected}
             onSaved={() => {
-              toast.push('ok', 'Bot 配置已保存');
-              bots.refresh();
+              toast.push('ok', 'Bot 配置已保存')
+              bots.refresh()
             }}
-            onError={(message) => toast.push('err', message)}
+            onError={message => toast.push('err', message)}
           />
         ) : (
           <EmptyState title="没有 Bot" description="等待 Host seed 或到「机器人」页创建。" />
         )}
       </div>
     </div>
-  );
+  )
 }
 
 function AdminBotForm({ bot, onSaved, onError }: { bot: Bot; onSaved: () => void; onError: (message: string) => void }): ReactNode {
-  const { pending, run } = useMutate();
-  const [name, setName] = useState(bot.name);
-  const [role, setRole] = useState(bot.role);
-  const [persona, setPersona] = useState(bot.persona);
-  const [provider, setProvider] = useState(bot.model.provider);
-  const [model, setModel] = useState(bot.model.model);
-  const [reasoning, setReasoning] = useState(bot.model.reasoningEffort ?? '');
-  const [policyMode, setPolicyMode] = useState<'all' | 'allowlist'>(bot.toolPolicy.allow === '*' ? 'all' : 'allowlist');
-  const [allowList, setAllowList] = useState(bot.toolPolicy.allow === '*' ? '' : bot.toolPolicy.allow.join('\n'));
-  const [denyList, setDenyList] = useState(bot.toolPolicy.deny.join('\n'));
-  const [approvalPolicy, setApprovalPolicy] = useState(bot.approvalPolicy);
-  const [maxSteps, setMaxSteps] = useState(String(bot.maxStepsPerTask));
-  const [enabled, setEnabled] = useState(bot.enabled);
-  const [error, setError] = useState<string | undefined>();
+  const { pending, run } = useMutate()
+  const [name, setName] = useState(bot.name)
+  const [role, setRole] = useState(bot.role)
+  const [persona, setPersona] = useState(bot.persona)
+  const [provider, setProvider] = useState(bot.model.provider)
+  const [model, setModel] = useState(bot.model.model)
+  const [reasoning, setReasoning] = useState(bot.model.reasoningEffort ?? '')
+  const [policyMode, setPolicyMode] = useState<'all' | 'allowlist'>(bot.toolPolicy.allow === '*' ? 'all' : 'allowlist')
+  const [allowList, setAllowList] = useState(bot.toolPolicy.allow === '*' ? '' : bot.toolPolicy.allow.join('\n'))
+  const [denyList, setDenyList] = useState(bot.toolPolicy.deny.join('\n'))
+  const [approvalPolicy, setApprovalPolicy] = useState(bot.approvalPolicy)
+  const [maxSteps, setMaxSteps] = useState(String(bot.maxStepsPerTask))
+  const [enabled, setEnabled] = useState(bot.enabled)
+  const [error, setError] = useState<string | undefined>()
 
   const save = () =>
     run('save', () => {
@@ -172,23 +172,23 @@ function AdminBotForm({ bot, onSaved, onError }: { bot: Bot; onSaved: () => void
         persona: persona.trim(),
         model: { provider: provider.trim(), model: model.trim(), ...(reasoning.trim() ? { reasoningEffort: reasoning.trim() } : {}) },
         toolPolicy: policyMode === 'all'
-          ? { allow: '*', deny: denyList.split('\n').map((line) => line.trim()).filter(Boolean) }
-          : { allow: allowList.split('\n').map((line) => line.trim()).filter(Boolean), deny: denyList.split('\n').map((line) => line.trim()).filter(Boolean) },
+          ? { allow: '*', deny: denyList.split('\n').map(line => line.trim()).filter(Boolean) }
+          : { allow: allowList.split('\n').map(line => line.trim()).filter(Boolean), deny: denyList.split('\n').map(line => line.trim()).filter(Boolean) },
         approvalPolicy,
         maxStepsPerTask: Number.parseInt(maxSteps, 10) || 40,
         enabled,
-      };
-      return botsApi.patch(bot.id, patch);
+      }
+      return botsApi.patch(bot.id, patch)
     }, {
       onSuccess: () => {
-        setError(undefined);
-        onSaved();
+        setError(undefined)
+        onSaved()
       },
       onError: (message) => {
-        setError(message);
-        onError(message);
+        setError(message)
+        onError(message)
       },
-    });
+    })
 
   return (
     <section className="ea-card">
@@ -231,7 +231,7 @@ function AdminBotForm({ bot, onSaved, onError }: { bot: Bot; onSaved: () => void
           <Field label="工具策略">
             <Select
               value={policyMode}
-              onChange={(value) => setPolicyMode(value as 'all' | 'allowlist')}
+              onChange={value => setPolicyMode(value as 'all' | 'allowlist')}
               options={[
                 { value: 'all', label: '全部可见工具（再应用 DSH 岗位限制）' },
                 { value: 'allowlist', label: '仅白名单工具' },
@@ -241,7 +241,7 @@ function AdminBotForm({ bot, onSaved, onError }: { bot: Bot; onSaved: () => void
           <Field label="审批策略">
             <Select
               value={approvalPolicy}
-              onChange={(value) => setApprovalPolicy(value as Bot['approvalPolicy'])}
+              onChange={value => setApprovalPolicy(value as Bot['approvalPolicy'])}
               options={[
                 { value: 'inherit', label: '继承项目 / 组织策略' },
                 { value: 'strict', label: '严格：中风险也要审批' },
@@ -262,7 +262,7 @@ function AdminBotForm({ bot, onSaved, onError }: { bot: Bot; onSaved: () => void
           <TextArea value={denyList} onChange={setDenyList} rows={3} />
         </Field>
         <label className="ea-checkbox">
-          <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+          <input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} />
           <span>启用该 Bot</span>
         </label>
         {error ? <p className="ea-error">{error}</p> : null}
@@ -274,7 +274,7 @@ function AdminBotForm({ bot, onSaved, onError }: { bot: Bot; onSaved: () => void
         </div>
       </div>
     </section>
-  );
+  )
 }
 
 /* ------------------------------------------------------------------ */
@@ -282,38 +282,38 @@ function AdminBotForm({ bot, onSaved, onError }: { bot: Bot; onSaved: () => void
 /* ------------------------------------------------------------------ */
 
 function OntologyAdmin(): ReactNode {
-  const toast = useToast();
-  const domains = useApiData<OntologyDomainSummary[]>('ontology:domains', ontologyApi.list, { mock: mockOntologyDomains, cacheMs: 15_000 });
-  const [selected, setSelected] = useState('');
-  const active = selected || domains.data?.[0]?.id || '';
+  const toast = useToast()
+  const domains = useApiData<OntologyDomainSummary[]>('ontology:domains', ontologyApi.list, { mock: mockOntologyDomains, cacheMs: 15_000 })
+  const [selected, setSelected] = useState('')
+  const active = selected || domains.data?.[0]?.id || ''
   const schema = useApiData<{ domain: string; version: number; schema: Record<string, unknown> }>(
     `ontology:schema:${active}`,
     () => ontologyApi.get(active),
     { mock: { domain: active, version: 3, schema: mockOntologySchema }, cacheMs: 15_000, enabled: Boolean(active) },
-  );
-  const { pending, run } = useMutate();
-  const [validateResult, setValidateResult] = useState<{ ok: boolean; errors: string[] } | null>(null);
-  const [publishResult, setPublishResult] = useState<{ ok: boolean; version: number } | null>(null);
+  )
+  const { pending, run } = useMutate()
+  const [validateResult, setValidateResult] = useState<{ ok: boolean; errors: string[] } | null>(null)
+  const [publishResult, setPublishResult] = useState<{ ok: boolean; version: number } | null>(null)
 
   const validate = () =>
     run('validate', () => ontologyApi.validate(active), {
       onSuccess: (result) => {
-        setValidateResult(result);
-        toast.push(result.ok ? 'ok' : 'err', result.ok ? '本体校验通过' : '本体校验失败');
+        setValidateResult(result)
+        toast.push(result.ok ? 'ok' : 'err', result.ok ? '本体校验通过' : '本体校验失败')
       },
-      onError: (message) => toast.push('err', message),
-    });
+      onError: message => toast.push('err', message),
+    })
 
   const publish = () =>
     run('publish', () => ontologyApi.publish(active), {
       onSuccess: (result) => {
-        setPublishResult(result);
-        toast.push(result.ok ? 'ok' : 'err', result.ok ? `已发布 v${result.version}` : '发布失败');
-        domains.refresh();
-        schema.refresh();
+        setPublishResult(result)
+        toast.push(result.ok ? 'ok' : 'err', result.ok ? `已发布 v${result.version}` : '发布失败')
+        domains.refresh()
+        schema.refresh()
       },
-      onError: (message) => toast.push('err', message),
-    });
+      onError: message => toast.push('err', message),
+    })
 
   return (
     <div className="ea-admin-grid">
@@ -324,11 +324,11 @@ function OntologyAdmin(): ReactNode {
         </div>
         {domains.loading && (domains.data ?? []).length === 0 ? <Spinner label="加载…" /> : (
           <div className="ea-admin-bot-list">
-            {(domains.data ?? []).map((domain) => (
+            {(domains.data ?? []).map(domain => (
               <button
                 key={domain.id}
                 className={`ea-admin-bot-item${active === domain.id ? ' ea-admin-bot-active' : ''}`}
-                onClick={() => { setSelected(domain.id); setValidateResult(null); setPublishResult(null); }}
+                onClick={() => { setSelected(domain.id); setValidateResult(null); setPublishResult(null) }}
               >
                 <span className="ea-admin-bot-main">
                   <span className="ea-admin-bot-name">{domain.label}</span>
@@ -348,7 +348,7 @@ function OntologyAdmin(): ReactNode {
           <header className="ea-section-head">
             <h2 className="ea-section-title">Schema · {active || '—'}</h2>
             <div className="ea-actions">
-              <button className="ea-btn ea-btn-sm" onClick={() => { schema.refresh(); domains.refresh(); }}><RefreshIcon size={13} /> 刷新</button>
+              <button className="ea-btn ea-btn-sm" onClick={() => { schema.refresh(); domains.refresh() }}><RefreshIcon size={13} /> 刷新</button>
               <button className="ea-btn ea-btn-sm" onClick={() => void validate()} disabled={!active || pending === 'validate'}>校验</button>
               <button className="ea-btn ea-btn-sm ea-btn-primary" onClick={() => void publish()} disabled={!active || pending === 'publish'}>
                 {pending === 'publish' ? '发布中…' : '发布新版本'}
@@ -358,7 +358,7 @@ function OntologyAdmin(): ReactNode {
           {validateResult ? (
             <div className={`ea-banner ${validateResult.ok ? 'ea-banner-ok' : 'ea-banner-danger'}`}>
               {validateResult.ok ? '校验通过：引用完整性与策略语法正常。' : (
-                <><strong>校验失败：</strong><ul className="ea-error-list">{validateResult.errors.map((error) => <li key={error}>{error}</li>)}</ul></>
+                <><strong>校验失败：</strong><ul className="ea-error-list">{validateResult.errors.map(error => <li key={error}>{error}</li>)}</ul></>
               )}
             </div>
           ) : null}
@@ -371,19 +371,19 @@ function OntologyAdmin(): ReactNode {
         </section>
       </div>
     </div>
-  );
+  )
 }
 
 /* ------------------------------------------------------------------ */
 /* audit                                                               */
 /* ------------------------------------------------------------------ */
 
-const AUDIT_ACTION_TONE = (decision?: string) => DECISION_TONE[decision ?? ''] ?? 'muted';
+const AUDIT_ACTION_TONE = (decision?: string) => DECISION_TONE[decision ?? ''] ?? 'muted'
 
 function AuditAdmin(): ReactNode {
-  const [projectId, setProjectId] = useState('all');
-  const [limit, setLimit] = useState('50');
-  const projects = useApiData<Project[]>('projects', projectsApi.list, { mock: mockProjects, cacheMs: 20_000 });
+  const [projectId, setProjectId] = useState('all')
+  const [limit, setLimit] = useState('50')
+  const projects = useApiData<Project[]>('projects', projectsApi.list, { mock: mockProjects, cacheMs: 20_000 })
   const audit = useApiData<AuditEvent[]>('audit', () => auditApi.list({
     projectId: projectId === 'all' ? undefined : projectId,
     limit: Number.parseInt(limit, 10) || 50,
@@ -391,8 +391,8 @@ function AuditAdmin(): ReactNode {
     mock: mockAudit,
     cacheMs: 5_000,
     pollMs: 20_000,
-  });
-  const projectName = (id?: string) => projects.data?.find((project) => project.id === id)?.name ?? id ?? '—';
+  })
+  const projectName = (id?: string) => projects.data?.find(project => project.id === id)?.name ?? id ?? '—'
 
   return (
     <div className="ea-audit">
@@ -402,7 +402,7 @@ function AuditAdmin(): ReactNode {
           <Select
             value={projectId}
             onChange={setProjectId}
-            options={[{ value: 'all', label: '全部项目' }, ...(projects.data ?? []).map((project) => ({ value: project.id, label: project.name }))]}
+            options={[{ value: 'all', label: '全部项目' }, ...(projects.data ?? []).map(project => ({ value: project.id, label: project.name }))]}
           />
           <Select
             value={limit}
@@ -439,7 +439,7 @@ function AuditAdmin(): ReactNode {
               </tr>
             </thead>
             <tbody>
-              {(audit.data ?? []).map((event) => (
+              {(audit.data ?? []).map(event => (
                 <tr key={event.id}>
                   <td className="ea-nowrap"><TimeAgo iso={event.at} /></td>
                   <td>{event.actorType === 'user' ? '用户' : event.actorType === 'system' ? '系统' : 'Bot'}<div className="ea-table-sub ea-mono">{event.actorId ?? '—'}</div></td>
@@ -458,7 +458,7 @@ function AuditAdmin(): ReactNode {
         </div>
       )}
     </div>
-  );
+  )
 }
 
 /* ------------------------------------------------------------------ */
@@ -466,22 +466,22 @@ function AuditAdmin(): ReactNode {
 /* ------------------------------------------------------------------ */
 
 function HealthAdmin(): ReactNode {
-  const { health, loading, error, refresh } = useHostHealth();
-  const [pinged, setPinged] = useState<string | null>(null);
-  const [pingPending, setPingPending] = useState(false);
+  const { health, loading, error, refresh } = useHostHealth()
+  const [pinged, setPinged] = useState<string | null>(null)
+  const [pingPending, setPingPending] = useState(false)
 
   const ping = async () => {
-    setPingPending(true);
+    setPingPending(true)
     try {
-      const response = await fetch('/enterprise/api/ping', { headers: { accept: 'application/json' }, credentials: 'same-origin' });
-      const body = await response.json().catch(() => ({}));
-      setPinged(`HTTP ${response.status} · ${JSON.stringify(body).slice(0, 160)}`);
+      const response = await fetch('/enterprise/api/ping', { headers: { accept: 'application/json' }, credentials: 'same-origin' })
+      const body = await response.json().catch(() => ({}))
+      setPinged(`HTTP ${response.status} · ${JSON.stringify(body).slice(0, 160)}`)
     } catch (cause) {
-      setPinged(`失败：${errorText(cause)}`);
+      setPinged(`失败：${errorText(cause)}`)
     } finally {
-      setPingPending(false);
+      setPingPending(false)
     }
-  };
+  }
 
   return (
     <div className="ea-grid ea-grid-2">
@@ -526,5 +526,5 @@ function HealthAdmin(): ReactNode {
         </div>
       </section>
     </div>
-  );
+  )
 }

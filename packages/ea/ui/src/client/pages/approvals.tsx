@@ -1,10 +1,10 @@
 /** 审批页：待审批 / 已处理，批准 / 拒绝并展示风险、动作、项目与任务。 */
-import { useMemo, useState, type ReactNode } from 'react';
-import type { Approval, Bot, Project, Task } from '@ea/shared';
-import { approvalsApi, botsApi, projectsApi } from '../api.ts';
-import { useApiData, useMutate } from '../data.ts';
-import { mockApprovals, mockBots, mockProjects, mockTasks } from '../mock.ts';
-import { useToast } from '../toast.ts';
+import { useMemo, useState, type ReactNode } from 'react'
+import type { Approval, Bot, Project, Task } from '@ea/shared'
+import { approvalsApi, botsApi, projectsApi } from '../api.ts'
+import { useApiData, useMutate } from '../data.ts'
+import { mockApprovals, mockBots, mockProjects, mockTasks } from '../mock.ts'
+import { useToast } from '../toast.ts'
 import {
   ApprovalStatusBadge,
   Badge,
@@ -23,63 +23,63 @@ import {
   Tabs,
   TextArea,
   TimeAgo,
-} from '../components.ts';
-import { ApprovalsIcon, CheckIcon, RefreshIcon, ShieldIcon, XIcon } from '../icons.ts';
+} from '../components.ts'
+import { ApprovalsIcon, CheckIcon, RefreshIcon, ShieldIcon, XIcon } from '../icons.ts'
 
 export function ApprovalsPanel(): ReactNode {
-  const toast = useToast();
-  const [tab, setTab] = useState<'pending' | 'decided'>('pending');
-  const [projectFilter, setProjectFilter] = useState('all');
-  const [deciding, setDeciding] = useState<Approval | null>(null);
+  const toast = useToast()
+  const [tab, setTab] = useState<'pending' | 'decided'>('pending')
+  const [projectFilter, setProjectFilter] = useState('all')
+  const [deciding, setDeciding] = useState<Approval | null>(null)
 
   const approvals = useApiData<Approval[]>('approvals:pending', () => approvalsApi.list({ status: 'pending' }), {
-    mock: mockApprovals.filter((approval) => approval.status === 'pending'),
+    mock: mockApprovals.filter(approval => approval.status === 'pending'),
     cacheMs: 4_000,
     pollMs: 15_000,
-  });
+  })
   const decided = useApiData<Approval[]>('approvals:decided', async () => {
     const [approved, rejected, expired] = await Promise.all([
       approvalsApi.list({ status: 'approved' }),
       approvalsApi.list({ status: 'rejected' }),
       approvalsApi.list({ status: 'expired' }),
-    ]);
-    return [...approved, ...rejected, ...expired].sort((left, right) => Date.parse(right.decidedAt ?? right.updatedAt) - Date.parse(left.decidedAt ?? left.updatedAt));
+    ])
+    return [...approved, ...rejected, ...expired].sort((left, right) => Date.parse(right.decidedAt ?? right.updatedAt) - Date.parse(left.decidedAt ?? left.updatedAt))
   }, {
-    mock: mockApprovals.filter((approval) => approval.status !== 'pending').sort((left, right) => Date.parse(right.decidedAt ?? right.updatedAt) - Date.parse(left.decidedAt ?? left.updatedAt)),
+    mock: mockApprovals.filter(approval => approval.status !== 'pending').sort((left, right) => Date.parse(right.decidedAt ?? right.updatedAt) - Date.parse(left.decidedAt ?? left.updatedAt)),
     cacheMs: 5_000,
     pollMs: 15_000,
-  });
-  const projects = useApiData<Project[]>('projects', projectsApi.list, { mock: mockProjects, cacheMs: 20_000 });
-  const bots = useApiData<Bot[]>('bots', botsApi.list, { mock: mockBots, cacheMs: 20_000 });
+  })
+  const projects = useApiData<Project[]>('projects', projectsApi.list, { mock: mockProjects, cacheMs: 20_000 })
+  const bots = useApiData<Bot[]>('bots', botsApi.list, { mock: mockBots, cacheMs: 20_000 })
   const allTasks = useApiData<Task[]>('approvals:tasks', async () => {
-    const list = await projectsApi.list();
-    const groups = await Promise.all(list.map(async (project) => projectsApi.tasks(project.id)));
-    return groups.flat();
+    const list = await projectsApi.list()
+    const groups = await Promise.all(list.map(async project => projectsApi.tasks(project.id)))
+    return groups.flat()
   }, {
     mock: Object.values(mockTasks).flat(),
     cacheMs: 15_000,
     pollMs: 30_000,
-  });
+  })
 
   const taskLookup = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const task of allTasks.data ?? []) map.set(task.id, task.title);
-    return map;
-  }, [allTasks.data]);
+    const map = new Map<string, string>()
+    for (const task of allTasks.data ?? []) map.set(task.id, task.title)
+    return map
+  }, [allTasks.data])
 
-  const projectName = (id?: string) => projects.data?.find((project) => project.id === id)?.name ?? id ?? '—';
-  const botName = (id?: string) => bots.data?.find((bot) => bot.id === id)?.name ?? id ?? '—';
+  const projectName = (id?: string) => projects.data?.find(project => project.id === id)?.name ?? id ?? '—'
+  const botName = (id?: string) => bots.data?.find(bot => bot.id === id)?.name ?? id ?? '—'
 
   const filtered = useMemo(() => {
-    const source = tab === 'pending' ? approvals.data ?? [] : decided.data ?? [];
-    return source.filter((approval) => projectFilter === 'all' || approval.projectId === projectFilter);
-  }, [tab, approvals.data, decided.data, projectFilter]);
+    const source = tab === 'pending' ? approvals.data ?? [] : decided.data ?? []
+    return source.filter(approval => projectFilter === 'all' || approval.projectId === projectFilter)
+  }, [tab, approvals.data, decided.data, projectFilter])
 
-  const degraded = approvals.degraded || decided.degraded;
+  const degraded = approvals.degraded || decided.degraded
   const refreshAll = () => {
-    approvals.refresh();
-    decided.refresh();
-  };
+    approvals.refresh()
+    decided.refresh()
+  }
 
   return (
     <Page>
@@ -105,12 +105,12 @@ export function ApprovalsPanel(): ReactNode {
         </div>
         <div className="ea-stat">
           <div className="ea-stat-label">已批准</div>
-          <div className="ea-stat-value">{(decided.data ?? []).filter((item) => item.status === 'approved').length}</div>
+          <div className="ea-stat-value">{(decided.data ?? []).filter(item => item.status === 'approved').length}</div>
           <div className="ea-stat-sub">批准后可带 approvalGranted 重试执行</div>
         </div>
         <div className="ea-stat">
           <div className="ea-stat-label">已拒绝</div>
-          <div className="ea-stat-value">{(decided.data ?? []).filter((item) => item.status === 'rejected').length}</div>
+          <div className="ea-stat-value">{(decided.data ?? []).filter(item => item.status === 'rejected').length}</div>
           <div className="ea-stat-sub">拒绝动作不会被连接器执行</div>
         </div>
         <div className="ea-stat">
@@ -128,14 +128,14 @@ export function ApprovalsPanel(): ReactNode {
               { key: 'decided', label: '已处理' },
             ]}
             active={tab}
-            onChange={(key) => setTab(key as 'pending' | 'decided')}
+            onChange={key => setTab(key as 'pending' | 'decided')}
           />
         </div>
         <div className="ea-toolbar-right">
           <Select
             value={projectFilter}
             onChange={setProjectFilter}
-            options={[{ value: 'all', label: '全部项目' }, ...(projects.data ?? []).map((project) => ({ value: project.id, label: project.name }))]}
+            options={[{ value: 'all', label: '全部项目' }, ...(projects.data ?? []).map(project => ({ value: project.id, label: project.name }))]}
           />
         </div>
       </div>
@@ -154,7 +154,7 @@ export function ApprovalsPanel(): ReactNode {
         />
       ) : (
         <div className="ea-approval-list">
-          {filtered.map((approval) => (
+          {filtered.map(approval => (
             <ApprovalCard
               key={approval.id}
               approval={approval}
@@ -172,14 +172,14 @@ export function ApprovalsPanel(): ReactNode {
         approval={deciding}
         onClose={() => setDeciding(null)}
         onDone={(message) => {
-          setDeciding(null);
-          toast.push('ok', message);
-          refreshAll();
+          setDeciding(null)
+          toast.push('ok', message)
+          refreshAll()
         }}
-        onError={(message) => toast.push('err', message)}
+        onError={message => toast.push('err', message)}
       />
     </Page>
-  );
+  )
 }
 
 function ApprovalCard({
@@ -190,15 +190,15 @@ function ApprovalCard({
   onDecide,
   degraded,
 }: {
-  approval: Approval;
-  projectName: string;
-  botName: string;
-  taskTitle?: string;
-  onDecide?: () => void;
-  degraded: boolean;
+  approval: Approval
+  projectName: string
+  botName: string
+  taskTitle?: string
+  onDecide?: () => void
+  degraded: boolean
 }): ReactNode {
-  const [showPayload, setShowPayload] = useState(false);
-  const risky = approval.risk === 'high' || approval.risk === 'critical';
+  const [showPayload, setShowPayload] = useState(false)
+  const risky = approval.risk === 'high' || approval.risk === 'critical'
   return (
     <article className={`ea-card ea-approval-card${risky ? ' ea-approval-risky' : ''}`}>
       <header className="ea-approval-head">
@@ -227,7 +227,7 @@ function ApprovalCard({
       {approval.reason ? <p className="ea-approval-reason">{approval.reason}</p> : null}
 
       <div className="ea-approval-payload-head">
-        <button className="ea-linklike" onClick={() => setShowPayload((value) => !value)}>
+        <button className="ea-linklike" onClick={() => setShowPayload(value => !value)}>
           {showPayload ? '收起动作参数' : '查看动作参数'}
         </button>
         <span className="ea-mono ea-muted">{approval.id}</span>
@@ -245,7 +245,7 @@ function ApprovalCard({
         </div>
       ) : null}
     </article>
-  );
+  )
 }
 
 function DecideModal({
@@ -254,17 +254,17 @@ function DecideModal({
   onDone,
   onError,
 }: {
-  approval: Approval | null;
-  onClose: () => void;
-  onDone: (message: string) => void;
-  onError: (message: string) => void;
+  approval: Approval | null
+  onClose: () => void
+  onDone: (message: string) => void
+  onError: (message: string) => void
 }): ReactNode {
-  const { pending, run } = useMutate();
-  const [comment, setComment] = useState('');
-  const [ack, setAck] = useState(false);
+  const { pending, run } = useMutate()
+  const [comment, setComment] = useState('')
+  const [ack, setAck] = useState(false)
 
-  if (!approval) return null;
-  const risky = approval.risk === 'high' || approval.risk === 'critical';
+  if (!approval) return null
+  const risky = approval.risk === 'high' || approval.risk === 'critical'
 
   const decide = (decision: 'approved' | 'rejected') =>
     run(decision, () => approvalsApi.decide(approval.id, {
@@ -273,13 +273,13 @@ function DecideModal({
       decidedBy: 'local-user',
     }), {
       onSuccess: () => {
-        const message = decision === 'approved' ? '已批准，动作会被重新执行' : '已拒绝，动作不会执行';
-        setComment('');
-        setAck(false);
-        onDone(message);
+        const message = decision === 'approved' ? '已批准，动作会被重新执行' : '已拒绝，动作不会执行'
+        setComment('')
+        setAck(false)
+        onDone(message)
       },
-      onError: (message) => onError(message),
-    });
+      onError: message => onError(message),
+    })
 
   return (
     <Modal
@@ -320,12 +320,12 @@ function DecideModal({
         </Field>
         {risky ? (
           <label className="ea-checkbox">
-            <input type="checkbox" checked={ack} onChange={(event) => setAck(event.target.checked)} />
+            <input type="checkbox" checked={ack} onChange={event => setAck(event.target.checked)} />
             <span>这是{approval.risk === 'critical' ? '极高' : '高'}风险动作，我已确认风险并承担审批责任。</span>
           </label>
         ) : null}
         <CodeBlock value={approval.payload} maxHeight={200} />
       </div>
     </Modal>
-  );
+  )
 }

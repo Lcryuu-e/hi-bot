@@ -1,10 +1,10 @@
 /** 项目页：项目列表、新建项目、进入项目详情。 */
-import { useMemo, useState, type ReactNode } from 'react';
-import type { Approval, Bot, Project, ProjectCreate } from '@ea/shared';
-import { approvalsApi, botsApi, projectsApi } from '../api.ts';
-import { relativeTime, useApiData, type ResourceState } from '../data.ts';
-import { mockApprovals, mockBots, mockProjects } from '../mock.ts';
-import { useToast } from '../toast.ts';
+import { useMemo, useState, type ReactNode } from 'react'
+import type { Approval, Bot, Project, ProjectCreate } from '@ea/shared'
+import { approvalsApi, botsApi, projectsApi } from '../api.ts'
+import { relativeTime, useApiData, type ResourceState } from '../data.ts'
+import { mockApprovals, mockBots, mockProjects } from '../mock.ts'
+import { useToast } from '../toast.ts'
 import {
   Avatar,
   Badge,
@@ -26,9 +26,9 @@ import {
   TextArea,
   TextInput,
   TimeAgo,
-} from '../components.ts';
-import { PlusIcon, ProjectsIcon, RefreshIcon } from '../icons.ts';
-import { ProjectDetailPage } from './project-detail.ts';
+} from '../components.ts'
+import { PlusIcon, ProjectsIcon, RefreshIcon } from '../icons.ts'
+import { ProjectDetailPage } from './project-detail.ts'
 
 const STATUS_FILTERS: Array<{ key: string; label: string }> = [
   { key: 'all', label: '全部' },
@@ -37,33 +37,33 @@ const STATUS_FILTERS: Array<{ key: string; label: string }> = [
   { key: 'paused', label: '已暂停' },
   { key: 'completed', label: '已完成' },
   { key: 'archived', label: '已归档' },
-];
+]
 
 export function ProjectsPanel(): ReactNode {
-  const toast = useToast();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [scope, setScope] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('all');
-  const [creating, setCreating] = useState(false);
+  const toast = useToast()
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [scope, setScope] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
+  const [creating, setCreating] = useState(false)
 
-  const projects = useApiData<Project[]>('projects', projectsApi.list, { mock: mockProjects, cacheMs: 6_000, pollMs: 20_000 });
-  const bots = useApiData<Bot[]>('bots', botsApi.list, { mock: mockBots, cacheMs: 10_000, enabled: creating });
+  const projects = useApiData<Project[]>('projects', projectsApi.list, { mock: mockProjects, cacheMs: 6_000, pollMs: 20_000 })
+  const bots = useApiData<Bot[]>('bots', botsApi.list, { mock: mockBots, cacheMs: 10_000, enabled: creating })
   const pendingApprovals = useApiData<Approval[]>('approvals:pending', () => approvalsApi.list({ status: 'pending' }), {
-    mock: mockApprovals.filter((approval) => approval.status === 'pending'),
+    mock: mockApprovals.filter(approval => approval.status === 'pending'),
     cacheMs: 10_000,
     pollMs: 15_000,
-  });
+  })
 
   const items = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
+    const keyword = query.trim().toLowerCase()
     return (projects.data ?? []).filter((project) => {
-      if (scope === 'mine' && project.createdBy !== 'user') return false;
-      if (status !== 'all' && project.status !== status) return false;
-      if (keyword && !project.name.toLowerCase().includes(keyword) && !project.goal.toLowerCase().includes(keyword)) return false;
-      return true;
-    });
-  }, [projects.data, query, status, scope]);
+      if (scope === 'mine' && project.createdBy !== 'user') return false
+      if (status !== 'all' && project.status !== status) return false
+      if (keyword && !project.name.toLowerCase().includes(keyword) && !project.goal.toLowerCase().includes(keyword)) return false
+      return true
+    })
+  }, [projects.data, query, status, scope])
 
   if (selectedId) {
     return (
@@ -71,17 +71,17 @@ export function ProjectsPanel(): ReactNode {
         projectId={selectedId}
         onBack={() => setSelectedId(null)}
         onProjectGone={() => {
-          setSelectedId(null);
-          projects.refresh();
+          setSelectedId(null)
+          projects.refresh()
         }}
       />
-    );
+    )
   }
 
-  const openApprovals = new Map<string, number>();
+  const openApprovals = new Map<string, number>()
   for (const approval of pendingApprovals.data ?? []) {
-    if (!approval.projectId) continue;
-    openApprovals.set(approval.projectId, (openApprovals.get(approval.projectId) ?? 0) + 1);
+    if (!approval.projectId) continue
+    openApprovals.set(approval.projectId, (openApprovals.get(approval.projectId) ?? 0) + 1)
   }
 
   return (
@@ -105,7 +105,7 @@ export function ProjectsPanel(): ReactNode {
         <div className="ea-toolbar-left">
           <SearchInput value={query} onChange={setQuery} placeholder="搜索项目名称或目标" />
           <div className="ea-chip-row">
-            {STATUS_FILTERS.map((item) => (
+            {STATUS_FILTERS.map(item => (
               <button
                 key={item.key}
                 className={`ea-chip ea-chip-button${status === item.key ? ' ea-chip-active' : ''}`}
@@ -143,8 +143,8 @@ export function ProjectsPanel(): ReactNode {
       ) : (
         <div className="ea-grid ea-grid-2 ea-project-grid">
           {items.map((project) => {
-            const memberCount = project.memberBotIds.length;
-            const approvals = openApprovals.get(project.id) ?? project.summaries.openApprovals;
+            const memberCount = project.memberBotIds.length
+            const approvals = openApprovals.get(project.id) ?? project.summaries.openApprovals
             return (
               <Card className="ea-project-card" key={project.id}>
                 <button className="ea-project-card-main" onClick={() => setSelectedId(project.id)}>
@@ -172,7 +172,7 @@ export function ProjectsPanel(): ReactNode {
                   </div>
                 </button>
               </Card>
-            );
+            )
           })}
         </div>
       )}
@@ -182,15 +182,15 @@ export function ProjectsPanel(): ReactNode {
         bots={bots.data ?? []}
         onClose={() => setCreating(false)}
         onCreated={(project) => {
-          setCreating(false);
-          toast.push('ok', `项目「${project.name}」已创建`);
-          projects.refresh();
-          setSelectedId(project.id);
+          setCreating(false)
+          toast.push('ok', `项目「${project.name}」已创建`)
+          projects.refresh()
+          setSelectedId(project.id)
         }}
-        onError={(message) => toast.push('err', message)}
+        onError={message => toast.push('err', message)}
       />
     </Page>
-  );
+  )
 }
 
 function NewProjectModal({
@@ -200,56 +200,56 @@ function NewProjectModal({
   onCreated,
   onError,
 }: {
-  open: boolean;
-  bots: Bot[];
-  onClose: () => void;
-  onCreated: (project: Project) => void;
-  onError: (message: string) => void;
+  open: boolean
+  bots: Bot[]
+  onClose: () => void
+  onCreated: (project: Project) => void
+  onError: (message: string) => void
 }): ReactNode {
-  const [name, setName] = useState('');
-  const [goal, setGoal] = useState('');
-  const [scope, setScope] = useState('');
-  const [criteria, setCriteria] = useState('');
-  const [members, setMembers] = useState<string[]>([]);
-  const [ontologyDomain, setOntologyDomain] = useState('project-delivery');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const [name, setName] = useState('')
+  const [goal, setGoal] = useState('')
+  const [scope, setScope] = useState('')
+  const [criteria, setCriteria] = useState('')
+  const [members, setMembers] = useState<string[]>([])
+  const [ontologyDomain, setOntologyDomain] = useState('project-delivery')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | undefined>()
 
   const toggleMember = (botId: string) => {
-    setMembers((current) => current.includes(botId) ? current.filter((id) => id !== botId) : [...current, botId]);
-  };
+    setMembers(current => current.includes(botId) ? current.filter(id => id !== botId) : [...current, botId])
+  }
 
   const submit = async () => {
-    if (!name.trim() || !goal.trim()) return;
-    setPending(true);
-    setError(undefined);
+    if (!name.trim() || !goal.trim()) return
+    setPending(true)
+    setError(undefined)
     try {
       const body: ProjectCreate = {
         name: name.trim(),
         goal: goal.trim(),
         scope,
-        successCriteria: criteria.split('\n').map((line) => line.trim()).filter(Boolean),
+        successCriteria: criteria.split('\n').map(line => line.trim()).filter(Boolean),
         memberBotIds: members,
         ontologyDomain: ontologyDomain.trim() || undefined,
         createdBy: 'user',
-      };
-      const project = await projectsApi.create(body);
-      setName('');
-      setGoal('');
-      setScope('');
-      setCriteria('');
-      setMembers([]);
-      onCreated(project);
+      }
+      const project = await projectsApi.create(body)
+      setName('')
+      setGoal('')
+      setScope('')
+      setCriteria('')
+      setMembers([])
+      onCreated(project)
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      setError(message);
-      onError(message);
+      const message = cause instanceof Error ? cause.message : String(cause)
+      setError(message)
+      onError(message)
     } finally {
-      setPending(false);
+      setPending(false)
     }
-  };
+  }
 
-  const workerBots = bots.filter((bot) => bot.kind === 'worker');
+  const workerBots = bots.filter(bot => bot.kind === 'worker')
 
   return (
     <Modal
@@ -294,7 +294,7 @@ function NewProjectModal({
         </div>
         <Field label="成员 Bot（可稍后在设置里调整）">
           <div className="ea-member-list ea-member-list-compact">
-            {workerBots.length === 0 ? <p className="ea-muted">还没有工作 Bot。可先在「机器人」页创建。</p> : workerBots.map((bot) => (
+            {workerBots.length === 0 ? <p className="ea-muted">还没有工作 Bot。可先在「机器人」页创建。</p> : workerBots.map(bot => (
               <label className="ea-member-row" key={bot.id}>
                 <Avatar name={bot.name} kind={bot.kind} size="sm" />
                 <div className="ea-member-main">
@@ -313,5 +313,5 @@ function NewProjectModal({
         {error ? <p className="ea-error">{error}</p> : null}
       </div>
     </Modal>
-  );
+  )
 }

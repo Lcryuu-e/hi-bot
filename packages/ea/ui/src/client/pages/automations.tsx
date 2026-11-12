@@ -1,10 +1,10 @@
 /** 自动化页：企业触发器列表、启停、立即运行与运行结果。 */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Bot, Project, Trigger, TriggerAction, TriggerType } from '@ea/shared';
-import { botsApi, projectsApi, triggersApi } from '../api.ts';
-import { relativeTime, useApiData, useMutate } from '../data.ts';
-import { mockBots, mockProjects, mockTriggers } from '../mock.ts';
-import { useToast } from '../toast.ts';
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { Bot, Project, Trigger, TriggerAction, TriggerType } from '@ea/shared'
+import { botsApi, projectsApi, triggersApi } from '../api.ts'
+import { relativeTime, useApiData, useMutate } from '../data.ts'
+import { mockBots, mockProjects, mockTriggers } from '../mock.ts'
+import { useToast } from '../toast.ts'
 import {
   Badge,
   CodeBlock,
@@ -22,60 +22,60 @@ import {
   TextInput,
   TimeAgo,
   TriggerTypeBadge,
-} from '../components.ts';
-import { AutomationsIcon, EditIcon, PlayIcon, PlusIcon, RefreshIcon } from '../icons.ts';
+} from '../components.ts'
+import { AutomationsIcon, EditIcon, PlayIcon, PlusIcon, RefreshIcon } from '../icons.ts'
 
 const ACTION_LABEL: Record<string, string> = {
   create_task: '创建任务',
   wake_bot: '唤醒 Bot',
   run_action: '运行本体动作',
   notify: '发送通知',
-};
+}
 
 function actionSummary(trigger: Trigger): string {
-  const action = trigger.action;
-  const parts: string[] = [ACTION_LABEL[action.kind] ?? action.kind];
-  if (action.title) parts.push(`「${action.title}」`);
-  if (action.prompt) parts.push(`指令：${action.prompt.slice(0, 60)}${action.prompt.length > 60 ? '…' : ''}`);
-  if (action.ontologyAction) parts.push(`动作：${action.ontologyAction}`);
-  return parts.join(' · ');
+  const action = trigger.action
+  const parts: string[] = [ACTION_LABEL[action.kind] ?? action.kind]
+  if (action.title) parts.push(`「${action.title}」`)
+  if (action.prompt) parts.push(`指令：${action.prompt.slice(0, 60)}${action.prompt.length > 60 ? '…' : ''}`)
+  if (action.ontologyAction) parts.push(`动作：${action.ontologyAction}`)
+  return parts.join(' · ')
 }
 
 export function AutomationsPanel(): ReactNode {
-  const toast = useToast();
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<Trigger | null>(null);
-  const [runResult, setRunResult] = useState<{ trigger: Trigger; result: unknown } | null>(null);
+  const toast = useToast()
+  const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Trigger | null>(null)
+  const [runResult, setRunResult] = useState<{ trigger: Trigger; result: unknown } | null>(null)
 
-  const triggers = useApiData<Trigger[]>('triggers', triggersApi.list, { mock: mockTriggers, cacheMs: 5_000, pollMs: 15_000 });
-  const projects = useApiData<Project[]>('projects', projectsApi.list, { mock: mockProjects, cacheMs: 20_000 });
-  const bots = useApiData<Bot[]>('bots', botsApi.list, { mock: mockBots, cacheMs: 20_000 });
-  const { pending, run } = useMutate();
+  const triggers = useApiData<Trigger[]>('triggers', triggersApi.list, { mock: mockTriggers, cacheMs: 5_000, pollMs: 15_000 })
+  const projects = useApiData<Project[]>('projects', projectsApi.list, { mock: mockProjects, cacheMs: 20_000 })
+  const bots = useApiData<Bot[]>('bots', botsApi.list, { mock: mockBots, cacheMs: 20_000 })
+  const { pending, run } = useMutate()
 
-  const projectName = (id?: string) => projects.data?.find((project) => project.id === id)?.name ?? id;
-  const botName = (id?: string) => bots.data?.find((bot) => bot.id === id)?.name ?? id;
+  const projectName = (id?: string) => projects.data?.find(project => project.id === id)?.name ?? id
+  const botName = (id?: string) => bots.data?.find(bot => bot.id === id)?.name ?? id
 
   const toggle = (trigger: Trigger) =>
     run(`toggle-${trigger.id}`, () => triggersApi.patch(trigger.id, { enabled: !trigger.enabled }), {
       onSuccess: (updated) => {
-        triggers.setData((current) => (current ?? []).map((item) => item.id === updated.id ? updated : item));
-        toast.push('ok', updated.enabled ? `触发器「${updated.name}」已启用` : `触发器「${updated.name}」已停用`);
+        triggers.setData(current => (current ?? []).map(item => item.id === updated.id ? updated : item))
+        toast.push('ok', updated.enabled ? `触发器「${updated.name}」已启用` : `触发器「${updated.name}」已停用`)
       },
-      onError: (message) => toast.push('err', message),
-    });
+      onError: message => toast.push('err', message),
+    })
 
   const runNow = (trigger: Trigger) =>
     run(`run-${trigger.id}`, () => triggersApi.run(trigger.id), {
       onSuccess: (result) => {
-        setRunResult({ trigger, result });
-        triggers.refresh();
-        toast.push('ok', '触发器已运行');
+        setRunResult({ trigger, result })
+        triggers.refresh()
+        toast.push('ok', '触发器已运行')
       },
       onError: (message) => {
-        toast.push('err', message);
-        setRunResult({ trigger, result: { ok: false, error: message } });
+        toast.push('err', message)
+        setRunResult({ trigger, result: { ok: false, error: message } })
       },
-    });
+    })
 
   return (
     <Page>
@@ -102,13 +102,13 @@ export function AutomationsPanel(): ReactNode {
         </div>
         <div className="ea-stat">
           <div className="ea-stat-label">已启用</div>
-          <div className="ea-stat-value">{(triggers.data ?? []).filter((trigger) => trigger.enabled).length}</div>
+          <div className="ea-stat-value">{(triggers.data ?? []).filter(trigger => trigger.enabled).length}</div>
           <div className="ea-stat-sub">停用后不再自动触发</div>
         </div>
         <div className="ea-stat">
           <div className="ea-stat-label">最近运行</div>
           <div className="ea-stat-value ea-stat-value-sm">
-            {relativeTime((triggers.data ?? []).map((trigger) => trigger.lastRunAt).filter(Boolean).sort().pop() ?? undefined)}
+            {relativeTime((triggers.data ?? []).map(trigger => trigger.lastRunAt).filter(Boolean).sort().pop() ?? undefined)}
           </div>
           <div className="ea-stat-sub">运行结果会写入 lastResult 与审计</div>
         </div>
@@ -125,7 +125,7 @@ export function AutomationsPanel(): ReactNode {
         />
       ) : (
         <div className="ea-trigger-list">
-          {(triggers.data ?? []).map((trigger) => (
+          {(triggers.data ?? []).map(trigger => (
             <article className="ea-card ea-trigger-card" key={trigger.id}>
               <header className="ea-trigger-head">
                 <div className="ea-trigger-title">
@@ -178,14 +178,14 @@ export function AutomationsPanel(): ReactNode {
         trigger={editing}
         projects={projects.data ?? []}
         bots={bots.data ?? []}
-        onClose={() => { setCreating(false); setEditing(null); }}
+        onClose={() => { setCreating(false); setEditing(null) }}
         onSaved={(message) => {
-          setCreating(false);
-          setEditing(null);
-          toast.push('ok', message);
-          triggers.refresh();
+          setCreating(false)
+          setEditing(null)
+          toast.push('ok', message)
+          triggers.refresh()
         }}
-        onError={(message) => toast.push('err', message)}
+        onError={message => toast.push('err', message)}
       />
 
       <Modal
@@ -199,7 +199,7 @@ export function AutomationsPanel(): ReactNode {
         <CodeBlock value={runResult?.result ?? {}} maxHeight={420} />
       </Modal>
     </Page>
-  );
+  )
 }
 
 function TriggerFormModal({
@@ -211,45 +211,44 @@ function TriggerFormModal({
   onSaved,
   onError,
 }: {
-  open: boolean;
-  trigger: Trigger | null;
-  projects: Project[];
-  bots: Bot[];
-  onClose: () => void;
-  onSaved: (message: string) => void;
-  onError: (message: string) => void;
+  open: boolean
+  trigger: Trigger | null
+  projects: Project[]
+  bots: Bot[]
+  onClose: () => void
+  onSaved: (message: string) => void
+  onError: (message: string) => void
 }): ReactNode {
-  const { pending, run } = useMutate();
-  const [name, setName] = useState('');
-  const [type, setType] = useState<TriggerType>('cron');
-  const [expression, setExpression] = useState('0 9 * * 1-5');
-  const [timezone, setTimezone] = useState('Asia/Shanghai');
-  const [scope, setScope] = useState<Trigger['scope']>('project');
-  const [projectId, setProjectId] = useState(projects[0]?.id ?? '');
-  const [botId, setBotId] = useState(bots.find((bot) => bot.kind === 'lead')?.id ?? bots[0]?.id ?? '');
-  const [actionKind, setActionKind] = useState<TriggerAction['kind']>('create_task');
-  const [actionTitle, setActionTitle] = useState('');
-  const [actionPrompt, setActionPrompt] = useState('');
-  const [enabled, setEnabled] = useState(true);
-  const [error, setError] = useState<string | undefined>();
+  const { pending, run } = useMutate()
+  const [name, setName] = useState('')
+  const [type, setType] = useState<TriggerType>('cron')
+  const [expression, setExpression] = useState('0 9 * * 1-5')
+  const [timezone, setTimezone] = useState('Asia/Shanghai')
+  const [scope, setScope] = useState<Trigger['scope']>('project')
+  const [projectId, setProjectId] = useState(projects[0]?.id ?? '')
+  const [botId, setBotId] = useState(bots.find(bot => bot.kind === 'lead')?.id ?? bots[0]?.id ?? '')
+  const [actionKind, setActionKind] = useState<TriggerAction['kind']>('create_task')
+  const [actionTitle, setActionTitle] = useState('')
+  const [actionPrompt, setActionPrompt] = useState('')
+  const [enabled, setEnabled] = useState(true)
+  const [error, setError] = useState<string | undefined>()
 
   // Reset the form whenever a different trigger is edited (or the modal reopens).
   useEffect(() => {
-    if (!open) return;
-    setName(trigger?.name ?? '');
-    setType(trigger?.type ?? 'cron');
-    setExpression(trigger?.expression ?? '0 9 * * 1-5');
-    setTimezone(trigger?.timezone ?? 'Asia/Shanghai');
-    setScope(trigger?.scope ?? 'project');
-    setProjectId(trigger?.projectId ?? projects[0]?.id ?? '');
-    setBotId(trigger?.botId ?? bots.find((bot) => bot.kind === 'lead')?.id ?? bots[0]?.id ?? '');
-    setActionKind(trigger?.action.kind ?? 'create_task');
-    setActionTitle(trigger?.action.title ?? '');
-    setActionPrompt(trigger?.action.prompt ?? '');
-    setEnabled(trigger?.enabled ?? true);
-    setError(undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, trigger?.id]);
+    if (!open) return
+    setName(trigger?.name ?? '')
+    setType(trigger?.type ?? 'cron')
+    setExpression(trigger?.expression ?? '0 9 * * 1-5')
+    setTimezone(trigger?.timezone ?? 'Asia/Shanghai')
+    setScope(trigger?.scope ?? 'project')
+    setProjectId(trigger?.projectId ?? projects[0]?.id ?? '')
+    setBotId(trigger?.botId ?? bots.find(bot => bot.kind === 'lead')?.id ?? bots[0]?.id ?? '')
+    setActionKind(trigger?.action.kind ?? 'create_task')
+    setActionTitle(trigger?.action.title ?? '')
+    setActionPrompt(trigger?.action.prompt ?? '')
+    setEnabled(trigger?.enabled ?? true)
+    setError(undefined)
+  }, [open, trigger?.id])
 
   const submit = () => {
     const action: TriggerAction = {
@@ -258,7 +257,7 @@ function TriggerFormModal({
       ...(scope === 'bot' && botId ? { botId } : {}),
       ...(actionTitle.trim() ? { title: actionTitle.trim() } : {}),
       ...(actionPrompt.trim() ? { prompt: actionPrompt.trim() } : {}),
-    };
+    }
     const payload = {
       name: name.trim(),
       type,
@@ -269,15 +268,15 @@ function TriggerFormModal({
       botId: scope === 'bot' ? botId || undefined : undefined,
       action,
       enabled,
-    };
-    run('save', () => trigger ? triggersApi.patch(trigger.id, payload) : triggersApi.create(payload), {
+    }
+    void run('save', () => trigger ? triggersApi.patch(trigger.id, payload) : triggersApi.create(payload), {
       onSuccess: () => onSaved(trigger ? '触发器已更新' : '触发器已创建'),
       onError: (message) => {
-        setError(message);
-        onError(message);
+        setError(message)
+        onError(message)
       },
-    });
-  };
+    })
+  }
 
   return (
     <Modal
@@ -304,9 +303,9 @@ function TriggerFormModal({
             <Select
               value={type}
               onChange={(value) => {
-                const next = value as TriggerType;
-                setType(next);
-                setExpression(next === 'cron' ? '0 9 * * 1-5' : next === 'event' ? 'task.completed' : '');
+                const next = value as TriggerType
+                setType(next)
+                setExpression(next === 'cron' ? '0 9 * * 1-5' : next === 'event' ? 'task.completed' : '')
               }}
               options={[
                 { value: 'cron', label: 'cron 定时' },
@@ -329,7 +328,7 @@ function TriggerFormModal({
           <Field label="作用域">
             <Select
               value={scope}
-              onChange={(value) => setScope(value as Trigger['scope'])}
+              onChange={value => setScope(value as Trigger['scope'])}
               options={[
                 { value: 'project', label: '项目级' },
                 { value: 'bot', label: 'Bot 级' },
@@ -339,19 +338,19 @@ function TriggerFormModal({
           </Field>
           {scope === 'project' ? (
             <Field label="项目">
-              <Select value={projectId} onChange={setProjectId} options={projects.map((project) => ({ value: project.id, label: project.name }))} />
+              <Select value={projectId} onChange={setProjectId} options={projects.map(project => ({ value: project.id, label: project.name }))} />
             </Field>
           ) : null}
           {scope === 'bot' ? (
             <Field label="Bot">
-              <Select value={botId} onChange={setBotId} options={bots.map((bot) => ({ value: bot.id, label: bot.name }))} />
+              <Select value={botId} onChange={setBotId} options={bots.map(bot => ({ value: bot.id, label: bot.name }))} />
             </Field>
           ) : null}
         </div>
         <Field label="动作类型">
           <Select
             value={actionKind}
-            onChange={(value) => setActionKind(value as TriggerAction['kind'])}
+            onChange={value => setActionKind(value as TriggerAction['kind'])}
             options={[
               { value: 'create_task', label: '创建任务' },
               { value: 'wake_bot', label: '唤醒 Bot' },
@@ -367,11 +366,11 @@ function TriggerFormModal({
           <TextArea value={actionPrompt} onChange={setActionPrompt} rows={3} placeholder="触发时传给 Bot 或任务的指令" />
         </Field>
         <label className="ea-checkbox">
-          <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+          <input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} />
           <span>创建后立即启用</span>
         </label>
         {error ? <p className="ea-error">{error}</p> : null}
       </div>
     </Modal>
-  );
+  )
 }

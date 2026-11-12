@@ -33,118 +33,118 @@ import type {
   Trigger,
   TriggerCreate,
   UserMessageCreate,
-} from '@ea/shared';
+} from '@ea/shared'
 
-export const API_BASE = '/enterprise';
+export const API_BASE = '/enterprise'
 
 export interface HealthResponse {
-  ok: boolean;
-  service: string;
-  version: string;
-  startedAt: string;
-  uptimeSeconds: number;
+  ok: boolean
+  service: string
+  version: string
+  startedAt: string
+  uptimeSeconds: number
 }
 
 export interface ListResponse<T> {
-  items: T[];
+  items: T[]
 }
 
 export interface MessagePostResponse {
-  message: ProjectMessage;
-  receipt: MessageReceipt;
+  message: ProjectMessage
+  receipt: MessageReceipt
 }
 
 export interface BotSessionResponse {
-  sessionId: string;
-  created?: boolean;
+  sessionId: string
+  created?: boolean
 }
 
 export interface BotSessionListResponse {
-  items: Array<{ sessionId: string; createdAt?: string; title?: string }>;
+  items: Array<{ sessionId: string; createdAt?: string; title?: string }>
 }
 
 export interface TriggerRunResponse {
-  ok: boolean;
-  result?: unknown;
+  ok: boolean
+  result?: unknown
 }
 
 export interface OntologyValidateResponse {
-  ok: boolean;
-  errors: string[];
+  ok: boolean
+  errors: string[]
 }
 
 export interface OntologyPublishResponse {
-  ok: boolean;
-  version: number;
-  errors?: string[];
+  ok: boolean
+  version: number
+  errors?: string[]
 }
 
 export interface OntologySchemaResponse {
-  domain: string;
-  version: number;
-  schema: Record<string, unknown>;
+  domain: string
+  version: number
+  schema: Record<string, unknown>
 }
 
 export class ApiError extends Error {
-  readonly code: string;
-  readonly status: number;
-  readonly details?: unknown;
+  readonly code: string
+  readonly status: number
+  readonly details?: unknown
 
   constructor(code: string, message: string, status = 0, details?: unknown) {
-    super(message);
-    this.name = 'ApiError';
-    this.code = code;
-    this.status = status;
-    this.details = details;
+    super(message)
+    this.name = 'ApiError'
+    this.code = code
+    this.status = status
+    this.details = details
   }
 }
 
 export function isApiError(error: unknown): error is ApiError {
-  return error instanceof ApiError;
+  return error instanceof ApiError
 }
 
 /** A 404/405 means the host predates this route (M0 host), not that the caller broke. */
 export function isMissingEndpoint(error: unknown): boolean {
-  if (!isApiError(error)) return true; // network / non-JSON failures degrade the same way
-  return error.status === 404 || error.status === 405 || error.code === 'NOT_FOUND' || error.status === 0;
+  if (!isApiError(error)) return true // network / non-JSON failures degrade the same way
+  return error.status === 404 || error.status === 405 || error.code === 'NOT_FOUND' || error.status === 0
 }
 
 export function errorText(error: unknown): string {
   if (isApiError(error)) {
-    if (error.status === 0) return `无法连接 Host：${error.message}`;
-    return error.message;
+    if (error.status === 0) return `无法连接 Host：${error.message}`
+    return error.message
   }
-  if (error instanceof Error) return error.message;
-  return String(error);
+  if (error instanceof Error) return error.message
+  return String(error)
 }
 
-type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
 
 interface RequestOptions {
-  query?: Record<string, string | number | boolean | undefined | null>;
-  signal?: AbortSignal;
-  timeoutMs?: number;
+  query?: Record<string, string | number | boolean | undefined | null>
+  signal?: AbortSignal
+  timeoutMs?: number
 }
 
 function buildQuery(query: RequestOptions['query']): string {
-  if (!query) return '';
-  const params = new URLSearchParams();
+  if (!query) return ''
+  const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
-    if (value === undefined || value === null || value === '') continue;
-    params.set(key, String(value));
+    if (value === undefined || value === null || value === '') continue
+    params.set(key, String(value))
   }
-  const text = params.toString();
-  return text ? `?${text}` : '';
+  const text = params.toString()
+  return text ? `?${text}` : ''
 }
 
 async function request<T>(method: HttpMethod, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
-  const controller = new AbortController();
-  const timeoutMs = options.timeoutMs ?? 15000;
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const onAbort = () => controller.abort();
-  options.signal?.addEventListener('abort', onAbort);
+  const controller = new AbortController()
+  const timeoutMs = options.timeoutMs ?? 15000
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const onAbort = () => controller.abort()
+  options.signal?.addEventListener('abort', onAbort)
 
-  let response: Response;
+  let response: Response
   try {
     response = await fetch(`${API_BASE}${path}${buildQuery(options.query)}`, {
       method,
@@ -155,62 +155,62 @@ async function request<T>(method: HttpMethod, path: string, body?: unknown, opti
       credentials: 'same-origin',
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
-    });
+    })
   } catch (cause) {
-    if (options.signal?.aborted) throw new ApiError('ABORTED', '请求已取消', 0);
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    throw new ApiError('NETWORK_ERROR', detail || '网络请求失败', 0);
+    if (options.signal?.aborted) throw new ApiError('ABORTED', '请求已取消', 0)
+    const detail = cause instanceof Error ? cause.message : String(cause)
+    throw new ApiError('NETWORK_ERROR', detail || '网络请求失败', 0)
   } finally {
-    clearTimeout(timer);
-    options.signal?.removeEventListener('abort', onAbort);
+    clearTimeout(timer)
+    options.signal?.removeEventListener('abort', onAbort)
   }
 
-  const text = await response.text().catch(() => '');
-  let payload: unknown;
+  const text = await response.text().catch(() => '')
+  let payload: unknown
   if (text.trim()) {
     try {
-      payload = JSON.parse(text);
+      payload = JSON.parse(text)
     } catch {
-      payload = undefined;
+      payload = undefined
     }
   }
 
   if (!response.ok) {
-    const envelope = (payload ?? {}) as { code?: string; message?: string; details?: unknown };
+    const envelope = (payload ?? {}) as { code?: string; message?: string; details?: unknown }
     const message =
       typeof envelope.message === 'string' && envelope.message
         ? envelope.message
-        : `请求失败（HTTP ${response.status}）`;
+        : `请求失败（HTTP ${response.status}）`
     throw new ApiError(
       typeof envelope.code === 'string' && envelope.code ? envelope.code : `HTTP_${response.status}`,
       message,
       response.status,
       envelope.details,
-    );
+    )
   }
 
-  return payload as T;
+  return payload as T
 }
 
-const get = <T>(path: string, options?: RequestOptions) => request<T>('GET', path, undefined, options);
-const post = <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body ?? {}, options);
-const patch = <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PATCH', path, body ?? {}, options);
-const del = <T>(path: string, options?: RequestOptions) => request<T>('DELETE', path, undefined, options);
+const get = <T>(path: string, options?: RequestOptions) => request<T>('GET', path, undefined, options)
+const post = <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body ?? {}, options)
+const patch = <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PATCH', path, body ?? {}, options)
+const del = <T>(path: string, options?: RequestOptions) => request<T>('DELETE', path, undefined, options)
 
-const enc = encodeURIComponent;
+const enc = encodeURIComponent
 
 function normalizeList<T>(value: ListResponse<T> | T[]): T[] {
-  if (Array.isArray(value)) return value;
-  if (value && Array.isArray((value as ListResponse<T>).items)) return (value as ListResponse<T>).items;
-  return [];
+  if (Array.isArray(value)) return value
+  if (value && Array.isArray((value as ListResponse<T>).items)) return (value as ListResponse<T>).items
+  return []
 }
 
 /* ------------------------------------------------------------------ */
 /* health & ping                                                       */
 /* ------------------------------------------------------------------ */
 
-export const getHealth = () => get<HealthResponse>('/api/health', { timeoutMs: 8000 });
-export const getPing = () => get<{ ok: boolean; pong: string }>('/api/ping', { timeoutMs: 8000 });
+export const getHealth = () => get<HealthResponse>('/api/health', { timeoutMs: 8000 })
+export const getPing = () => get<{ ok: boolean; pong: string }>('/api/ping', { timeoutMs: 8000 })
 
 /* ------------------------------------------------------------------ */
 /* bots                                                                */
@@ -230,13 +230,13 @@ export const botsApi = {
     normalizeList(await get<BotSessionListResponse>(`/api/bots/${enc(id)}/sessions`)),
   /** Session→Bot links the right Sidebar uses to resolve the on-screen Bot. */
   sessionLinks: async () => {
-    const response = await get<{ items: Array<{ sessionId: string; botId: string; kind: string }> }>('/api/bots/session-links');
-    return response.items;
+    const response = await get<{ items: Array<{ sessionId: string; botId: string; kind: string }> }>('/api/bots/session-links')
+    return response.items
   },
   /** Toggle one routine on or off. */
   updateRoutine: (id: string, routineId: string, input: { enabled: boolean }) =>
     patch<Bot>(`/api/bots/${enc(id)}/routines/${enc(routineId)}`, input),
-};
+}
 
 /* ------------------------------------------------------------------ */
 /* projects                                                            */
@@ -262,7 +262,7 @@ export const projectsApi = {
   ackFeedback: (id: string, feedbackId: string) =>
     post<Feedback>(`/api/projects/${enc(id)}/feedback/${enc(feedbackId)}/ack`, {}),
   approvals: async (id: string) => normalizeList(await get<ListResponse<Approval>>(`/api/projects/${enc(id)}/approvals`)),
-};
+}
 
 /* ------------------------------------------------------------------ */
 /* tasks                                                               */
@@ -276,7 +276,7 @@ export const tasksApi = {
   revise: (id: string, input: TaskRevise) => post<Task>(`/api/tasks/${enc(id)}/revise`, input),
   reassign: (id: string, assigneeBotId: string) =>
     post<Task>(`/api/tasks/${enc(id)}/reassign`, { assigneeBotId }),
-};
+}
 
 /* ------------------------------------------------------------------ */
 /* approvals                                                           */
@@ -287,7 +287,7 @@ export const approvalsApi = {
     normalizeList(await get<ListResponse<Approval>>('/api/approvals', { query })),
   get: (id: string) => get<Approval>(`/api/approvals/${enc(id)}`),
   decide: (id: string, input: ApprovalDecision) => post<Approval>(`/api/approvals/${enc(id)}/decide`, input),
-};
+}
 
 /* ------------------------------------------------------------------ */
 /* ontology                                                            */
@@ -302,7 +302,7 @@ export const ontologyApi = {
     post<OntologyPublishResponse>(`/api/ontology/${enc(domain)}/publish`, schema ? { schema } : {}),
   instances: async (domain: string, query?: { type?: string; q?: string; limit?: number }) =>
     normalizeList(await get<ListResponse<unknown>>(`/api/ontology/${enc(domain)}/instances`, { query })),
-};
+}
 
 /* ------------------------------------------------------------------ */
 /* triggers & audit                                                    */
@@ -313,9 +313,9 @@ export const triggersApi = {
   create: (input: TriggerCreate) => post<Trigger>('/api/triggers', input),
   patch: (id: string, input: Partial<Trigger>) => patch<Trigger>(`/api/triggers/${enc(id)}`, input),
   run: (id: string) => post<TriggerRunResponse>(`/api/triggers/${enc(id)}/run`, {}),
-};
+}
 
 export const auditApi = {
   list: async (query?: { projectId?: string; limit?: number }) =>
     normalizeList(await get<ListResponse<AuditEvent>>('/api/audit', { query })),
-};
+}

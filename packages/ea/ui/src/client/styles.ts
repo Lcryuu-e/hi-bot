@@ -502,4 +502,4 @@ export const styles = String.raw`
   .ea-form-grid { grid-template-columns: 1fr; }
   .ea-timeline-layout { height: calc(100vh - 300px); }
 }
-`;
+`

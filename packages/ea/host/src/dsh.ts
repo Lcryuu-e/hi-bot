@@ -7,222 +7,222 @@
  * See docs/subsystems/*.md in deepseek-harness for the authoritative contracts.
  */
 
-export type Disposer = () => void;
+export type Disposer = () => void
 
 export interface TextBlock {
-  type: 'text';
-  text: string;
+  type: 'text'
+  text: string
 }
 
-export type ContentBlock = TextBlock | { type: string; [key: string]: unknown };
+export type ContentBlock = TextBlock | { type: string; [key: string]: unknown }
 
 export interface MessageSource {
-  kind: string;
-  [key: string]: unknown;
+  kind: string
+  [key: string]: unknown
 }
 
 export interface UserMessageInput {
-  id?: string;
-  role?: 'user';
-  content: ContentBlock[];
-  source: MessageSource;
+  id?: string
+  role?: 'user'
+  content: ContentBlock[]
+  source: MessageSource
 }
 
 export interface SessionHeaderLike {
-  id?: string;
-  cwd?: string;
-  title?: string;
-  createdAt?: string;
+  id?: string
+  cwd?: string
+  title?: string
+  createdAt?: string
 }
 
 export interface SessionLike {
-  id: string;
-  header?: SessionHeaderLike;
-  events?: readonly unknown[];
+  id: string
+  header?: SessionHeaderLike
+  events?: readonly unknown[]
 }
 
-export type AgentStatusLike = 'idle' | 'running';
+export type AgentStatusLike = 'idle' | 'running'
 
 export interface AgentLike {
-  id?: string;
-  session: SessionLike;
-  status?: AgentStatusLike;
-  ctx?: unknown;
+  id?: string
+  session: SessionLike
+  status?: AgentStatusLike
+  ctx?: unknown
   model?: {
-    current?: () => { provider?: string; model?: string; reasoningEffort?: string } | undefined;
-    select?: (choice: { provider: string; model: string; reasoningEffort?: string }) => void;
-  };
-  followup?: (input: UserMessageInput) => Promise<unknown> | unknown;
-  steer?: (input: UserMessageInput) => Promise<unknown> | unknown;
-  inject?: (input: UserMessageInput) => Promise<unknown> | unknown;
-  cancel?: (cause: { kind: string; [key: string]: unknown }, options?: { keepInbox?: boolean }) => void;
-  whenIdle?: () => Promise<void>;
+    current?: () => { provider?: string; model?: string; reasoningEffort?: string } | undefined
+    select?: (choice: { provider: string; model: string; reasoningEffort?: string }) => void
+  }
+  followup?: (input: UserMessageInput) => Promise<unknown> | unknown
+  steer?: (input: UserMessageInput) => Promise<unknown> | unknown
+  inject?: (input: UserMessageInput) => Promise<unknown> | unknown
+  cancel?: (cause: { kind: string; [key: string]: unknown }, options?: { keepInbox?: boolean }) => void
+  whenIdle?: () => Promise<void>
 }
 
 export interface AgentHandleLike {
-  agent: AgentLike;
-  dispose: () => Promise<void>;
+  agent: AgentLike
+  dispose: () => Promise<void>
 }
 
 export interface CreateAgentOptionsLike {
-  sessionId: string;
+  sessionId: string
   meta?: {
-    cwd?: string;
-    parentSession?: string;
-    isSeeded?: boolean;
-    origin?: 'subagent';
-    delegationDepth?: number;
-    agentPreset?: string;
-  };
+    cwd?: string
+    parentSession?: string
+    isSeeded?: boolean
+    origin?: 'subagent'
+    delegationDepth?: number
+    agentPreset?: string
+  }
   agentOptions?: {
-    provider: string;
-    model: string;
-    reasoningEffort?: string;
-    maxTokens?: number;
-  };
-  setup?: (agentCtx: unknown, agent: AgentLike) => void | Promise<void> | ((...args: never[]) => void);
+    provider: string
+    model: string
+    reasoningEffort?: string
+    maxTokens?: number
+  }
+  setup?: (agentCtx: unknown, agent: AgentLike) => void | Promise<void> | ((...args: never[]) => void)
 }
 
 export interface ResumeAgentOptionsLike {
-  resumeSessionId: string;
-  agentOptions?: CreateAgentOptionsLike['agentOptions'];
-  setup?: CreateAgentOptionsLike['setup'];
+  resumeSessionId: string
+  agentOptions?: CreateAgentOptionsLike['agentOptions']
+  setup?: CreateAgentOptionsLike['setup']
 }
 
 export interface ToolRunContextLike {
-  agent?: AgentLike;
-  signal?: AbortSignal;
-  callId?: string;
-  deferContext?: (message: UserMessageInput) => void;
-  [key: string]: unknown;
+  agent?: AgentLike
+  signal?: AbortSignal
+  callId?: string
+  deferContext?: (message: UserMessageInput) => void
+  [key: string]: unknown
 }
 
 export interface ToolDefinitionLike {
-  name: string;
-  description: string;
-  parameters: Record<string, unknown>;
+  name: string
+  description: string
+  parameters: Record<string, unknown>
   output: {
-    schema: Record<string, unknown>;
-    render: (args: unknown, value: unknown) => ContentBlock[];
-    presentationMeta?: (args: unknown, value: unknown) => unknown;
-  };
-  execute: (args: unknown, exec: ToolRunContextLike) => Promise<unknown>;
-  timeoutMs?: number;
-  isConcurrencySafe?: (args: unknown) => boolean;
-  presentCall?: (args: unknown) => unknown;
-  presentResult?: (args: unknown, result: unknown) => unknown;
+    schema: Record<string, unknown>
+    render: (args: unknown, value: unknown) => ContentBlock[]
+    presentationMeta?: (args: unknown, value: unknown) => unknown
+  }
+  execute: (args: unknown, exec: ToolRunContextLike) => Promise<unknown>
+  timeoutMs?: number
+  isConcurrencySafe?: (args: unknown) => boolean
+  presentCall?: (args: unknown) => unknown
+  presentResult?: (args: unknown, result: unknown) => unknown
 }
 
 export interface ToolsLike {
-  register: (definition: ToolDefinitionLike, options?: { when?: (ctx: unknown) => boolean | Promise<boolean> }) => Disposer;
-  restrict?: (filter: { allow?: readonly string[]; deny?: readonly string[] }) => Disposer;
-  guard?: (guard: (exec: unknown) => string | undefined) => Disposer;
-  get?: (name: string, scope?: unknown) => ToolDefinitionLike | undefined;
+  register: (definition: ToolDefinitionLike, options?: { when?: (ctx: unknown) => boolean | Promise<boolean> }) => Disposer
+  restrict?: (filter: { allow?: readonly string[]; deny?: readonly string[] }) => Disposer
+  guard?: (guard: (exec: unknown) => string | undefined) => Disposer
+  get?: (name: string, scope?: unknown) => ToolDefinitionLike | undefined
 }
 
 export interface PromptSectionLike {
-  name: string;
-  order?: number;
-  text: string | (() => string);
+  name: string
+  order?: number
+  text: string | (() => string)
   /** Optional template variables resolved by DSH. */
-  [key: string]: unknown;
+  [key: string]: unknown
 }
 
 export interface SystemPromptLike {
-  section: (section: PromptSectionLike) => Disposer;
-  context?: (context: { name: string; order?: number; text: string | (() => string) }) => Disposer;
-  variable?: (name: string, provider: () => string | undefined) => Disposer;
+  section: (section: PromptSectionLike) => Disposer
+  context?: (context: { name: string; order?: number; text: string | (() => string) }) => Disposer
+  variable?: (name: string, provider: () => string | undefined) => Disposer
 }
 
 export interface AgentPresetLike {
-  id: string;
-  name?: string;
-  description?: string;
-  order?: number;
-  plugins: unknown[];
+  id: string
+  name?: string
+  description?: string
+  order?: number
+  plugins: unknown[]
 }
 
 export interface WorkspaceLike {
-  id: string;
-  title: string;
-  path?: string;
-  directory?: string;
-  setTitle?: (title: string) => Promise<void>;
+  id: string
+  title: string
+  path?: string
+  directory?: string
+  setTitle?: (title: string) => Promise<void>
 }
 
 export interface WorkspaceRegistryLike {
-  create: (path: string, title?: string) => Promise<WorkspaceLike>;
-  list?: () => WorkspaceLike[];
-  get?: (id: string) => WorkspaceLike | undefined;
+  create: (path: string, title?: string) => Promise<WorkspaceLike>
+  list?: () => WorkspaceLike[]
+  get?: (id: string) => WorkspaceLike | undefined
 }
 
 export interface HttpRequestLike {
-  method?: string;
-  url?: string;
-  headers: Record<string, string | string[] | undefined>;
+  method?: string
+  url?: string
+  headers: Record<string, string | string[] | undefined>
 }
 
 export interface HttpResponseLike {
-  statusCode: number;
-  setHeader: (name: string, value: string) => void;
-  end: (body?: string | Buffer) => void;
-  writeHead?: (status: number, headers?: Record<string, string>) => void;
+  statusCode: number
+  setHeader: (name: string, value: string) => void
+  end: (body?: string | Buffer) => void
+  writeHead?: (status: number, headers?: Record<string, string>) => void
 }
 
 export interface WebServerLike {
   register: (route: {
-    kind: 'prefix';
-    path: string;
-    handler: (req: HttpRequestLike, res: HttpResponseLike) => void | Promise<void>;
-  }) => Disposer;
+    kind: 'prefix'
+    path: string
+    handler: (req: HttpRequestLike, res: HttpResponseLike) => void | Promise<void>
+  }) => Disposer
 }
 
 export interface CordisContextLike {
-  tools: ToolsLike;
+  tools: ToolsLike
   agents: {
-    get: (sessionId: string) => AgentLike | undefined;
-    list?: () => AgentLike[];
-    create: (options: CreateAgentOptionsLike) => Promise<AgentHandleLike>;
-    resume: (options: ResumeAgentOptionsLike) => Promise<AgentHandleLike>;
-  };
-  sessions?: unknown;
-  systemPrompt?: SystemPromptLike;
-  workspaceRegistry?: WorkspaceRegistryLike;
-  webServer?: WebServerLike;
+    get: (sessionId: string) => AgentLike | undefined
+    list?: () => AgentLike[]
+    create: (options: CreateAgentOptionsLike) => Promise<AgentHandleLike>
+    resume: (options: ResumeAgentOptionsLike) => Promise<AgentHandleLike>
+  }
+  sessions?: unknown
+  systemPrompt?: SystemPromptLike
+  workspaceRegistry?: WorkspaceRegistryLike
+  webServer?: WebServerLike
   schedule?: {
-    create: (request: Record<string, unknown>, actorSessionId?: string, signal?: AbortSignal) => Promise<unknown>;
-    edit?: (request: Record<string, unknown>, actorSessionId?: string, signal?: AbortSignal) => Promise<unknown>;
-    list?: (request: Record<string, unknown>) => Promise<unknown>;
-    view?: (request: Record<string, unknown>) => Promise<unknown>;
-    run?: (request: Record<string, unknown>) => Promise<unknown>;
-  };
-  get?: (name: string) => unknown;
-  inject?: (deps: string[], callback: (scoped: CordisContextLike) => void) => unknown;
-  effect?: (fn: () => Disposer | void, label?: string) => void;
-  logger?: ((name: string) => { info: (...args: unknown[]) => void; warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void }) | { info: (...args: unknown[]) => void; warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void };
-  on?: (event: string, listener: (...args: unknown[]) => unknown) => Disposer;
-  emit?: (event: string, ...args: unknown[]) => void;
-  [key: string]: unknown;
+    create: (request: Record<string, unknown>, actorSessionId?: string, signal?: AbortSignal) => Promise<unknown>
+    edit?: (request: Record<string, unknown>, actorSessionId?: string, signal?: AbortSignal) => Promise<unknown>
+    list?: (request: Record<string, unknown>) => Promise<unknown>
+    view?: (request: Record<string, unknown>) => Promise<unknown>
+    run?: (request: Record<string, unknown>) => Promise<unknown>
+  }
+  get?: (name: string) => unknown
+  inject?: (deps: string[], callback: (scoped: CordisContextLike) => void) => unknown
+  effect?: (fn: () => Disposer | void, label?: string) => void
+  logger?: ((name: string) => { info: (...args: unknown[]) => void; warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void }) | { info: (...args: unknown[]) => void; warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void }
+  on?: (event: string, listener: (...args: unknown[]) => unknown) => Disposer
+  emit?: (event: string, ...args: unknown[]) => void
+  [key: string]: unknown
 }
 
 export function getLogger(ctx: CordisContextLike): { info: (...a: unknown[]) => void; warn: (...a: unknown[]) => void; error: (...a: unknown[]) => void } {
-  const logger = ctx.logger;
+  const logger = ctx.logger
   if (typeof logger === 'function') {
-    return (logger as (name: string) => ReturnType<typeof getLogger>)('ea-host') ?? console;
+    return (logger as (name: string) => ReturnType<typeof getLogger>)('ea-host') ?? console
   }
   if (logger && typeof (logger as { info?: unknown }).info === 'function') {
-    return logger as ReturnType<typeof getLogger>;
+    return logger as ReturnType<typeof getLogger>
   }
-  return console;
+  return console
 }
 
 export interface ToolRegistration {
-  name: string;
-  description: string;
-  parameters: Record<string, unknown>;
-  execute: (args: Record<string, unknown>, exec: ToolRunContextLike) => Promise<Record<string, unknown>>;
-  timeoutMs?: number;
-  isConcurrencySafe?: boolean;
+  name: string
+  description: string
+  parameters: Record<string, unknown>
+  execute: (args: Record<string, unknown>, exec: ToolRunContextLike) => Promise<Record<string, unknown>>
+  timeoutMs?: number
+  isConcurrencySafe?: boolean
 }
 
 /** Build a DSH ToolDefinition without importing DSH runtime code. */
@@ -238,17 +238,17 @@ export function defineEaTool(reg: ToolRegistration): ToolDefinitionLike {
       ],
     },
     execute: async (args: unknown, exec: ToolRunContextLike) => {
-      const value = await reg.execute((args ?? {}) as Record<string, unknown>, exec);
+      const value = await reg.execute((args ?? {}) as Record<string, unknown>, exec)
       // DSH persists and validates tool results as lossless JSON. Domain
       // objects legitimately carry optional properties; strip undefined
       // members (and non-JSON values) before handing the value to the runtime.
       try {
-        return JSON.parse(JSON.stringify(value ?? null));
+        return JSON.parse(JSON.stringify(value ?? null))
       } catch {
-        return { ok: false, error: { code: 'EA_OUTPUT_NOT_JSON', message: 'Tool output was not lossless JSON' } };
+        return { ok: false, error: { code: 'EA_OUTPUT_NOT_JSON', message: 'Tool output was not lossless JSON' } }
       }
     },
     ...(reg.timeoutMs ? { timeoutMs: reg.timeoutMs } : {}),
     ...(reg.isConcurrencySafe !== undefined ? { isConcurrencySafe: () => reg.isConcurrencySafe === true } : {}),
-  };
+  }
 }

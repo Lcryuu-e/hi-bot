@@ -1,9 +1,9 @@
 /** 项目任务：看板 / 列表、新建任务、任务详情抽屉与控制按钮。 */
-import { useMemo, useState, type ReactNode } from 'react';
-import type { Bot, Feedback, FeedItem, Project, Task, TaskPriority, TaskStatus } from '@ea/shared';
-import { projectsApi } from '../api.ts';
-import { relativeTime, shortId, useMutate, type ResourceState } from '../data.ts';
-import { useToast } from '../toast.ts';
+import { useMemo, useState, type ReactNode } from 'react'
+import type { Bot, Feedback, FeedItem, Project, Task, TaskPriority, TaskStatus } from '@ea/shared'
+import { projectsApi } from '../api.ts'
+import { relativeTime, shortId, useMutate, type ResourceState } from '../data.ts'
+import { useToast } from '../toast.ts'
 import {
   Avatar,
   Badge,
@@ -19,9 +19,9 @@ import {
   TextArea,
   TextInput,
   TimeAgo,
-} from '../components.ts';
-import { TaskDetailContent } from '../task-detail.ts';
-import { BoardIcon, EditIcon, ListIcon, PlusIcon } from '../icons.ts';
+} from '../components.ts'
+import { TaskDetailContent } from '../task-detail.ts'
+import { BoardIcon, EditIcon, ListIcon, PlusIcon } from '../icons.ts'
 
 const BOARD_COLUMNS: Array<{ key: TaskStatus; label: string }> = [
   { key: 'todo', label: '待办' },
@@ -30,20 +30,20 @@ const BOARD_COLUMNS: Array<{ key: TaskStatus; label: string }> = [
   { key: 'waiting_input', label: '等待输入' },
   { key: 'review', label: '待验收' },
   { key: 'done', label: '已完成' },
-];
+]
 
 const PRIORITY_LABEL: Record<TaskPriority, string> = {
   low: '低',
   normal: '普通',
   high: '高',
   urgent: '紧急',
-};
+}
 
 function priorityTone(priority: TaskPriority): 'muted' | 'default' | 'warn' | 'danger' {
-  if (priority === 'urgent') return 'danger';
-  if (priority === 'high') return 'warn';
-  if (priority === 'low') return 'muted';
-  return 'default';
+  if (priority === 'urgent') return 'danger'
+  if (priority === 'high') return 'warn'
+  if (priority === 'low') return 'muted'
+  return 'default'
 }
 
 export function ProjectTasks({
@@ -54,38 +54,38 @@ export function ProjectTasks({
   tasksState,
   onRefresh,
 }: {
-  project: Project;
-  members: Bot[];
-  tasks: Task[];
-  feed: ResourceState<FeedItem[]>;
-  tasksState: ResourceState<Task[]>;
-  onRefresh: () => void;
+  project: Project
+  members: Bot[]
+  tasks: Task[]
+  feed: ResourceState<FeedItem[]>
+  tasksState: ResourceState<Task[]>
+  onRefresh: () => void
 }): ReactNode {
-  const toast = useToast();
-  const [view, setView] = useState<'board' | 'list'>('board');
-  const [query, setQuery] = useState('');
-  const [assigneeFilter, setAssigneeFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const toast = useToast()
+  const [view, setView] = useState<'board' | 'list'>('board')
+  const [query, setQuery] = useState('')
+  const [assigneeFilter, setAssigneeFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
 
   const feedbacks = useMemo<Feedback[]>(
-    () => (feed.data ?? []).flatMap((item) => item.type === 'feedback' ? [item.feedback] : []),
+    () => (feed.data ?? []).flatMap(item => item.type === 'feedback' ? [item.feedback] : []),
     [feed.data],
-  );
+  )
 
   const filtered = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
+    const keyword = query.trim().toLowerCase()
     return tasks.filter((task) => {
-      if (keyword && !task.title.toLowerCase().includes(keyword) && !task.brief.toLowerCase().includes(keyword)) return false;
-      if (assigneeFilter !== 'all' && task.assigneeBotId !== assigneeFilter) return false;
-      if (statusFilter !== 'all' && task.status !== statusFilter) return false;
-      return true;
-    });
-  }, [tasks, query, assigneeFilter, statusFilter]);
+      if (keyword && !task.title.toLowerCase().includes(keyword) && !task.brief.toLowerCase().includes(keyword)) return false
+      if (assigneeFilter !== 'all' && task.assigneeBotId !== assigneeFilter) return false
+      if (statusFilter !== 'all' && task.status !== statusFilter) return false
+      return true
+    })
+  }, [tasks, query, assigneeFilter, statusFilter])
 
-  const selectedTask = selectedId ? tasks.find((task) => task.id === selectedId) ?? null : null;
-  const abnormal = filtered.filter((task) => task.status === 'failed' || task.status === 'cancelled');
+  const selectedTask = selectedId ? tasks.find(task => task.id === selectedId) ?? null : null
+  const abnormal = filtered.filter(task => task.status === 'failed' || task.status === 'cancelled')
 
   return (
     <div className="ea-tasks-view">
@@ -93,7 +93,7 @@ export function ProjectTasks({
         <div className="ea-toolbar-left">
           <Segmented
             value={view}
-            onChange={(value) => setView(value as 'board' | 'list')}
+            onChange={value => setView(value as 'board' | 'list')}
             items={[
               { key: 'board', label: <><BoardIcon size={13} /> 看板</> },
               { key: 'list', label: <><ListIcon size={13} /> 列表</> },
@@ -103,14 +103,14 @@ export function ProjectTasks({
           <Select
             value={assigneeFilter}
             onChange={setAssigneeFilter}
-            options={[{ value: 'all', label: '全部负责人' }, ...members.map((member) => ({ value: member.id, label: member.name }))]}
+            options={[{ value: 'all', label: '全部负责人' }, ...members.map(member => ({ value: member.id, label: member.name }))]}
           />
           <Select
             value={statusFilter}
             onChange={setStatusFilter}
             options={[
               { value: 'all', label: '全部状态' },
-              ...BOARD_COLUMNS.map((column) => ({ value: column.key, label: column.label })),
+              ...BOARD_COLUMNS.map(column => ({ value: column.key, label: column.label })),
               { value: 'failed', label: '失败' },
               { value: 'cancelled', label: '已取消' },
             ]}
@@ -136,7 +136,7 @@ export function ProjectTasks({
         <>
           <div className="ea-board">
             {BOARD_COLUMNS.map((column) => {
-              const columnTasks = filtered.filter((task) => task.status === column.key);
+              const columnTasks = filtered.filter(task => task.status === column.key)
               return (
                 <div className="ea-board-column" key={column.key}>
                   <div className="ea-board-column-head">
@@ -147,24 +147,24 @@ export function ProjectTasks({
                     {columnTasks.length === 0 ? (
                       <div className="ea-board-empty">暂无</div>
                     ) : (
-                      columnTasks.map((task) => (
+                      columnTasks.map(task => (
                         <BoardCard
                           key={task.id}
                           task={task}
-                          assignee={members.find((member) => member.id === task.assigneeBotId)}
+                          assignee={members.find(member => member.id === task.assigneeBotId)}
                           onClick={() => setSelectedId(task.id)}
                         />
                       ))
                     )}
                   </div>
                 </div>
-              );
+              )
             })}
           </div>
           {abnormal.length > 0 ? (
             <div className="ea-abnormal">
               <span className="ea-muted">失败 / 已取消：</span>
-              {abnormal.map((task) => (
+              {abnormal.map(task => (
                 <button className="ea-chip ea-chip-button" key={task.id} onClick={() => setSelectedId(task.id)}>
                   {task.title} <TaskStatusBadge status={task.status} />
                 </button>
@@ -187,7 +187,7 @@ export function ProjectTasks({
             </thead>
             <tbody>
               {filtered.map((task) => {
-                const assignee = members.find((member) => member.id === task.assigneeBotId);
+                const assignee = members.find(member => member.id === task.assigneeBotId)
                 return (
                   <tr key={task.id} className="ea-row-clickable" onClick={() => setSelectedId(task.id)}>
                     <td>
@@ -200,7 +200,7 @@ export function ProjectTasks({
                     <td className="ea-muted">{task.acceptance.length} 条</td>
                     <td><TimeAgo iso={task.updatedAt} /></td>
                   </tr>
-                );
+                )
               })}
             </tbody>
           </table>
@@ -218,12 +218,12 @@ export function ProjectTasks({
           <TaskDetailContent
             task={selectedTask}
             project={project}
-            members={members.map((member) => ({ id: member.id, name: member.name, kind: member.kind }))}
+            members={members.map(member => ({ id: member.id, name: member.name, kind: member.kind }))}
             feedbacks={feedbacks}
             degraded={tasksState.degraded}
             onRefresh={() => {
-              onRefresh();
-              feed.refresh();
+              onRefresh()
+              feed.refresh()
             }}
           />
         ) : null}
@@ -235,15 +235,15 @@ export function ProjectTasks({
         members={members}
         onClose={() => setCreating(false)}
         onCreated={() => {
-          setCreating(false);
-          toast.push('ok', '任务已创建');
-          onRefresh();
-          feed.refresh();
+          setCreating(false)
+          toast.push('ok', '任务已创建')
+          onRefresh()
+          feed.refresh()
         }}
-        onError={(message) => toast.push('err', message)}
+        onError={message => toast.push('err', message)}
       />
     </div>
-  );
+  )
 }
 
 function BoardCard({
@@ -251,9 +251,9 @@ function BoardCard({
   assignee,
   onClick,
 }: {
-  task: Task;
-  assignee?: Bot;
-  onClick: () => void;
+  task: Task
+  assignee?: Bot
+  onClick: () => void
 }): ReactNode {
   return (
     <button className="ea-board-card" onClick={onClick}>
@@ -268,7 +268,7 @@ function BoardCard({
         <TimeAgo iso={task.updatedAt} />
       </div>
     </button>
-  );
+  )
 }
 
 function CreateTaskModal({
@@ -279,42 +279,42 @@ function CreateTaskModal({
   onCreated,
   onError,
 }: {
-  open: boolean;
-  project: Project;
-  members: Bot[];
-  onClose: () => void;
-  onCreated: () => void;
-  onError: (message: string) => void;
+  open: boolean
+  project: Project
+  members: Bot[]
+  onClose: () => void
+  onCreated: () => void
+  onError: (message: string) => void
 }): ReactNode {
-  const { pending, run } = useMutate();
-  const [title, setTitle] = useState('');
-  const [brief, setBrief] = useState('');
-  const [acceptance, setAcceptance] = useState('');
-  const [assignee, setAssignee] = useState(members.find((member) => member.kind === 'worker')?.id ?? members[0]?.id ?? '');
-  const [priority, setPriority] = useState<TaskPriority>('normal');
-  const [error, setError] = useState<string | undefined>();
+  const { pending, run } = useMutate()
+  const [title, setTitle] = useState('')
+  const [brief, setBrief] = useState('')
+  const [acceptance, setAcceptance] = useState('')
+  const [assignee, setAssignee] = useState(members.find(member => member.kind === 'worker')?.id ?? members[0]?.id ?? '')
+  const [priority, setPriority] = useState<TaskPriority>('normal')
+  const [error, setError] = useState<string | undefined>()
 
   const submit = () =>
     run('create', () => projectsApi.taskCreate(project.id, {
       title: title.trim(),
       brief: brief.trim(),
-      acceptance: acceptance.split('\n').map((line) => line.trim()).filter(Boolean),
+      acceptance: acceptance.split('\n').map(line => line.trim()).filter(Boolean),
       assigneeBotId: assignee || undefined,
       priority,
       createdBy: 'user',
     }), {
       onSuccess: () => {
-        setTitle('');
-        setBrief('');
-        setAcceptance('');
-        setError(undefined);
-        onCreated();
+        setTitle('')
+        setBrief('')
+        setAcceptance('')
+        setError(undefined)
+        onCreated()
       },
       onError: (message) => {
-        setError(message);
-        onError(message);
+        setError(message)
+        onError(message)
       },
-    });
+    })
 
   return (
     <Modal
@@ -347,13 +347,13 @@ function CreateTaskModal({
             <Select
               value={assignee}
               onChange={setAssignee}
-              options={members.map((member) => ({ value: member.id, label: `${member.name}（${member.kind === 'lead' ? '主 Bot' : '工作 Bot'}）` }))}
+              options={members.map(member => ({ value: member.id, label: `${member.name}（${member.kind === 'lead' ? '主 Bot' : '工作 Bot'}）` }))}
             />
           </Field>
           <Field label="优先级">
             <Select
               value={priority}
-              onChange={(value) => setPriority(value as TaskPriority)}
+              onChange={value => setPriority(value as TaskPriority)}
               options={[
                 { value: 'low', label: '低' },
                 { value: 'normal', label: '普通' },
@@ -366,5 +366,5 @@ function CreateTaskModal({
         {error ? <p className="ea-error">{error}</p> : null}
       </div>
     </Modal>
-  );
+  )
 }

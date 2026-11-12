@@ -8,42 +8,42 @@
  * @module @deepseek-ai/dsh-ea-ui/client/sidebar
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Bot, Project } from '@ea/shared';
-import { useApiData } from '../data.ts';
-import { botsApi, projectsApi } from '../api.ts';
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { Bot, Project } from '@ea/shared'
+import { useApiData } from '../data.ts'
+import { botsApi, projectsApi } from '../api.ts'
 
 /** Owner share passed by the sidebar shell. */
 export interface EaSidebarOwnerProps {
-  readonly wide: boolean;
-  readonly expandSidebar: () => void;
+  readonly wide: boolean
+  readonly expandSidebar: () => void
 }
 
 /** Session row the sidebar can open. */
 export interface EaSessionRow {
-  readonly id: string;
-  readonly title: string;
-  readonly updatedAt?: string;
+  readonly id: string
+  readonly title: string
+  readonly updatedAt?: string
 }
 
 /** Project with its own sessions. */
 export interface EaProjectGroup {
-  readonly project: Project;
-  readonly sessions: readonly EaSessionRow[];
+  readonly project: Project
+  readonly sessions: readonly EaSessionRow[]
 }
 
 /** What the occupant needs from the plugin body. */
 export interface EaSidebarInjected {
-  readonly openSession: (sessionId: string) => void;
-  readonly openPanel: (panelId: string) => void;
-  readonly activePanelId: string | null;
-  readonly currentSessionId: string | undefined;
-  readonly currentBotId: string | undefined;
-  readonly inboxCount: number;
-  readonly projectMode: boolean;
-  readonly onExitProject: () => void;
-  readonly onOpenProject: (projectId: string) => void;
-  readonly openBot: (botId: string) => void;
+  readonly openSession: (sessionId: string) => void
+  readonly openPanel: (panelId: string) => void
+  readonly activePanelId: string | null
+  readonly currentSessionId: string | undefined
+  readonly currentBotId: string | undefined
+  readonly inboxCount: number
+  readonly projectMode: boolean
+  readonly onExitProject: () => void
+  readonly onOpenProject: (projectId: string) => void
+  readonly openBot: (botId: string) => void
 }
 
 /** One Bot list row. */
@@ -66,7 +66,7 @@ function botRow(bot: Bot, active: boolean, onOpen: () => void): ReactNode {
         ) : null}
       </span>
     </button>
-  );
+  )
 }
 
 /** Quick entry tile. */
@@ -77,28 +77,28 @@ function quickTile(key: string, label: string, badge: number | undefined, onClic
       <span className="ea-quick-label">{label}</span>
       {badge !== undefined && badge > 0 ? <span className="ea-quick-badge">{badge}</span> : null}
     </button>
-  );
+  )
 }
 
 /** Left-column occupant for the EA product. */
 export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): ReactNode {
-  const { wide, expandSidebar, ...injected } = props;
-  const bots = useApiData<Bot[]>('ea:bots', botsApi.list, { cacheMs: 8_000, pollMs: 20_000 });
-  const projects = useApiData<Project[]>('ea:projects', projectsApi.list, { cacheMs: 8_000, pollMs: 20_000 });
-  const [expanded, setExpanded] = useState<string | undefined>(undefined);
+  const { wide, expandSidebar, ...injected } = props
+  const bots = useApiData<Bot[]>('ea:bots', botsApi.list, { cacheMs: 8_000, pollMs: 20_000 })
+  const projects = useApiData<Project[]>('ea:projects', projectsApi.list, { cacheMs: 8_000, pollMs: 20_000 })
+  const [expanded, setExpanded] = useState<string | undefined>(undefined)
 
   useEffect(() => {
-    if (!wide) return;
-    expandSidebar();
-  }, [wide, expandSidebar]);
+    if (!wide) return
+    expandSidebar()
+  }, [wide, expandSidebar])
 
-  const lead = useMemo(() => (bots.data ?? []).find((bot) => bot.kind === 'lead'), [bots.data]);
-  const workers = useMemo(() => (bots.data ?? []).filter((bot) => bot.kind === 'worker'), [bots.data]);
+  const lead = useMemo(() => (bots.data ?? []).find(bot => bot.kind === 'lead'), [bots.data])
+  const workers = useMemo(() => (bots.data ?? []).filter(bot => bot.kind === 'worker'), [bots.data])
 
   if (!wide) {
     return (
       <div className="ea-side-rail">
-        {(bots.data ?? []).slice(0, 8).map((bot) => (
+        {(bots.data ?? []).slice(0, 8).map(bot => (
           <button
             key={bot.id}
             type="button"
@@ -111,7 +111,7 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
           </button>
         ))}
       </div>
-    );
+    )
   }
 
   return (
@@ -126,7 +126,7 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
           <div className="ea-side-label">工作区</div>
           <div className="ea-side-list">
             {(projects.data ?? []).map((project) => {
-              const open = expanded === project.id;
+              const open = expanded === project.id
               return (
                 <div key={project.id} className="ea-side-group">
                   <button
@@ -149,7 +149,7 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
                     </div>
                   ) : null}
                 </div>
-              );
+              )
             })}
             {(projects.data ?? []).length === 0 ? <div className="ea-side-empty">暂无项目</div> : null}
           </div>
@@ -158,7 +158,7 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
         <>
           <div className="ea-quick-grid">
             {quickTile('lead', lead?.name ?? '项目主管', undefined, () => {
-              if (lead !== undefined) injected.openBot(lead.id);
+              if (lead !== undefined) injected.openBot(lead.id)
             })}
             {quickTile('inbox', '收件箱', injected.inboxCount, () => injected.openPanel('ea-approvals'))}
             {quickTile('projects', '项目', projects.data?.length, () => injected.openPanel('ea-projects'))}
@@ -168,7 +168,7 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
             <span className="ea-side-head-count">{(bots.data ?? []).length} 个</span>
           </div>
           <div className="ea-side-list">
-            {(bots.data ?? []).map((bot) => botRow(bot, injected.currentBotId === bot.id, () => injected.openBot(bot.id)))}
+            {(bots.data ?? []).map(bot => botRow(bot, injected.currentBotId === bot.id, () => injected.openBot(bot.id)))}
             {workers.length === 0 && lead === undefined ? <div className="ea-side-empty">暂无机器人</div> : null}
           </div>
         </>
@@ -178,5 +178,5 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
         <span className="ea-side-foot-name">Unicorn</span>
       </div>
     </div>
-  );
+  )
 }

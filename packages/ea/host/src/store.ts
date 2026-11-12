@@ -5,10 +5,10 @@
  * JSONL. This keeps the first milestone dependency-free while leaving a single
  * write path that can be swapped for SQLite/Postgres later.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import {
   BotSchema,
   DEFAULT_ENGINEER_NAME,
@@ -29,49 +29,49 @@ import {
   type ProjectMessage,
   type Task,
   type Trigger,
-} from '@ea/shared';
+} from '@ea/shared'
 
 export interface EnterprisePaths {
-  root: string;
-  bots: string;
-  projects: string;
-  tasksDir: string;
-  feedDir: string;
-  memoryDir: string;
-  receipts: string;
-  approvals: string;
-  triggers: string;
-  audit: string;
-  sessions: string;
-  projectsDir: string;
-  ontologyDir: string;
-  botWorkspacesDir: string;
+  root: string
+  bots: string
+  projects: string
+  tasksDir: string
+  feedDir: string
+  memoryDir: string
+  receipts: string
+  approvals: string
+  triggers: string
+  audit: string
+  sessions: string
+  projectsDir: string
+  ontologyDir: string
+  botWorkspacesDir: string
 }
 
 export interface SessionLink {
-  sessionId: string;
-  botId: string;
-  projectId?: string;
-  taskId?: string;
-  kind: 'personal' | 'project' | 'worker' | 'lead';
-  createdAt: string;
+  sessionId: string
+  botId: string
+  projectId?: string
+  taskId?: string
+  kind: 'personal' | 'project' | 'worker' | 'lead'
+  createdAt: string
 }
 
 export interface TaskEvent {
-  id: string;
-  taskId: string;
-  at: string;
-  type: string;
-  actor: string;
-  payload?: Record<string, unknown>;
+  id: string
+  taskId: string
+  at: string
+  type: string
+  actor: string
+  payload?: Record<string, unknown>
 }
 
-export type StoredFeedback = Feedback;
-export type StoredMessage = ProjectMessage;
+export type StoredFeedback = Feedback
+export type StoredMessage = ProjectMessage
 
 export function defaultDataDir(): string {
-  const home = process.env.DSH_HOME ?? join(homedir(), '.dsh');
-  return join(home, 'enterprise');
+  const home = process.env.DSH_HOME ?? join(homedir(), '.dsh')
+  return join(home, 'enterprise')
 }
 
 export function enterprisePaths(root: string): EnterprisePaths {
@@ -90,59 +90,59 @@ export function enterprisePaths(root: string): EnterprisePaths {
     projectsDir: join(root, 'projects'),
     ontologyDir: join(root, 'ontology'),
     botWorkspacesDir: join(root, 'bots'),
-  };
+  }
 }
 
 export function nowIso(): string {
-  return new Date().toISOString();
+  return new Date().toISOString()
 }
 
 export function makeId(prefix: string): string {
-  return `${prefix}_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
+  return `${prefix}_${randomUUID().replaceAll('-', '').slice(0, 20)}`
 }
 
 function ensureDir(path: string): void {
-  mkdirSync(path, { recursive: true });
+  mkdirSync(path, { recursive: true })
 }
 
 function readJson<T>(path: string, fallback: T): T {
   try {
-    if (!existsSync(path)) return fallback;
-    return JSON.parse(readFileSync(path, 'utf8')) as T;
+    if (!existsSync(path)) return fallback
+    return JSON.parse(readFileSync(path, 'utf8')) as T
   } catch {
-    return fallback;
+    return fallback
   }
 }
 
 function writeJsonAtomic(path: string, value: unknown): void {
-  ensureDir(dirname(path));
-  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(value, null, 2), 'utf8');
-  renameSync(tmp, path);
+  ensureDir(dirname(path))
+  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
+  writeFileSync(tmp, JSON.stringify(value, null, 2), 'utf8')
+  renameSync(tmp, path)
 }
 
 function appendJsonl(path: string, value: unknown): void {
-  ensureDir(dirname(path));
-  appendFileSync(path, `${JSON.stringify(value)}\n`, 'utf8');
+  ensureDir(dirname(path))
+  appendFileSync(path, `${JSON.stringify(value)}\n`, 'utf8')
 }
 
 function readJsonl<T>(path: string): T[] {
   try {
-    if (!existsSync(path)) return [];
-    const text = readFileSync(path, 'utf8');
-    const rows: T[] = [];
+    if (!existsSync(path)) return []
+    const text = readFileSync(path, 'utf8')
+    const rows: T[] = []
     for (const line of text.split('\n')) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
+      const trimmed = line.trim()
+      if (!trimmed) continue
       try {
-        rows.push(JSON.parse(trimmed) as T);
+        rows.push(JSON.parse(trimmed) as T)
       } catch {
         // Ignore torn last line; a JSONL append can be interrupted by a crash.
       }
     }
-    return rows;
+    return rows
   } catch {
-    return [];
+    return []
   }
 }
 
@@ -156,7 +156,7 @@ function seedBots(at: string): Bot[] {
     enabled: true,
     createdAt: at,
     updatedAt: at,
-  };
+  }
   return [
     BotSchema.parse({
       ...base,
@@ -259,50 +259,50 @@ function seedBots(at: string): Bot[] {
       toolPolicy: { allow: '*', deny: [] },
       maxStepsPerTask: 80,
     }),
-  ];
+  ]
 }
 
 export class EnterpriseStore {
-  readonly paths: EnterprisePaths;
-  private bots: Bot[] = [];
-  private projects: Project[] = [];
-  private approvals: Approval[] = [];
-  private triggers: Trigger[] = [];
-  private sessionLinks = new Map<string, SessionLink>();
-  private tasks = new Map<string, Task[]>();
-  private feed = new Map<string, Array<StoredMessage | StoredFeedback>>();
-  private memory = new Map<string, MemoryEntry[]>();
-  private receipts: MessageReceipt[] = [];
-  private initialized = false;
+  readonly paths: EnterprisePaths
+  private bots: Bot[] = []
+  private projects: Project[] = []
+  private approvals: Approval[] = []
+  private triggers: Trigger[] = []
+  private sessionLinks = new Map<string, SessionLink>()
+  private tasks = new Map<string, Task[]>()
+  private feed = new Map<string, Array<StoredMessage | StoredFeedback>>()
+  private memory = new Map<string, MemoryEntry[]>()
+  private receipts: MessageReceipt[] = []
+  private initialized = false
 
   constructor(root = defaultDataDir()) {
-    this.paths = enterprisePaths(root);
+    this.paths = enterprisePaths(root)
   }
 
   init(): void {
-    if (this.initialized) return;
-    ensureDir(this.paths.root);
-    ensureDir(this.paths.tasksDir);
-    ensureDir(this.paths.feedDir);
-    ensureDir(this.paths.memoryDir);
-    ensureDir(this.paths.projectsDir);
-    ensureDir(this.paths.botWorkspacesDir);
-    ensureDir(this.paths.ontologyDir);
+    if (this.initialized) return
+    ensureDir(this.paths.root)
+    ensureDir(this.paths.tasksDir)
+    ensureDir(this.paths.feedDir)
+    ensureDir(this.paths.memoryDir)
+    ensureDir(this.paths.projectsDir)
+    ensureDir(this.paths.botWorkspacesDir)
+    ensureDir(this.paths.ontologyDir)
 
-    this.bots = readJson<Bot[]>(this.paths.bots, []);
+    this.bots = readJson<Bot[]>(this.paths.bots, [])
     if (this.bots.length === 0) {
-      this.bots = seedBots(nowIso());
-      this.saveBots();
+      this.bots = seedBots(nowIso())
+      this.saveBots()
     } else {
       // Bots written by an earlier build lack the profile fields the panels read.
       // Seeded identities inherit their current seed content; other Bots only get
       // schema defaults. Either way the file is rewritten so the next boot reads
       // the current shape.
-      const seeds = new Map(seedBots(nowIso()).map((bot) => [bot.id, bot]));
+      const seeds = new Map(seedBots(nowIso()).map(bot => [bot.id, bot]))
       const normalized = this.bots.map((bot) => {
-        const parsed = BotSchema.parse(bot);
-        const seed = seeds.get(parsed.id);
-        if (seed === undefined) return parsed;
+        const parsed = BotSchema.parse(bot)
+        const seed = seeds.get(parsed.id)
+        if (seed === undefined) return parsed
         return {
           ...seed,
           createdAt: parsed.createdAt,
@@ -312,20 +312,20 @@ export class EnterpriseStore {
           toolPolicy: parsed.toolPolicy,
           maxStepsPerTask: parsed.maxStepsPerTask,
           enabled: parsed.enabled,
-        };
-      });
+        }
+      })
       if (JSON.stringify(normalized) !== JSON.stringify(this.bots)) {
-        this.bots = normalized;
-        this.saveBots();
+        this.bots = normalized
+        this.saveBots()
       }
     }
-    this.projects = readJson<Project[]>(this.paths.projects, []);
-    this.approvals = readJson<Approval[]>(this.paths.approvals, []);
-    this.triggers = readJson<Trigger[]>(this.paths.triggers, []);
-    this.receipts = readJsonl<MessageReceipt>(this.paths.receipts);
-    const sessions = readJson<Record<string, SessionLink>>(this.paths.sessions, {});
-    for (const [id, link] of Object.entries(sessions)) this.sessionLinks.set(id, { ...link, sessionId: link.sessionId ?? id });
-    this.initialized = true;
+    this.projects = readJson<Project[]>(this.paths.projects, [])
+    this.approvals = readJson<Approval[]>(this.paths.approvals, [])
+    this.triggers = readJson<Trigger[]>(this.paths.triggers, [])
+    this.receipts = readJsonl<MessageReceipt>(this.paths.receipts)
+    const sessions = readJson<Record<string, SessionLink>>(this.paths.sessions, {})
+    for (const [id, link] of Object.entries(sessions)) this.sessionLinks.set(id, { ...link, sessionId: link.sessionId ?? id })
+    this.initialized = true
   }
 
   /* ------------------------------------------------------------------ */
@@ -333,47 +333,47 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   listBots(): Bot[] {
-    this.init();
-    return this.bots.filter((bot) => bot.enabled);
+    this.init()
+    return this.bots.filter(bot => bot.enabled)
   }
 
   allBots(): Bot[] {
-    this.init();
-    return [...this.bots];
+    this.init()
+    return [...this.bots]
   }
 
   getBot(id: string): Bot | undefined {
-    return this.allBots().find((bot) => bot.id === id);
+    return this.allBots().find(bot => bot.id === id)
   }
 
   getLeadBot(): Bot | undefined {
-    return this.allBots().find((bot) => bot.kind === 'lead');
+    return this.allBots().find(bot => bot.kind === 'lead')
   }
 
   createBot(
     input: Omit<Bot, 'id' | 'createdAt' | 'updatedAt' | 'profile' | 'routines' | 'library'>
       & Partial<Pick<Bot, 'profile' | 'routines' | 'library'>>,
   ): Bot {
-    const at = nowIso();
+    const at = nowIso()
     // Schema defaults supply the profile fields a caller omits, so an older
     // caller keeps working without restating the whole Bot.
-    const bot = BotSchema.parse({ ...input, id: makeId('bot'), createdAt: at, updatedAt: at });
-    this.bots.push(bot);
-    this.saveBots();
-    return bot;
+    const bot = BotSchema.parse({ ...input, id: makeId('bot'), createdAt: at, updatedAt: at })
+    this.bots.push(bot)
+    this.saveBots()
+    return bot
   }
 
   updateBot(id: string, patch: Partial<Bot>): Bot | undefined {
-    const index = this.bots.findIndex((bot) => bot.id === id);
-    if (index < 0) return undefined;
-    const next = BotSchema.parse({ ...this.bots[index], ...patch, id, updatedAt: nowIso() });
-    this.bots[index] = next;
-    this.saveBots();
-    return next;
+    const index = this.bots.findIndex(bot => bot.id === id)
+    if (index < 0) return undefined
+    const next = BotSchema.parse({ ...this.bots[index], ...patch, id, updatedAt: nowIso() })
+    this.bots[index] = next
+    this.saveBots()
+    return next
   }
 
   private saveBots(): void {
-    writeJsonAtomic(this.paths.bots, this.bots);
+    writeJsonAtomic(this.paths.bots, this.bots)
   }
 
   /* ------------------------------------------------------------------ */
@@ -381,33 +381,33 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   listProjects(): Project[] {
-    this.init();
-    return [...this.projects];
+    this.init()
+    return [...this.projects]
   }
 
   getProject(id: string): Project | undefined {
-    return this.projects.find((project) => project.id === id);
+    return this.projects.find(project => project.id === id)
   }
 
   createProject(project: Omit<Project, 'createdAt' | 'updatedAt'>): Project {
-    const at = nowIso();
-    const next = ProjectSchema.parse({ ...project, createdAt: at, updatedAt: at });
-    this.projects.push(next);
-    this.saveProjects();
-    return next;
+    const at = nowIso()
+    const next = ProjectSchema.parse({ ...project, createdAt: at, updatedAt: at })
+    this.projects.push(next)
+    this.saveProjects()
+    return next
   }
 
   updateProject(id: string, patch: Partial<Project>): Project | undefined {
-    const index = this.projects.findIndex((project) => project.id === id);
-    if (index < 0) return undefined;
-    const next = ProjectSchema.parse({ ...this.projects[index], ...patch, id, updatedAt: nowIso() });
-    this.projects[index] = next;
-    this.saveProjects();
-    return next;
+    const index = this.projects.findIndex(project => project.id === id)
+    if (index < 0) return undefined
+    const next = ProjectSchema.parse({ ...this.projects[index], ...patch, id, updatedAt: nowIso() })
+    this.projects[index] = next
+    this.saveProjects()
+    return next
   }
 
   private saveProjects(): void {
-    writeJsonAtomic(this.paths.projects, this.projects);
+    writeJsonAtomic(this.paths.projects, this.projects)
   }
 
   /* ------------------------------------------------------------------ */
@@ -415,55 +415,55 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   private tasksFile(projectId: string): string {
-    return join(this.paths.tasksDir, `${projectId}.jsonl`);
+    return join(this.paths.tasksDir, `${projectId}.jsonl`)
   }
 
   listTasks(projectId: string): Task[] {
-    this.init();
+    this.init()
     if (!this.tasks.has(projectId)) {
-      this.tasks.set(projectId, readJsonl<Task>(this.tasksFile(projectId)));
+      this.tasks.set(projectId, readJsonl<Task>(this.tasksFile(projectId)))
     }
-    return [...(this.tasks.get(projectId) ?? [])];
+    return [...(this.tasks.get(projectId) ?? [])]
   }
 
   getTask(projectId: string, taskId: string): Task | undefined {
-    return this.listTasks(projectId).find((task) => task.id === taskId);
+    return this.listTasks(projectId).find(task => task.id === taskId)
   }
 
   createTask(projectId: string, task: Task): Task {
-    const rows = this.listTasks(projectId);
-    rows.push(task);
-    this.tasks.set(projectId, rows);
-    appendJsonl(this.tasksFile(projectId), task);
-    this.refreshProjectSummary(projectId);
-    return task;
+    const rows = this.listTasks(projectId)
+    rows.push(task)
+    this.tasks.set(projectId, rows)
+    appendJsonl(this.tasksFile(projectId), task)
+    this.refreshProjectSummary(projectId)
+    return task
   }
 
   updateTask(projectId: string, taskId: string, patch: Partial<Task>): Task | undefined {
-    const rows = this.listTasks(projectId);
-    const index = rows.findIndex((task) => task.id === taskId);
-    if (index < 0) return undefined;
-    const next = TaskSchema.parse({ ...rows[index], ...patch, id: taskId, updatedAt: nowIso() });
-    rows[index] = next;
-    this.tasks.set(projectId, rows);
+    const rows = this.listTasks(projectId)
+    const index = rows.findIndex(task => task.id === taskId)
+    if (index < 0) return undefined
+    const next = TaskSchema.parse({ ...rows[index], ...patch, id: taskId, updatedAt: nowIso() })
+    rows[index] = next
+    this.tasks.set(projectId, rows)
     // Task updates are append-only facts; the latest record wins on reload.
-    appendJsonl(this.tasksFile(projectId), next);
-    this.refreshProjectSummary(projectId);
-    return next;
+    appendJsonl(this.tasksFile(projectId), next)
+    this.refreshProjectSummary(projectId)
+    return next
   }
 
   private refreshProjectSummary(projectId: string): void {
-    const project = this.getProject(projectId);
-    if (!project) return;
-    const tasks = this.tasks.get(projectId) ?? [];
-    const done = tasks.filter((task) => task.status === 'done').length;
+    const project = this.getProject(projectId)
+    if (!project) return
+    const tasks = this.tasks.get(projectId) ?? []
+    const done = tasks.filter(task => task.status === 'done').length
     project.summaries = {
       ...project.summaries,
       taskCount: tasks.length,
       doneCount: done,
       lastActivityAt: nowIso(),
-    };
-    this.saveProjects();
+    }
+    this.saveProjects()
   }
 
   /* ------------------------------------------------------------------ */
@@ -471,43 +471,43 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   private feedFile(projectId: string): string {
-    return join(this.paths.feedDir, `${projectId}.jsonl`);
+    return join(this.paths.feedDir, `${projectId}.jsonl`)
   }
 
   listFeed(projectId: string): Array<StoredMessage | StoredFeedback> {
-    this.init();
+    this.init()
     if (!this.feed.has(projectId)) {
-      this.feed.set(projectId, readJsonl<StoredMessage | StoredFeedback>(this.feedFile(projectId)));
+      this.feed.set(projectId, readJsonl<StoredMessage | StoredFeedback>(this.feedFile(projectId)))
     }
-    return [...(this.feed.get(projectId) ?? [])];
+    return [...(this.feed.get(projectId) ?? [])]
   }
 
   appendMessage(message: ProjectMessage): ProjectMessage {
-    const rows = this.listFeed(message.projectId);
-    rows.push(message);
-    this.feed.set(message.projectId, rows);
-    appendJsonl(this.feedFile(message.projectId), message);
-    return message;
+    const rows = this.listFeed(message.projectId)
+    rows.push(message)
+    this.feed.set(message.projectId, rows)
+    appendJsonl(this.feedFile(message.projectId), message)
+    return message
   }
 
   appendFeedback(feedback: Feedback): Feedback {
-    const rows = this.listFeed(feedback.projectId);
-    rows.push(feedback);
-    this.feed.set(feedback.projectId, rows);
-    appendJsonl(this.feedFile(feedback.projectId), feedback);
-    return feedback;
+    const rows = this.listFeed(feedback.projectId)
+    rows.push(feedback)
+    this.feed.set(feedback.projectId, rows)
+    appendJsonl(this.feedFile(feedback.projectId), feedback)
+    return feedback
   }
 
   updateFeedback(projectId: string, feedbackId: string, patch: Partial<Feedback>): Feedback | undefined {
-    const rows = this.listFeed(projectId);
-    const index = rows.findIndex((row) => 'kind' in row && row.id === feedbackId && 'authorBotId' in row);
-    if (index < 0) return undefined;
-    const current = rows[index] as Feedback;
-    const next = { ...current, ...patch, id: feedbackId, updatedAt: nowIso() } as Feedback;
-    rows[index] = next;
-    this.feed.set(projectId, rows);
-    appendJsonl(this.feedFile(projectId), next);
-    return next;
+    const rows = this.listFeed(projectId)
+    const index = rows.findIndex(row => 'kind' in row && row.id === feedbackId && 'authorBotId' in row)
+    if (index < 0) return undefined
+    const current = rows[index] as Feedback
+    const next = { ...current, ...patch, id: feedbackId, updatedAt: nowIso() } as Feedback
+    rows[index] = next
+    this.feed.set(projectId, rows)
+    appendJsonl(this.feedFile(projectId), next)
+    return next
   }
 
   /* ------------------------------------------------------------------ */
@@ -515,23 +515,23 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   private memoryFile(projectId: string): string {
-    return join(this.paths.memoryDir, `${projectId}.jsonl`);
+    return join(this.paths.memoryDir, `${projectId}.jsonl`)
   }
 
   listMemory(projectId: string): MemoryEntry[] {
-    this.init();
+    this.init()
     if (!this.memory.has(projectId)) {
-      this.memory.set(projectId, readJsonl<MemoryEntry>(this.memoryFile(projectId)));
+      this.memory.set(projectId, readJsonl<MemoryEntry>(this.memoryFile(projectId)))
     }
-    return [...(this.memory.get(projectId) ?? [])];
+    return [...(this.memory.get(projectId) ?? [])]
   }
 
   appendMemory(entry: MemoryEntry): MemoryEntry {
-    const rows = this.listMemory(entry.projectId);
-    rows.push(entry);
-    this.memory.set(entry.projectId, rows);
-    appendJsonl(this.memoryFile(entry.projectId), entry);
-    return entry;
+    const rows = this.listMemory(entry.projectId)
+    rows.push(entry)
+    this.memory.set(entry.projectId, rows)
+    appendJsonl(this.memoryFile(entry.projectId), entry)
+    return entry
   }
 
   /* ------------------------------------------------------------------ */
@@ -539,23 +539,23 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   listReceipts(): MessageReceipt[] {
-    this.init();
-    return [...this.receipts];
+    this.init()
+    return [...this.receipts]
   }
 
   createReceipt(receipt: MessageReceipt): MessageReceipt {
-    this.receipts.push(receipt);
-    appendJsonl(this.paths.receipts, receipt);
-    return receipt;
+    this.receipts.push(receipt)
+    appendJsonl(this.paths.receipts, receipt)
+    return receipt
   }
 
   updateReceipt(id: string, patch: Partial<MessageReceipt>): MessageReceipt | undefined {
-    const index = this.receipts.findIndex((receipt) => receipt.id === id);
-    if (index < 0) return undefined;
-    const next = { ...this.receipts[index], ...patch, id, updatedAt: nowIso() } as MessageReceipt;
-    this.receipts[index] = next;
-    appendJsonl(this.paths.receipts, next);
-    return next;
+    const index = this.receipts.findIndex(receipt => receipt.id === id)
+    if (index < 0) return undefined
+    const next = { ...this.receipts[index], ...patch, id, updatedAt: nowIso() } as MessageReceipt
+    this.receipts[index] = next
+    appendJsonl(this.paths.receipts, next)
+    return next
   }
 
   /* ------------------------------------------------------------------ */
@@ -563,27 +563,27 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   listApprovals(): Approval[] {
-    this.init();
-    return [...this.approvals];
+    this.init()
+    return [...this.approvals]
   }
 
   getApproval(id: string): Approval | undefined {
-    return this.listApprovals().find((approval) => approval.id === id);
+    return this.listApprovals().find(approval => approval.id === id)
   }
 
   createApproval(approval: Approval): Approval {
-    this.approvals.push(approval);
-    writeJsonAtomic(this.paths.approvals, this.approvals);
-    return approval;
+    this.approvals.push(approval)
+    writeJsonAtomic(this.paths.approvals, this.approvals)
+    return approval
   }
 
   updateApproval(id: string, patch: Partial<Approval>): Approval | undefined {
-    const index = this.approvals.findIndex((approval) => approval.id === id);
-    if (index < 0) return undefined;
-    const next = ApprovalSchema.parse({ ...this.approvals[index], ...patch, id, updatedAt: nowIso() });
-    this.approvals[index] = next;
-    writeJsonAtomic(this.paths.approvals, this.approvals);
-    return next;
+    const index = this.approvals.findIndex(approval => approval.id === id)
+    if (index < 0) return undefined
+    const next = ApprovalSchema.parse({ ...this.approvals[index], ...patch, id, updatedAt: nowIso() })
+    this.approvals[index] = next
+    writeJsonAtomic(this.paths.approvals, this.approvals)
+    return next
   }
 
   /* ------------------------------------------------------------------ */
@@ -591,23 +591,23 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   listTriggers(): Trigger[] {
-    this.init();
-    return [...this.triggers];
+    this.init()
+    return [...this.triggers]
   }
 
   createTrigger(trigger: Trigger): Trigger {
-    this.triggers.push(trigger);
-    writeJsonAtomic(this.paths.triggers, this.triggers);
-    return trigger;
+    this.triggers.push(trigger)
+    writeJsonAtomic(this.paths.triggers, this.triggers)
+    return trigger
   }
 
   updateTrigger(id: string, patch: Partial<Trigger>): Trigger | undefined {
-    const index = this.triggers.findIndex((trigger) => trigger.id === id);
-    if (index < 0) return undefined;
-    const next = TriggerSchema.parse({ ...this.triggers[index], ...patch, id, updatedAt: nowIso() });
-    this.triggers[index] = next;
-    writeJsonAtomic(this.paths.triggers, this.triggers);
-    return next;
+    const index = this.triggers.findIndex(trigger => trigger.id === id)
+    if (index < 0) return undefined
+    const next = TriggerSchema.parse({ ...this.triggers[index], ...patch, id, updatedAt: nowIso() })
+    this.triggers[index] = next
+    writeJsonAtomic(this.paths.triggers, this.triggers)
+    return next
   }
 
   /* ------------------------------------------------------------------ */
@@ -615,12 +615,12 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   appendAudit(event: AuditEvent): AuditEvent {
-    appendJsonl(this.paths.audit, event);
-    return event;
+    appendJsonl(this.paths.audit, event)
+    return event
   }
 
   listAudit(limit = 200): AuditEvent[] {
-    return readJsonl<AuditEvent>(this.paths.audit).slice(-limit).reverse();
+    return readJsonl<AuditEvent>(this.paths.audit).slice(-limit).reverse()
   }
 
   /* ------------------------------------------------------------------ */
@@ -628,30 +628,30 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   private saveSessions(): void {
-    const object: Record<string, SessionLink> = {};
-    for (const [id, link] of this.sessionLinks) object[id] = link;
-    writeJsonAtomic(this.paths.sessions, object);
+    const object: Record<string, SessionLink> = {}
+    for (const [id, link] of this.sessionLinks) object[id] = link
+    writeJsonAtomic(this.paths.sessions, object)
   }
 
   setSessionLink(link: SessionLink): SessionLink {
-    this.sessionLinks.set(link.sessionId, link);
-    this.saveSessions();
-    return link;
+    this.sessionLinks.set(link.sessionId, link)
+    this.saveSessions()
+    return link
   }
 
   getSessionLink(sessionId: string): SessionLink | undefined {
-    return this.sessionLinks.get(sessionId);
+    return this.sessionLinks.get(sessionId)
   }
 
   listSessionLinks(): SessionLink[] {
-    return [...this.sessionLinks.values()];
+    return [...this.sessionLinks.values()]
   }
 
   findSessionLink(predicate: (link: SessionLink) => boolean): SessionLink | undefined {
     for (const link of this.sessionLinks.values()) {
-      if (predicate(link)) return link;
+      if (predicate(link)) return link
     }
-    return undefined;
+    return undefined
   }
 
   /* ------------------------------------------------------------------ */
@@ -659,21 +659,21 @@ export class EnterpriseStore {
   /* ------------------------------------------------------------------ */
 
   private taskEventsFile(projectId: string): string {
-    return join(this.paths.tasksDir, `${projectId}.events.jsonl`);
+    return join(this.paths.tasksDir, `${projectId}.events.jsonl`)
   }
 
   appendTaskEvent(projectId: string, event: TaskEvent): TaskEvent {
-    appendJsonl(this.taskEventsFile(projectId), event);
-    return event;
+    appendJsonl(this.taskEventsFile(projectId), event)
+    return event
   }
 
   listTaskEvents(projectId: string): TaskEvent[] {
-    return readJsonl<TaskEvent>(this.taskEventsFile(projectId));
+    return readJsonl<TaskEvent>(this.taskEventsFile(projectId))
   }
 }
 
 export function createStore(root?: string): EnterpriseStore {
-  const store = new EnterpriseStore(root);
-  store.init();
-  return store;
+  const store = new EnterpriseStore(root)
+  store.init()
+  return store
 }

@@ -78,4 +78,4 @@ export const botPanelStyles = String.raw`
 .ea-bot-file-body { display: flex; flex-direction: column; min-width: 0; }
 .ea-bot-file-title { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ea-bot-file-meta { font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
-`;
+`

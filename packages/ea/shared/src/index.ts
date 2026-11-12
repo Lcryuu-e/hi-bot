@@ -6,51 +6,51 @@
  * validated API requests and renders responses. Keep this module free of Node
  * and browser imports so both bundles can use it.
  */
-import { z } from 'zod';
+import { z } from 'zod'
 
 /* ------------------------------------------------------------------ */
 /* primitives                                                          */
 /* ------------------------------------------------------------------ */
 
-export const IsoDate = z.string().min(1);
-export const Id = z.string().min(1).max(200);
+export const IsoDate = z.string().min(1)
+export const Id = z.string().min(1).max(200)
 
 export const ApiErrorSchema = z.object({
   code: z.string(),
   message: z.string(),
   details: z.unknown().optional(),
-});
-export type ApiError = z.infer<typeof ApiErrorSchema>;
+})
+export type ApiError = z.infer<typeof ApiErrorSchema>
 
 export const EntityMeta = {
   id: Id,
   createdAt: IsoDate,
   updatedAt: IsoDate,
-};
+}
 
 /* ------------------------------------------------------------------ */
 /* bots                                                                */
 /* ------------------------------------------------------------------ */
 
-export const BotKind = z.enum(['lead', 'worker']);
-export type BotKind = z.infer<typeof BotKind>;
+export const BotKind = z.enum(['lead', 'worker'])
+export type BotKind = z.infer<typeof BotKind>
 
 export const ModelConfig = z.object({
   provider: z.string().min(1).default('deepseek-account'),
   model: z.string().min(1).default('deepseek-flash'),
   reasoningEffort: z.string().optional(),
-});
-export type ModelConfig = z.infer<typeof ModelConfig>;
+})
+export type ModelConfig = z.infer<typeof ModelConfig>
 
 export const ToolPolicy = z.object({
   /** `*` means every globally visible tool; an array is an allowlist by name. */
   allow: z.union([z.literal('*'), z.array(z.string())]).default('*'),
   deny: z.array(z.string()).default([]),
-});
-export type ToolPolicy = z.infer<typeof ToolPolicy>;
+})
+export type ToolPolicy = z.infer<typeof ToolPolicy>
 
-export const ApprovalPolicy = z.enum(['inherit', 'strict', 'auto']);
-export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>;
+export const ApprovalPolicy = z.enum(['inherit', 'strict', 'auto'])
+export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
 /** One recurring routine shown on the Bot profile panel. */
 export const BotRoutineSchema = z.object({
@@ -61,8 +61,8 @@ export const BotRoutineSchema = z.object({
   /** Who created it; the panel shows the label verbatim. */
   source: z.enum(['bot', 'admin']).default('bot'),
   enabled: z.boolean().default(true),
-});
-export type BotRoutine = z.infer<typeof BotRoutineSchema>;
+})
+export type BotRoutine = z.infer<typeof BotRoutineSchema>
 
 /** One read-only library file on the Bot profile panel. */
 export const BotLibraryFileSchema = z.object({
@@ -74,8 +74,8 @@ export const BotLibraryFileSchema = z.object({
   /** Where the content is maintained. */
   source: z.string().default('后台配置'),
   body: z.string().default(''),
-});
-export type BotLibraryFile = z.infer<typeof BotLibraryFileSchema>;
+})
+export type BotLibraryFile = z.infer<typeof BotLibraryFileSchema>
 
 export const BotSchema = z.object({
   ...EntityMeta,
@@ -100,8 +100,8 @@ export const BotSchema = z.object({
   routines: z.array(BotRoutineSchema).default([]),
   /** Read-only library files grouped on the 「资料库」 tab. */
   library: z.array(BotLibraryFileSchema).default([]),
-});
-export type Bot = z.infer<typeof BotSchema>;
+})
+export type Bot = z.infer<typeof BotSchema>
 
 export const BotCreateSchema = BotSchema.omit({ id: true, createdAt: true, updatedAt: true }).partial({
   avatar: true,
@@ -115,17 +115,17 @@ export const BotCreateSchema = BotSchema.omit({ id: true, createdAt: true, updat
   profile: true,
   routines: true,
   library: true,
-});
-export type BotCreate = z.infer<typeof BotCreateSchema>;
-export const BotPatchSchema = BotCreateSchema.partial();
-export type BotPatch = z.infer<typeof BotPatchSchema>;
+})
+export type BotCreate = z.infer<typeof BotCreateSchema>
+export const BotPatchSchema = BotCreateSchema.partial()
+export type BotPatch = z.infer<typeof BotPatchSchema>
 
 /* ------------------------------------------------------------------ */
 /* projects                                                            */
 /* ------------------------------------------------------------------ */
 
-export const ProjectStatus = z.enum(['planning', 'active', 'paused', 'completed', 'archived']);
-export type ProjectStatus = z.infer<typeof ProjectStatus>;
+export const ProjectStatus = z.enum(['planning', 'active', 'paused', 'completed', 'archived'])
+export type ProjectStatus = z.infer<typeof ProjectStatus>
 
 export const ProjectSchema = z.object({
   ...EntityMeta,
@@ -147,8 +147,8 @@ export const ProjectSchema = z.object({
       lastActivityAt: IsoDate.optional(),
     })
     .default({ taskCount: 0, doneCount: 0, openApprovals: 0 }),
-});
-export type Project = z.infer<typeof ProjectSchema>;
+})
+export type Project = z.infer<typeof ProjectSchema>
 
 export const ProjectCreateSchema = z.object({
   name: z.string().min(1).max(160),
@@ -158,8 +158,8 @@ export const ProjectCreateSchema = z.object({
   memberBotIds: z.array(Id).optional(),
   ontologyDomain: z.string().optional(),
   createdBy: z.enum(['user', 'lead']).optional(),
-});
-export type ProjectCreate = z.infer<typeof ProjectCreateSchema>;
+})
+export type ProjectCreate = z.infer<typeof ProjectCreateSchema>
 export const ProjectPatchSchema = z.object({
   name: z.string().min(1).max(160).optional(),
   goal: z.string().min(1).optional(),
@@ -168,8 +168,8 @@ export const ProjectPatchSchema = z.object({
   status: ProjectStatus.optional(),
   memberBotIds: z.array(Id).optional(),
   ontologyDomain: z.string().optional(),
-});
-export type ProjectPatch = z.infer<typeof ProjectPatchSchema>;
+})
+export type ProjectPatch = z.infer<typeof ProjectPatchSchema>
 
 /* ------------------------------------------------------------------ */
 /* tasks                                                               */
@@ -184,11 +184,11 @@ export const TaskStatus = z.enum([
   'done',
   'failed',
   'cancelled',
-]);
-export type TaskStatus = z.infer<typeof TaskStatus>;
+])
+export type TaskStatus = z.infer<typeof TaskStatus>
 
-export const TaskPriority = z.enum(['low', 'normal', 'high', 'urgent']);
-export type TaskPriority = z.infer<typeof TaskPriority>;
+export const TaskPriority = z.enum(['low', 'normal', 'high', 'urgent'])
+export type TaskPriority = z.infer<typeof TaskPriority>
 
 export const TaskResultSchema = z.object({
   summary: z.string().default(''),
@@ -197,8 +197,8 @@ export const TaskResultSchema = z.object({
   artifacts: z.array(z.string()).default([]),
   status: z.enum(['completed', 'blocked', 'failed']).default('completed'),
   completedAt: IsoDate.optional(),
-});
-export type TaskResult = z.infer<typeof TaskResultSchema>;
+})
+export type TaskResult = z.infer<typeof TaskResultSchema>
 
 export const TaskRevisionSchema = z.object({
   id: Id,
@@ -206,8 +206,8 @@ export const TaskRevisionSchema = z.object({
   acceptance: z.array(z.string()).default([]),
   actor: z.enum(['user', 'lead']),
   createdAt: IsoDate,
-});
-export type TaskRevision = z.infer<typeof TaskRevisionSchema>;
+})
+export type TaskRevision = z.infer<typeof TaskRevisionSchema>
 
 export const TaskSchema = z.object({
   ...EntityMeta,
@@ -227,8 +227,8 @@ export const TaskSchema = z.object({
   maxRework: z.number().int().nonnegative().default(3),
   reworkCount: z.number().int().nonnegative().default(0),
   createdBy: z.enum(['user', 'lead']).default('lead'),
-});
-export type Task = z.infer<typeof TaskSchema>;
+})
+export type Task = z.infer<typeof TaskSchema>
 
 export const TaskCreateSchema = z.object({
   title: z.string().min(1).max(200),
@@ -238,8 +238,8 @@ export const TaskCreateSchema = z.object({
   priority: TaskPriority.optional(),
   dependsOn: z.array(Id).optional(),
   createdBy: z.enum(['user', 'lead']).optional(),
-});
-export type TaskCreate = z.infer<typeof TaskCreateSchema>;
+})
+export type TaskCreate = z.infer<typeof TaskCreateSchema>
 
 export const TaskPatchSchema = z.object({
   title: z.string().min(1).max(200).optional(),
@@ -251,35 +251,35 @@ export const TaskPatchSchema = z.object({
   dependsOn: z.array(Id).optional(),
   result: TaskResultSchema.optional(),
   artifacts: z.array(z.string()).optional(),
-});
-export type TaskPatch = z.infer<typeof TaskPatchSchema>;
+})
+export type TaskPatch = z.infer<typeof TaskPatchSchema>
 
 export const TaskInterruptSchema = z.object({
   reason: z.string().default('user requested stop'),
   clearInbox: z.boolean().default(false),
-});
-export type TaskInterrupt = z.infer<typeof TaskInterruptSchema>;
+})
+export type TaskInterrupt = z.infer<typeof TaskInterruptSchema>
 
 export const TaskSteerSchema = z.object({
   message: z.string().min(1),
   actor: z.enum(['user', 'lead']).default('user'),
-});
-export type TaskSteer = z.infer<typeof TaskSteerSchema>;
+})
+export type TaskSteer = z.infer<typeof TaskSteerSchema>
 
 export const TaskReviseSchema = z.object({
   brief: z.string().min(1).optional(),
   acceptance: z.array(z.string()).optional(),
   message: z.string().optional(),
   actor: z.enum(['user', 'lead']).default('user'),
-});
-export type TaskRevise = z.infer<typeof TaskReviseSchema>;
+})
+export type TaskRevise = z.infer<typeof TaskReviseSchema>
 
 /* ------------------------------------------------------------------ */
 /* project conversation, events, feedback                              */
 /* ------------------------------------------------------------------ */
 
-export const FeedAuthorType = z.enum(['user', 'lead', 'worker', 'system']);
-export type FeedAuthorType = z.infer<typeof FeedAuthorType>;
+export const FeedAuthorType = z.enum(['user', 'lead', 'worker', 'system'])
+export type FeedAuthorType = z.infer<typeof FeedAuthorType>
 
 export const FeedbackKind = z.enum([
   'progress',
@@ -288,11 +288,11 @@ export const FeedbackKind = z.enum([
   'review_request',
   'handoff',
   'peer_review',
-]);
-export type FeedbackKind = z.infer<typeof FeedbackKind>;
+])
+export type FeedbackKind = z.infer<typeof FeedbackKind>
 
-export const FeedbackStatus = z.enum(['new', 'seen', 'handled', 'closed']);
-export type FeedbackStatus = z.infer<typeof FeedbackStatus>;
+export const FeedbackStatus = z.enum(['new', 'seen', 'handled', 'closed'])
+export type FeedbackStatus = z.infer<typeof FeedbackStatus>
 
 export const FeedbackSchema = z.object({
   ...EntityMeta,
@@ -309,8 +309,8 @@ export const FeedbackSchema = z.object({
   status: FeedbackStatus.default('new'),
   handledBy: Id.optional(),
   handledAt: IsoDate.optional(),
-});
-export type Feedback = z.infer<typeof FeedbackSchema>;
+})
+export type Feedback = z.infer<typeof FeedbackSchema>
 
 export const FeedbackCreateSchema = z.object({
   taskId: Id.optional(),
@@ -320,8 +320,8 @@ export const FeedbackCreateSchema = z.object({
   targetBotId: Id.optional(),
   targetTaskId: Id.optional(),
   requiresAttention: z.boolean().optional(),
-});
-export type FeedbackCreate = z.infer<typeof FeedbackCreateSchema>;
+})
+export type FeedbackCreate = z.infer<typeof FeedbackCreateSchema>
 
 export const ProjectMessageSchema = z.object({
   ...EntityMeta,
@@ -332,18 +332,18 @@ export const ProjectMessageSchema = z.object({
   taskId: Id.optional(),
   replyToFeedbackId: Id.optional(),
   meta: z.record(z.string(), z.unknown()).optional(),
-});
-export type ProjectMessage = z.infer<typeof ProjectMessageSchema>;
+})
+export type ProjectMessage = z.infer<typeof ProjectMessageSchema>
 
 export const UserMessageCreateSchema = z.object({
   content: z.string().min(1),
   taskId: Id.optional(),
   replyToFeedbackId: Id.optional(),
-});
-export type UserMessageCreate = z.infer<typeof UserMessageCreateSchema>;
+})
+export type UserMessageCreate = z.infer<typeof UserMessageCreateSchema>
 
-export const MessageReceiptStatus = z.enum(['queued', 'delivered', 'handled', 'failed']);
-export type MessageReceiptStatus = z.infer<typeof MessageReceiptStatus>;
+export const MessageReceiptStatus = z.enum(['queued', 'delivered', 'handled', 'failed'])
+export type MessageReceiptStatus = z.infer<typeof MessageReceiptStatus>
 
 export const MessageReceiptSchema = z.object({
   ...EntityMeta,
@@ -354,23 +354,23 @@ export const MessageReceiptSchema = z.object({
   attempts: z.number().int().nonnegative().default(0),
   error: z.string().optional(),
   handledAt: IsoDate.optional(),
-});
-export type MessageReceipt = z.infer<typeof MessageReceiptSchema>;
+})
+export type MessageReceipt = z.infer<typeof MessageReceiptSchema>
 
 /** One row of the project timeline: user message, lead reply, feedback card or system event. */
 export const FeedItemSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message'), message: ProjectMessageSchema }),
   z.object({ type: z.literal('feedback'), feedback: FeedbackSchema }),
   z.object({ type: z.literal('system'), event: z.record(z.string(), z.unknown()) }),
-]);
-export type FeedItem = z.infer<typeof FeedItemSchema>;
+])
+export type FeedItem = z.infer<typeof FeedItemSchema>
 
 /* ------------------------------------------------------------------ */
 /* project memory                                                      */
 /* ------------------------------------------------------------------ */
 
-export const MemoryKind = z.enum(['fact', 'decision', 'artifact', 'handoff', 'status']);
-export type MemoryKind = z.infer<typeof MemoryKind>;
+export const MemoryKind = z.enum(['fact', 'decision', 'artifact', 'handoff', 'status'])
+export type MemoryKind = z.infer<typeof MemoryKind>
 
 export const MemoryEntrySchema = z.object({
   ...EntityMeta,
@@ -381,16 +381,16 @@ export const MemoryEntrySchema = z.object({
   sourceBotId: Id.optional(),
   sourceSessionId: z.string().optional(),
   taskId: Id.optional(),
-});
-export type MemoryEntry = z.infer<typeof MemoryEntrySchema>;
+})
+export type MemoryEntry = z.infer<typeof MemoryEntrySchema>
 
 export const MemoryCreateSchema = z.object({
   kind: MemoryKind,
   content: z.string().min(1),
   evidence: z.array(z.string()).optional(),
   taskId: Id.optional(),
-});
-export type MemoryCreate = z.infer<typeof MemoryCreateSchema>;
+})
+export type MemoryCreate = z.infer<typeof MemoryCreateSchema>
 
 /* ------------------------------------------------------------------ */
 /* ontology summaries                                                  */
@@ -404,18 +404,18 @@ export const OntologyDomainSummarySchema = z.object({
   objectCount: z.number().int().nonnegative().default(0),
   actionCount: z.number().int().nonnegative().default(0),
   updatedAt: IsoDate.optional(),
-});
-export type OntologyDomainSummary = z.infer<typeof OntologyDomainSummarySchema>;
+})
+export type OntologyDomainSummary = z.infer<typeof OntologyDomainSummarySchema>
 
 /* ------------------------------------------------------------------ */
 /* approvals                                                           */
 /* ------------------------------------------------------------------ */
 
-export const ApprovalStatus = z.enum(['pending', 'approved', 'rejected', 'expired']);
-export type ApprovalStatus = z.infer<typeof ApprovalStatus>;
+export const ApprovalStatus = z.enum(['pending', 'approved', 'rejected', 'expired'])
+export type ApprovalStatus = z.infer<typeof ApprovalStatus>
 
-export const RiskLevel = z.enum(['low', 'medium', 'high', 'critical']);
-export type RiskLevel = z.infer<typeof RiskLevel>;
+export const RiskLevel = z.enum(['low', 'medium', 'high', 'critical'])
+export type RiskLevel = z.infer<typeof RiskLevel>
 
 export const ApprovalSchema = z.object({
   ...EntityMeta,
@@ -430,22 +430,22 @@ export const ApprovalSchema = z.object({
   decidedBy: z.string().optional(),
   decidedAt: IsoDate.optional(),
   comment: z.string().optional(),
-});
-export type Approval = z.infer<typeof ApprovalSchema>;
+})
+export type Approval = z.infer<typeof ApprovalSchema>
 
 export const ApprovalDecisionSchema = z.object({
   decision: z.enum(['approved', 'rejected']),
   comment: z.string().optional(),
   decidedBy: z.string().default('local-user'),
-});
-export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
+})
+export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>
 
 /* ------------------------------------------------------------------ */
 /* triggers                                                            */
 /* ------------------------------------------------------------------ */
 
-export const TriggerType = z.enum(['cron', 'event', 'webhook', 'manual']);
-export type TriggerType = z.infer<typeof TriggerType>;
+export const TriggerType = z.enum(['cron', 'event', 'webhook', 'manual'])
+export type TriggerType = z.infer<typeof TriggerType>
 
 export const TriggerActionSchema = z.object({
   kind: z.enum(['create_task', 'wake_bot', 'run_action', 'notify']),
@@ -455,8 +455,8 @@ export const TriggerActionSchema = z.object({
   prompt: z.string().optional(),
   ontologyAction: z.string().optional(),
   params: z.record(z.string(), z.unknown()).optional(),
-});
-export type TriggerAction = z.infer<typeof TriggerActionSchema>;
+})
+export type TriggerAction = z.infer<typeof TriggerActionSchema>
 
 export const TriggerSchema = z.object({
   ...EntityMeta,
@@ -475,8 +475,8 @@ export const TriggerSchema = z.object({
   maxRunsPerHour: z.number().int().positive().default(20),
   lastRunAt: IsoDate.optional(),
   lastResult: z.string().optional(),
-});
-export type Trigger = z.infer<typeof TriggerSchema>;
+})
+export type Trigger = z.infer<typeof TriggerSchema>
 
 export const TriggerCreateSchema = TriggerSchema.omit({ id: true, createdAt: true, updatedAt: true }).partial({
   scope: true,
@@ -487,8 +487,8 @@ export const TriggerCreateSchema = TriggerSchema.omit({ id: true, createdAt: tru
   cooldownSeconds: true,
   maxRunsPerHour: true,
   enabled: true,
-});
-export type TriggerCreate = z.infer<typeof TriggerCreateSchema>;
+})
+export type TriggerCreate = z.infer<typeof TriggerCreateSchema>
 
 /* ------------------------------------------------------------------ */
 /* audit                                                               */
@@ -507,16 +507,16 @@ export const AuditEventSchema = z.object({
   result: z.string().optional(),
   receipt: z.record(z.string(), z.unknown()).optional(),
   risk: RiskLevel.optional(),
-});
-export type AuditEvent = z.infer<typeof AuditEventSchema>;
+})
+export type AuditEvent = z.infer<typeof AuditEventSchema>
 
 /* ------------------------------------------------------------------ */
 /* startup seed defaults                                              */
 /* ------------------------------------------------------------------ */
 
-export const DEFAULT_LEAD_NAME = '项目主管';
-export const DEFAULT_RESEARCHER_NAME = '研究员';
-export const DEFAULT_ENGINEER_NAME = '执行工程师';
+export const DEFAULT_LEAD_NAME = '项目主管'
+export const DEFAULT_RESEARCHER_NAME = '研究员'
+export const DEFAULT_ENGINEER_NAME = '执行工程师'
 
 export const LEAD_DENIED_TOOLS = [
   'subagent',
@@ -530,9 +530,9 @@ export const LEAD_DENIED_TOOLS = [
   'write',
   'edit',
   'str_replace_editor',
-] as const;
+] as const
 
-export const ONTOLOGY_DOMAIN_PROJECT_DELIVERY = 'project-delivery';
+export const ONTOLOGY_DOMAIN_PROJECT_DELIVERY = 'project-delivery'
 
 /** Public tool names owned by @ea/host. Keep in sync with the host registry. */
 export const EA_TOOL_NAMES = [
@@ -564,5 +564,5 @@ export const EA_TOOL_NAMES = [
   'ontology_action',
   'approval_request',
   'notify_user',
-] as const;
-export type EaToolName = (typeof EA_TOOL_NAMES)[number];
+] as const
+export type EaToolName = (typeof EA_TOOL_NAMES)[number]

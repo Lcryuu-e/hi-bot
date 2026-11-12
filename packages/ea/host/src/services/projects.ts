@@ -1,69 +1,69 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   ProjectSchema,
   type Bot,
   type Project,
   type ProjectCreate,
   type ProjectPatch,
-} from '@ea/shared';
-import type { CordisContextLike, WorkspaceRegistryLike } from '../dsh.ts';
-import { makeId, nowIso, type EnterpriseStore } from '../store.ts';
-import type { AgentOrchestrator } from './agents.ts';
-import type { AuditService, ProjectMemoryService } from './memory.ts';
+} from '@ea/shared'
+import type { CordisContextLike, WorkspaceRegistryLike } from '../dsh.ts'
+import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
+import type { AgentOrchestrator } from './agents.ts'
+import type { AuditService, ProjectMemoryService } from './memory.ts'
 
 export interface ProjectServiceOptions {
-  ctx: CordisContextLike;
-  store: EnterpriseStore;
-  orchestrator: AgentOrchestrator;
-  memory: ProjectMemoryService;
-  audit: AuditService;
-  log?: (...args: unknown[]) => void;
+  ctx: CordisContextLike
+  store: EnterpriseStore
+  orchestrator: AgentOrchestrator
+  memory: ProjectMemoryService
+  audit: AuditService
+  log?: (...args: unknown[]) => void
 }
 
 export class ProjectService {
-  private readonly ctx: CordisContextLike;
-  private readonly store: EnterpriseStore;
-  private readonly orchestrator: AgentOrchestrator;
-  private readonly memory: ProjectMemoryService;
-  private readonly audit: AuditService;
-  private readonly log: (...args: unknown[]) => void;
+  private readonly ctx: CordisContextLike
+  private readonly store: EnterpriseStore
+  private readonly orchestrator: AgentOrchestrator
+  private readonly memory: ProjectMemoryService
+  private readonly audit: AuditService
+  private readonly log: (...args: unknown[]) => void
 
   constructor(options: ProjectServiceOptions) {
-    this.ctx = options.ctx;
-    this.store = options.store;
-    this.orchestrator = options.orchestrator;
-    this.memory = options.memory;
-    this.audit = options.audit;
-    this.log = options.log ?? (() => {});
+    this.ctx = options.ctx
+    this.store = options.store
+    this.orchestrator = options.orchestrator
+    this.memory = options.memory
+    this.audit = options.audit
+    this.log = options.log ?? (() => {})
   }
 
   list(): Project[] {
-    return this.store.listProjects().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return this.store.listProjects().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
 
   get(id: string): Project | undefined {
-    return this.store.getProject(id);
+    return this.store.getProject(id)
   }
 
   members(project: Project): Bot[] {
-    const ids = new Set([project.leadBotId, ...project.memberBotIds]);
+    const ids = new Set([project.leadBotId, ...project.memberBotIds])
     return [...ids]
-      .map((id) => this.store.getBot(id))
-      .filter((bot): bot is Bot => Boolean(bot));
+      .map(id => this.store.getBot(id))
+      .filter((bot): bot is Bot => Boolean(bot))
   }
 
   async create(input: ProjectCreate, actor: 'user' | 'lead' = 'lead'): Promise<Project> {
-    const lead = this.store.getLeadBot();
-    if (!lead) throw new Error('No lead bot configured');
-    const id = makeId('proj');
-    const workspacePath = join(this.store.paths.projectsDir, id);
-    mkdirSync(workspacePath, { recursive: true });
-    mkdirSync(join(workspacePath, 'artifacts'), { recursive: true });
-    const memberBotIds = (input.memberBotIds ?? this.store.listBots().filter((bot) => bot.kind === 'worker').map((bot) => bot.id)).filter(
-      (botId) => botId !== lead.id && Boolean(this.store.getBot(botId)),
-    );
-    const now = nowIso();
+    const lead = this.store.getLeadBot()
+    if (!lead) throw new Error('No lead bot configured')
+    const id = makeId('proj')
+    const workspacePath = join(this.store.paths.projectsDir, id)
+    mkdirSync(workspacePath, { recursive: true })
+    mkdirSync(join(workspacePath, 'artifacts'), { recursive: true })
+    const memberBotIds = (input.memberBotIds ?? this.store.listBots().filter(bot => bot.kind === 'worker').map(bot => bot.id)).filter(
+      botId => botId !== lead.id && Boolean(this.store.getBot(botId)),
+    )
+    const now = nowIso()
     const project = ProjectSchema.parse({
       id,
       name: input.name,
@@ -78,23 +78,23 @@ export class ProjectService {
       createdBy: actor,
       createdAt: now,
       updatedAt: now,
-    });
-    this.store.createProject(project);
-    this.memory.ensureProjectFiles(project);
+    })
+    this.store.createProject(project)
+    this.memory.ensureProjectFiles(project)
 
     // Register the project directory as a DSH Workspace so sessions group under it.
-    const registry = this.workspaceRegistry();
+    const registry = this.workspaceRegistry()
     if (registry) {
       try {
-        await registry.create(workspacePath, project.name);
+        await registry.create(workspacePath, project.name)
       } catch (error) {
-        this.log('workspace registration failed', workspacePath, error);
+        this.log('workspace registration failed', workspacePath, error)
       }
     }
 
     try {
-      const { sessionId } = await this.orchestrator.ensureProjectLead(project);
-      this.store.updateProject(project.id, { status: 'active' });
+      const { sessionId } = await this.orchestrator.ensureProjectLead(project)
+      this.store.updateProject(project.id, { status: 'active' })
       this.store.appendMessage({
         id: makeId('msg'),
         projectId: project.id,
@@ -102,9 +102,9 @@ export class ProjectService {
         content: `项目已创建（主 Bot 会话 ${sessionId}）。项目内用户消息只由主 Bot 承接。`,
         createdAt: now,
         updatedAt: now,
-      });
+      })
     } catch (error) {
-      this.log('project lead session failed', error);
+      this.log('project lead session failed', error)
       this.store.appendMessage({
         id: makeId('msg'),
         projectId: project.id,
@@ -112,7 +112,7 @@ export class ProjectService {
         content: `项目已创建，但主 Bot 会话初始化失败：${error instanceof Error ? error.message : String(error)}。请检查模型配置后重试。`,
         createdAt: now,
         updatedAt: now,
-      });
+      })
     }
 
     this.audit.append({
@@ -122,32 +122,32 @@ export class ProjectService {
       action: 'project.create',
       decision: 'executed',
       result: project.name,
-    });
-    return this.store.getProject(project.id) ?? project;
+    })
+    return this.store.getProject(project.id) ?? project
   }
 
   async update(project: Project, patch: ProjectPatch): Promise<Project> {
-    const next = this.store.updateProject(project.id, patch);
-    if (!next) throw new Error('Project not found');
+    const next = this.store.updateProject(project.id, patch)
+    if (!next) throw new Error('Project not found')
     if (patch.name) {
-      const registry = this.workspaceRegistry();
+      const registry = this.workspaceRegistry()
       try {
-        const workspaces = registry?.list?.() ?? [];
-        const workspace = workspaces.find((item) => item.path === project.workspacePath || item.directory === project.workspacePath);
-        await workspace?.setTitle?.(patch.name);
+        const workspaces = registry?.list?.() ?? []
+        const workspace = workspaces.find(item => item.path === project.workspacePath || item.directory === project.workspacePath)
+        await workspace?.setTitle?.(patch.name)
       } catch {
         // Non-fatal: the product title is authoritative.
       }
-      this.memory.ensureProjectFiles(next);
+      this.memory.ensureProjectFiles(next)
     }
-    return next;
+    return next
   }
 
   private workspaceRegistry(): WorkspaceRegistryLike | undefined {
     try {
-      return this.ctx.get?.('workspaceRegistry') as WorkspaceRegistryLike | undefined;
+      return this.ctx.get?.('workspaceRegistry') as WorkspaceRegistryLike | undefined
     } catch {
-      return undefined;
+      return undefined
     }
   }
 }

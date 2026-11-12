@@ -5,43 +5,43 @@
  * The panel reads the Bot from the Host and renders routines and library files
  * read-only except for the routine toggles, which write back through the Host.
  */
-import { useMemo, useState, type ReactNode } from 'react';
-import type { Bot, BotRoutine } from '@ea/shared';
-import { botsApi } from '../api.ts';
-import { useApiData } from '../data.ts';
+import { useMemo, useState, type ReactNode } from 'react'
+import type { Bot, BotRoutine } from '@ea/shared'
+import { botsApi } from '../api.ts'
+import { useApiData } from '../data.ts'
 
 /** Props supplied by the right Sidebar tab body registration. */
 export interface BotProfilePanelProps {
-  readonly botId: string;
+  readonly botId: string
 }
 
 const GROUP_LABELS: Readonly<Record<'role' | 'work' | 'constraint', string>> = {
   role: '岗位要求',
   work: '工作说明',
   constraint: '约束',
-};
+}
 
 function formatUpdated(iso: string | undefined): string {
-  if (iso === undefined || iso === '') return '未标注时间';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '未标注时间';
-  const month = `${date.getMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getDate()}`.padStart(2, '0');
-  return `${month}-${day}`;
+  if (iso === undefined || iso === '') return '未标注时间'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '未标注时间'
+  const month = `${date.getMonth() + 1}`.padStart(2, '0')
+  const day = `${date.getDate()}`.padStart(2, '0')
+  return `${month}-${day}`
 }
 
 function avatarTone(seed: string): string {
-  const tones = ['#2ee59d', '#7b61ff', '#3d8bff', '#f2a63b', '#e05c7a', '#48c7d8'];
-  let hash = 0;
-  for (const char of seed) hash = (hash * 31 + char.codePointAt(0)!) % 997;
-  return tones[hash % tones.length] as string;
+  const tones = ['#2ee59d', '#7b61ff', '#3d8bff', '#f2a63b', '#e05c7a', '#48c7d8']
+  let hash = 0
+  for (const char of seed) hash = (hash * 31 + char.codePointAt(0)!) % 997
+  return tones[hash % tones.length] as string
 }
 
 /** One routine row with its enable switch. */
 function RoutineRow({ routine, onToggle, pending }: {
-  routine: BotRoutine;
-  onToggle: (next: boolean) => void;
-  pending: boolean;
+  routine: BotRoutine
+  onToggle: (next: boolean) => void
+  pending: boolean
 }): ReactNode {
   return (
     <div className="ea-bot-routine">
@@ -64,38 +64,38 @@ function RoutineRow({ routine, onToggle, pending }: {
         <span className="ea-switch-knob" />
       </button>
     </div>
-  );
+  )
 }
 
 /** The two-tab Bot profile body. */
 export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
-  const [tab, setTab] = useState<'detail' | 'library'>('detail');
-  const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined);
-  const [error, setError] = useState<string | undefined>(undefined);
-  const botRes = useApiData<Bot>(`ea:bot:${botId}`, () => botsApi.get(botId), { cacheMs: 4_000, pollMs: 10_000 });
-  const bot = botRes.data;
+  const [tab, setTab] = useState<'detail' | 'library'>('detail')
+  const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
+  const [error, setError] = useState<string | undefined>(undefined)
+  const botRes = useApiData<Bot>(`ea:bot:${botId}`, () => botsApi.get(botId), { cacheMs: 4_000, pollMs: 10_000 })
+  const bot = botRes.data
 
   const grouped = useMemo(() => {
-    const groups: Record<'role' | 'work' | 'constraint', Bot['library']> = { role: [], work: [], constraint: [] };
-    for (const file of bot?.library ?? []) groups[file.group].push(file);
-    return groups;
-  }, [bot]);
+    const groups: Record<'role' | 'work' | 'constraint', Bot['library']> = { role: [], work: [], constraint: [] }
+    for (const file of bot?.library ?? []) groups[file.group].push(file)
+    return groups
+  }, [bot])
 
   const toggleRoutine = async (routine: BotRoutine, next: boolean): Promise<void> => {
-    setPendingRoutine(routine.id);
-    setError(undefined);
+    setPendingRoutine(routine.id)
+    setError(undefined)
     try {
-      await botsApi.updateRoutine(botId, routine.id, { enabled: next });
-      botRes.refresh();
+      await botsApi.updateRoutine(botId, routine.id, { enabled: next })
+      botRes.refresh()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
-      setPendingRoutine(undefined);
+      setPendingRoutine(undefined)
     }
-  };
+  }
 
   if (bot === undefined) {
-    return <div className="ea-bot-panel ea-bot-panel-empty">{botRes.loading ? '加载中…' : '未找到该机器人'}</div>;
+    return <div className="ea-bot-panel ea-bot-panel-empty">{botRes.loading ? '加载中…' : '未找到该机器人'}</div>
   }
 
   return (
@@ -128,12 +128,12 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
           </div>
           <div className="ea-bot-routines">
             {bot.routines.length === 0 ? <div className="ea-bot-muted">暂无例行任务</div> : null}
-            {bot.routines.map((routine) => (
+            {bot.routines.map(routine => (
               <RoutineRow
                 key={routine.id}
                 routine={routine}
                 pending={pendingRoutine === routine.id}
-                onToggle={(next) => { void toggleRoutine(routine, next); }}
+                onToggle={(next) => { void toggleRoutine(routine, next) }}
               />
             ))}
           </div>
@@ -150,10 +150,10 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
             <input type="search" placeholder="搜索资料…" aria-label="搜索资料" />
             <button type="button" className="ea-bot-search-add" aria-label="新增资料">＋</button>
           </div>
-          {(['role', 'work', 'constraint'] as const).map((group) => (
+          {(['role', 'work', 'constraint'] as const).map(group => (
             <div className="ea-bot-library-group" key={group}>
               <div className="ea-bot-section-head"><span>{GROUP_LABELS[group]}</span><span className="ea-bot-muted">{grouped[group].length} 份</span></div>
-              {grouped[group].map((file) => (
+              {grouped[group].map(file => (
                 <div className="ea-bot-file" key={file.id}>
                   <span className="ea-bot-file-icon" aria-hidden="true">▤</span>
                   <span className="ea-bot-file-body">
@@ -169,5 +169,5 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
         </div>
       )}
     </div>
-  );
+  )
 }

@@ -45,4 +45,4 @@ export const handoffStyles = String.raw`
   background: transparent; border-radius: 8px; padding: 3px 9px; font-size: 11.5px;
   color: var(--dsw-alias-label-secondary, #5b6470); cursor: pointer;
 }
-`;
+`

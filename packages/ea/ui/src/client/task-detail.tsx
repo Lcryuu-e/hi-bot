@@ -1,10 +1,10 @@
 /** Task detail body shared by the project task drawer and the bots page task drawer. */
-import { useMemo, useState, type ReactNode } from 'react';
-import type { Feedback, Project, Task } from '@ea/shared';
-import { projectsApi, tasksApi } from './api.ts';
-import { errorText } from './api.ts';
-import { relativeTime, shortId, useMutate } from './data.ts';
-import { useToast } from './toast.ts';
+import { useMemo, useState, type ReactNode } from 'react'
+import type { Feedback, Project, Task } from '@ea/shared'
+import { projectsApi, tasksApi } from './api.ts'
+import { errorText } from './api.ts'
+import { relativeTime, shortId, useMutate } from './data.ts'
+import { useToast } from './toast.ts'
 import {
   ApprovalStatusBadge,
   Badge,
@@ -22,9 +22,9 @@ import {
   TextArea,
   TextInput,
   TimeAgo,
-} from './components.ts';
+} from './components.ts'
 
-type ControlMode = 'interrupt' | 'steer' | 'revise' | 'reassign' | null;
+type ControlMode = 'interrupt' | 'steer' | 'revise' | 'reassign' | null
 
 const STATUS_OPTIONS = [
   { value: 'todo', label: '待办' },
@@ -35,7 +35,7 @@ const STATUS_OPTIONS = [
   { value: 'done', label: '已完成' },
   { value: 'failed', label: '失败' },
   { value: 'cancelled', label: '已取消' },
-];
+]
 
 export function TaskDetailContent({
   task,
@@ -46,92 +46,92 @@ export function TaskDetailContent({
   degraded = false,
   onRefresh,
 }: {
-  task: Task;
-  project?: Project;
-  members: Array<{ id: string; name: string; kind: 'lead' | 'worker' }>;
-  feedbacks: Feedback[];
-  readOnly?: boolean;
-  degraded?: boolean;
-  onRefresh?: () => void;
+  task: Task
+  project?: Project
+  members: Array<{ id: string; name: string; kind: 'lead' | 'worker' }>
+  feedbacks: Feedback[]
+  readOnly?: boolean
+  degraded?: boolean
+  onRefresh?: () => void
 }): ReactNode {
-  const toast = useToast();
-  const { pending, run } = useMutate();
-  const [mode, setMode] = useState<ControlMode>(null);
-  const [error, setError] = useState<string | undefined>();
+  const toast = useToast()
+  const { pending, run } = useMutate()
+  const [mode, setMode] = useState<ControlMode>(null)
+  const [error, setError] = useState<string | undefined>()
 
   // control form state
-  const [reason, setReason] = useState('用户要求停止');
-  const [clearInbox, setClearInbox] = useState(false);
-  const [steerText, setSteerText] = useState('');
-  const [reviseBrief, setReviseBrief] = useState(task.brief);
-  const [reviseAcceptance, setReviseAcceptance] = useState(task.acceptance.join('\n'));
-  const [reviseMessage, setReviseMessage] = useState('');
-  const [reassignTo, setReassignTo] = useState(task.assigneeBotId ?? members[0]?.id ?? '');
+  const [reason, setReason] = useState('用户要求停止')
+  const [clearInbox, setClearInbox] = useState(false)
+  const [steerText, setSteerText] = useState('')
+  const [reviseBrief, setReviseBrief] = useState(task.brief)
+  const [reviseAcceptance, setReviseAcceptance] = useState(task.acceptance.join('\n'))
+  const [reviseMessage, setReviseMessage] = useState('')
+  const [reassignTo, setReassignTo] = useState(task.assigneeBotId ?? members[0]?.id ?? '')
 
-  const taskFeedback = useMemo(() => feedbacks.filter((item) => item.taskId === task.id), [feedbacks, task.id]);
-  const assignee = members.find((member) => member.id === task.assigneeBotId);
-  const controlsDisabled = readOnly || degraded;
+  const taskFeedback = useMemo(() => feedbacks.filter(item => item.taskId === task.id), [feedbacks, task.id])
+  const assignee = members.find(member => member.id === task.assigneeBotId)
+  const controlsDisabled = readOnly || degraded
 
   const close = () => {
-    setMode(null);
-    setError(undefined);
-  };
+    setMode(null)
+    setError(undefined)
+  }
 
   const after = (message: string) => {
-    toast.push('ok', message);
-    close();
-    onRefresh?.();
-  };
+    toast.push('ok', message)
+    close()
+    onRefresh?.()
+  }
 
   const submitInterrupt = () =>
     run('interrupt', () => tasksApi.interrupt(task.id, { reason, clearInbox }), {
-      onSuccess: (updated) => after(`任务已停止（${updated.status}）`),
-      onError: (message) => setError(message),
-    });
+      onSuccess: updated => after(`任务已停止（${updated.status}）`),
+      onError: message => setError(message),
+    })
 
   const submitSteer = () =>
     run('steer', () => tasksApi.steer(task.id, { message: steerText.trim(), actor: 'user' }), {
       onSuccess: () => {
-        setSteerText('');
-        after('追加指令已发送，Host 会转达给负责的工作 Bot');
+        setSteerText('')
+        after('追加指令已发送，Host 会转达给负责的工作 Bot')
       },
-      onError: (message) => setError(message),
-    });
+      onError: message => setError(message),
+    })
 
   const submitRevise = () =>
     run('revise', () => tasksApi.revise(task.id, {
       brief: reviseBrief.trim() || undefined,
-      acceptance: reviseAcceptance.split('\n').map((line) => line.trim()).filter(Boolean),
+      acceptance: reviseAcceptance.split('\n').map(line => line.trim()).filter(Boolean),
       message: reviseMessage.trim() || undefined,
       actor: 'user',
     }), {
       onSuccess: () => after('任务书已修订，历史修订已保留'),
-      onError: (message) => setError(message),
-    });
+      onError: message => setError(message),
+    })
 
   const submitReassign = () =>
     run('reassign', () => tasksApi.reassign(task.id, reassignTo), {
-      onSuccess: (updated) => after(`已重派给 ${members.find((member) => member.id === updated.assigneeBotId)?.name ?? updated.assigneeBotId}`),
-      onError: (message) => setError(message),
-    });
+      onSuccess: updated => after(`已重派给 ${members.find(member => member.id === updated.assigneeBotId)?.name ?? updated.assigneeBotId}`),
+      onError: message => setError(message),
+    })
 
   const submitStatus = (status: string) =>
     run('status', () => tasksApi.patch(task.id, { status: status as Task['status'] }), {
       onSuccess: (updated) => {
-        toast.push('ok', `任务状态已更新为 ${updated.status}`);
-        onRefresh?.();
+        toast.push('ok', `任务状态已更新为 ${updated.status}`)
+        onRefresh?.()
       },
-      onError: (message) => toast.push('err', message),
-    });
+      onError: message => toast.push('err', message),
+    })
 
   const ack = (feedback: Feedback) =>
     run(`ack-${feedback.id}`, () => projectsApi.ackFeedback(task.projectId, feedback.id), {
       onSuccess: () => {
-        toast.push('ok', '反馈已标记处理');
-        onRefresh?.();
+        toast.push('ok', '反馈已标记处理')
+        onRefresh?.()
       },
-      onError: (message) => toast.push('err', message),
-    });
+      onError: message => toast.push('err', message),
+    })
 
   return (
     <div className="ea-task-detail">
@@ -165,23 +165,23 @@ export function TaskDetailContent({
       ) : (
         <div className="ea-control-panel">
           <div className="ea-control-buttons">
-            <button className={`ea-btn ea-btn-sm${mode === 'interrupt' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'interrupt' ? null : 'interrupt'); setError(undefined); }}>
+            <button className={`ea-btn ea-btn-sm${mode === 'interrupt' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'interrupt' ? null : 'interrupt'); setError(undefined) }}>
               停止任务
             </button>
-            <button className={`ea-btn ea-btn-sm${mode === 'steer' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'steer' ? null : 'steer'); setError(undefined); }}>
+            <button className={`ea-btn ea-btn-sm${mode === 'steer' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'steer' ? null : 'steer'); setError(undefined) }}>
               追加指令
             </button>
-            <button className={`ea-btn ea-btn-sm${mode === 'revise' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'revise' ? null : 'revise'); setError(undefined); }}>
+            <button className={`ea-btn ea-btn-sm${mode === 'revise' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'revise' ? null : 'revise'); setError(undefined) }}>
               改任务书
             </button>
-            <button className={`ea-btn ea-btn-sm${mode === 'reassign' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'reassign' ? null : 'reassign'); setError(undefined); }}>
+            <button className={`ea-btn ea-btn-sm${mode === 'reassign' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'reassign' ? null : 'reassign'); setError(undefined) }}>
               重派
             </button>
             <div className="ea-control-status">
               <span className="ea-muted">状态</span>
               <Select
                 value={task.status}
-                onChange={(value) => { if (value !== task.status) void submitStatus(value); }}
+                onChange={(value) => { if (value !== task.status) void submitStatus(value) }}
                 options={STATUS_OPTIONS}
                 disabled={pending === 'status'}
               />
@@ -246,7 +246,7 @@ export function TaskDetailContent({
                 <Select
                   value={reassignTo}
                   onChange={setReassignTo}
-                  options={members.map((member) => ({ value: member.id, label: `${member.name}（${member.kind === 'lead' ? '主 Bot' : '工作 Bot'}）` }))}
+                  options={members.map(member => ({ value: member.id, label: `${member.name}（${member.kind === 'lead' ? '主 Bot' : '工作 Bot'}）` }))}
                 />
               </Field>
               <div className="ea-control-actions">
@@ -284,7 +284,7 @@ export function TaskDetailContent({
         <section className="ea-task-section">
           <h3 className="ea-task-section-title">依赖任务</h3>
           <div className="ea-chip-row">
-            {task.dependsOn.map((id) => (
+            {task.dependsOn.map(id => (
               <span className="ea-chip ea-mono" key={id}>{shortId(id)}</span>
             ))}
           </div>
@@ -300,13 +300,13 @@ export function TaskDetailContent({
             {task.result.evidence.length > 0 ? (
               <div className="ea-result-list">
                 <span className="ea-field-label">证据</span>
-                {task.result.evidence.map((item) => <code className="ea-code" key={item}>{item}</code>)}
+                {task.result.evidence.map(item => <code className="ea-code" key={item}>{item}</code>)}
               </div>
             ) : null}
             {task.result.artifacts.length > 0 ? (
               <div className="ea-result-list">
                 <span className="ea-field-label">产物</span>
-                {task.result.artifacts.map((item) => <code className="ea-code" key={item}>{item}</code>)}
+                {task.result.artifacts.map(item => <code className="ea-code" key={item}>{item}</code>)}
               </div>
             ) : null}
             {task.result.completedAt ? <div className="ea-muted">完成于 <TimeAgo iso={task.result.completedAt} /></div> : null}
@@ -320,7 +320,7 @@ export function TaskDetailContent({
           <p className="ea-muted">还没有该任务的执行反馈。工作 Bot 的进展 / 交付 / 阻塞会出现在这里和项目时间线。</p>
         ) : (
           <div className="ea-feedback-list">
-            {taskFeedback.map((item) => (
+            {taskFeedback.map(item => (
               <article className="ea-feedback-card" key={item.id}>
                 <header className="ea-feedback-head">
                   <FeedbackKindBadge kind={item.kind} />
@@ -331,7 +331,7 @@ export function TaskDetailContent({
                 <div className="ea-feedback-content">{item.content}</div>
                 {item.evidence.length > 0 ? (
                   <div className="ea-chip-row">
-                    {item.evidence.map((evidence) => <code className="ea-code" key={evidence}>{evidence}</code>)}
+                    {item.evidence.map(evidence => <code className="ea-code" key={evidence}>{evidence}</code>)}
                   </div>
                 ) : null}
                 {!readOnly && !degraded && item.status !== 'handled' && item.status !== 'closed' ? (
@@ -349,7 +349,7 @@ export function TaskDetailContent({
         <section className="ea-task-section">
           <h3 className="ea-task-section-title">修订历史</h3>
           <div className="ea-timeline-mini">
-            {[...task.revisions].reverse().map((revision) => (
+            {[...task.revisions].reverse().map(revision => (
               <div className="ea-revision" key={revision.id}>
                 <div className="ea-revision-head">
                   <Badge tone={revision.actor === 'user' ? 'info' : 'default'}>{revision.actor === 'user' ? '用户' : '主 Bot'}</Badge>
@@ -371,7 +371,7 @@ export function TaskDetailContent({
         <section className="ea-task-section">
           <h3 className="ea-task-section-title">任务产物</h3>
           <div className="ea-chip-row">
-            {task.artifacts.map((item) => <code className="ea-code" key={item}>{item}</code>)}
+            {task.artifacts.map(item => <code className="ea-code" key={item}>{item}</code>)}
           </div>
         </section>
       ) : null}
@@ -386,12 +386,12 @@ export function TaskDetailContent({
             { key: 'session', label: '会话', value: task.sessionId ?? '—', mono: true },
             { key: 'created', label: '创建', value: `${relativeTime(task.createdAt)}（${task.createdBy === 'user' ? '用户' : '主 Bot'}）` },
             { key: 'updated', label: '更新', value: relativeTime(task.updatedAt) },
-            { key: 'approvals', label: '关联审批', value: task.approvals.length === 0 ? '—' : task.approvals.map((id) => <span className="ea-chip ea-mono" key={id}>{shortId(id)}</span>) },
+            { key: 'approvals', label: '关联审批', value: task.approvals.length === 0 ? '—' : task.approvals.map(id => <span className="ea-chip ea-mono" key={id}>{shortId(id)}</span>) },
           ]}
         />
       </section>
     </div>
-  );
+  )
 }
 
 /** Compact feedback preview used in overview / bot pages. */
@@ -405,9 +405,9 @@ export function FeedbackMini({ item }: { item: Feedback }): ReactNode {
       </div>
       <div className="ea-feedback-content">{item.content}</div>
     </div>
-  );
+  )
 }
 
 export function ApprovalInlineStatus({ status }: { status?: string }): ReactNode {
-  return <ApprovalStatusBadge status={status} />;
+  return <ApprovalStatusBadge status={status} />
 }

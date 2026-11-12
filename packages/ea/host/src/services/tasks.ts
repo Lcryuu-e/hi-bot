@@ -164,6 +164,34 @@ export class TaskService {
     const { sessionId } = await this.orchestrator.sendTask(project, updated)
     const withSession = this.store.updateTask(project.id, taskId, { sessionId }) ?? updated
     this.event(project, withSession, 'task.assign', actor, { botId, sessionId })
+    // The two handoff stages the project timeline shows: the lead's dispatch, then
+    // the worker's takeover. Both are informational records on the lead Session.
+    const running = this.list(project).filter(item => item.status === 'running').length
+    await this.orchestrator.recordHandoff(project, {
+      id: `handoff-${task.id}-dispatch`,
+      kind: 'dispatch',
+      fromBotId: project.leadBotId,
+      toBotId: bot.id,
+      agentName: bot.name,
+      title: task.title,
+      summary: task.brief.split('\n')[0]?.slice(0, 160) ?? '',
+      status: 'running',
+      taskId: task.id,
+      childSessionId: sessionId,
+      dispatchedCount: Math.max(running, 1),
+    })
+    await this.orchestrator.recordHandoff(project, {
+      id: `handoff-${task.id}-accepted`,
+      kind: 'accepted',
+      fromBotId: project.leadBotId,
+      toBotId: bot.id,
+      agentName: bot.name,
+      title: task.title,
+      summary: `${bot.name} 已接管「${task.title}」`,
+      status: 'running',
+      taskId: task.id,
+      childSessionId: sessionId,
+    })
     this.audit.append({
       actorType: actor === 'user' ? 'user' : 'bot',
       projectId: project.id,
@@ -350,6 +378,24 @@ export class TaskService {
       )
     } else {
       await this.orchestrator.notifyLead(project, `[任务完成] ${task.title}：${result.summary}`, { wake: true, source: 'ea-task-result' })
+    }
+    if (bot) {
+      await this.orchestrator.recordHandoff(project, {
+        id: `handoff-${task.id}-delivered`,
+        kind: 'delivered',
+        fromBotId: project.leadBotId,
+        toBotId: bot.id,
+        agentName: bot.name,
+        title: task.title,
+        summary: result.summary || result.output.slice(0, 200),
+        status: result.status === 'failed' ? 'failed' : 'done',
+        taskId,
+        childSessionId: task.sessionId,
+        artifacts: (result.artifacts ?? []).map(artifactPath => ({
+          name: artifactPath.split('/').pop() ?? artifactPath,
+          path: artifactPath,
+        })),
+      })
     }
     this.audit.append({
       actorType: 'bot',

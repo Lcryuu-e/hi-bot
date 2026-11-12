@@ -21,6 +21,7 @@ import type {
   UserMessageInput,
 } from '../dsh.ts'
 import { makeId, nowIso, type EnterpriseStore, type SessionLink } from '../store.ts'
+import { appendHandoff, type EaHandoffData } from '../handoff.ts'
 import type { ProjectMemoryService } from './memory.ts'
 
 export interface OrchestratorOptions {
@@ -577,6 +578,24 @@ export class AgentOrchestrator {
       else agent.inject?.(input)
     } catch (error) {
       this.log('lead notification failed', error)
+    }
+  }
+
+  /**
+   * Record one Bot handoff on the project lead Session.
+   *
+   * The record is durable and purely informational: readers that do not know it
+   * skip it, so a handoff never changes what the model sees. A project whose
+   * lead Session cannot be reached loses the card, never the task.
+   * @param project - project the handoff belongs to.
+   * @param payload - handoff stage, parties, summary, and artifacts.
+   */
+  async recordHandoff(project: Project, payload: Omit<EaHandoffData, 'at'> & { at?: string }): Promise<void> {
+    try {
+      const { agent } = await this.ensureProjectLead(project)
+      appendHandoff(agent.session, { ...payload, at: payload.at ?? nowIso() })
+    } catch (error) {
+      this.log('handoff record failed', error)
     }
   }
 

@@ -65,12 +65,23 @@ export function handoffOf(event: SessionEvent): EaHandoffData | undefined {
   return data as EaHandoffData
 }
 
+/** The part of a Session a handoff write needs. */
+export interface HandoffSession {
+  append?: (type: string, data: unknown) => unknown
+}
+
 /**
  * Append one handoff record to a Session.
+ *
+ * `appendPluginRecord` commits an `ignorable: true` record, so this write is the
+ * one the browser reads back: no separate store and no persistence catalog
+ * entry.
  * @param session - project lead Session receiving the record.
  * @param data - handoff payload.
- * @returns the committed record's sequence number.
+ * @returns the committed record's sequence number, or undefined when the
+ *   Session cannot take records.
  */
-export function appendHandoff(session: Session, data: EaHandoffData): number {
-  return appendPluginRecord(session, HANDOFF_RECORD, data)
+export function appendHandoff(session: HandoffSession, data: EaHandoffData): number | undefined {
+  if (session.append === undefined) return undefined
+  return appendPluginRecord(session as unknown as Session, HANDOFF_RECORD, data)
 }

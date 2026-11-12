@@ -39,6 +39,8 @@ export interface SessionLike {
   id: string
   header?: SessionHeaderLike
   events?: readonly unknown[]
+  /** Commit one ignorable plugin record; absent on a stub Session. */
+  append?: (type: string, data: unknown) => unknown
 }
 
 export type AgentStatusLike = 'idle' | 'running'

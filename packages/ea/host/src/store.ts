@@ -421,7 +421,11 @@ export class EnterpriseStore {
   listTasks(projectId: string): Task[] {
     this.init()
     if (!this.tasks.has(projectId)) {
-      this.tasks.set(projectId, readJsonl<Task>(this.tasksFile(projectId)))
+      // The task file is an append-only fact log: updates append a new row, so
+      // the loaded list keeps only the last record per task id.
+      const latest = new Map<string, Task>()
+      for (const row of readJsonl<Task>(this.tasksFile(projectId))) latest.set(row.id, row)
+      this.tasks.set(projectId, [...latest.values()])
     }
     return [...(this.tasks.get(projectId) ?? [])]
   }

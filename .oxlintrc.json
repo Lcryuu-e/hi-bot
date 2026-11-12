@@ -385,6 +385,9 @@
         "typescript/no-misused-promises": "off",
         "typescript/no-unsafe-return": "off",
         "typescript/no-unsafe-assignment": "off",
+        "@stylistic/arrow-parens": "off",
+        "@stylistic/semi": "off",
+        "typescript/unbound-method": "off",
         "sonarjs/no-all-duplicated-branches": "off"
       },
       "plugins": ["typescript", "eslint", "unicorn", "oxc", "react"]

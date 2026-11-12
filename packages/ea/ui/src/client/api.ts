@@ -262,6 +262,13 @@ export const projectsApi = {
   ackFeedback: (id: string, feedbackId: string) =>
     post<Feedback>(`/api/projects/${enc(id)}/feedback/${enc(feedbackId)}/ack`, {}),
   approvals: async (id: string) => normalizeList(await get<ListResponse<Approval>>(`/api/projects/${enc(id)}/approvals`)),
+  /** Sessions that belong to one project, newest last, for the project tree. */
+  sessions: async (id: string) => {
+    const response = await get<{ items: Array<{ sessionId: string; botId: string; kind: string; taskId: string | null; createdAt: string }> }>(
+      `/api/projects/${enc(id)}/sessions`,
+    );
+    return response.items;
+  },
 }
 
 /* ------------------------------------------------------------------ */

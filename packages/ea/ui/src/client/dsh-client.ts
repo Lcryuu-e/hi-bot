@@ -44,8 +44,8 @@ export interface SessionsLike {
  * uses. `sessions.open` is deliberately not a fallback — it selects a Session
  * without navigating the Workspace, which leaves the conversation off-screen.
  */
-export function openSession(ctx: ClientContext, sessionId: string): void {
-  const uiWorkspace = (ctx as { uiWorkspace?: UiWorkspaceLike }).uiWorkspace
-    ?? (ctx.get?.('uiWorkspace') as UiWorkspaceLike | undefined)
+export function openSession(ctx: unknown, sessionId: string): void {
+  const source = ctx as { uiWorkspace?: UiWorkspaceLike; get?: (name: string) => unknown }
+  const uiWorkspace = source.uiWorkspace ?? (source.get?.('uiWorkspace') as UiWorkspaceLike | undefined)
   uiWorkspace?.openSession?.(sessionId)
 }

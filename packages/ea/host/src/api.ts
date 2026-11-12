@@ -302,6 +302,23 @@ async function route(
         sendJson(res, 200, { items: deps.projects.members(project) })
         return
       }
+      // The project tree lists the project's own Sessions with their timestamps;
+      // the sidebar renders them under the project instead of a flat Session list.
+      if (segments.length === 4 && segments[3] === 'sessions' && method === 'GET') {
+        const links = deps.store
+          .listSessionLinks()
+          .filter((link) => link.projectId === project.id)
+        sendJson(res, 200, {
+          items: links.map((link) => ({
+            sessionId: link.sessionId,
+            botId: link.botId,
+            kind: link.kind,
+            taskId: link.taskId ?? null,
+            createdAt: link.createdAt,
+          })),
+        })
+        return
+      }
       if (segments.length === 4 && segments[3] === 'tasks') {
         if (method === 'GET') {
           sendJson(res, 200, { items: deps.tasks.list(project) })

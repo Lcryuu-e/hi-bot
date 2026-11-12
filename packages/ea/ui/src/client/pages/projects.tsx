@@ -28,6 +28,7 @@ import {
   TimeAgo,
 } from '../components.ts'
 import { PlusIcon, ProjectsIcon, RefreshIcon } from '../icons.ts'
+import { useEaNavigation } from '../navigation.ts'
 import { ProjectDetailPage } from './project-detail.ts'
 
 const STATUS_FILTERS: Array<{ key: string; label: string }> = [
@@ -41,6 +42,7 @@ const STATUS_FILTERS: Array<{ key: string; label: string }> = [
 
 export function ProjectsPanel(): ReactNode {
   const toast = useToast()
+  const navigation = useEaNavigation()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [scope, setScope] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -65,6 +67,16 @@ export function ProjectsPanel(): ReactNode {
     })
   }, [projects.data, query, status, scope])
 
+  // Opening a project moves the shell to the second level, so the sidebar shows
+  // the project tree and the conversation column keeps its width. Without the
+  // shell face (a panel rendered on its own) the panel keeps the old behavior.
+  const openProject = (projectId: string): void => {
+    if (navigation !== undefined) {
+      navigation.openProject(projectId)
+      return
+    }
+    setSelectedId(projectId)
+  }
   if (selectedId) {
     return (
       <ProjectDetailPage
@@ -147,7 +159,7 @@ export function ProjectsPanel(): ReactNode {
             const approvals = openApprovals.get(project.id) ?? project.summaries.openApprovals
             return (
               <Card className="ea-project-card" key={project.id}>
-                <button className="ea-project-card-main" onClick={() => setSelectedId(project.id)}>
+                <button className="ea-project-card-main" onClick={() => openProject(project.id)}>
                   <div className="ea-project-card-head">
                     <div>
                       <h2 className="ea-name">{project.name}</h2>
@@ -185,7 +197,7 @@ export function ProjectsPanel(): ReactNode {
           setCreating(false)
           toast.push('ok', `项目「${project.name}」已创建`)
           projects.refresh()
-          setSelectedId(project.id)
+          openProject(project.id)
         }}
         onError={message => toast.push('err', message)}
       />

@@ -28,6 +28,8 @@ export interface EaProjectSidebarProps {
   readonly onOpenSession: (sessionId: string) => void
   /** Create a new Session inside the project. */
   readonly onNewSession: () => void
+  /** Open the project page (tabs), reachable even when the lead Session is blank. */
+  readonly onOpenProjectPage: () => void
 }
 
 /** One Session row under the project. */
@@ -56,7 +58,7 @@ function sessionRow(
 
 /** Level-two left column: the open project and its Sessions. */
 export function EaProjectSidebar(props: EaProjectSidebarProps): ReactNode {
-  const { wide, expandSidebar, projectId, sessionId, sessionTitles, onBack, onOpenSession, onNewSession } = props
+  const { wide, expandSidebar, projectId, sessionId, sessionTitles, onBack, onOpenSession, onNewSession, onOpenProjectPage } = props
   const project = useApiData(`ea:project:${projectId}`, () => projectsApi.get(projectId), {
     cacheMs: 5_000,
     pollMs: 15_000,
@@ -106,6 +108,7 @@ export function EaProjectSidebar(props: EaProjectSidebarProps): ReactNode {
       <div className="ea-side-label">
         {project.data?.name ?? '加载中…'}
         <span className="ea-side-label-count">{rows.length}</span>
+        <button type="button" className="ea-side-project-page" onClick={onOpenProjectPage}>项目页</button>
       </div>
       <div className="ea-side-group">
         <div className="ea-side-group-body">

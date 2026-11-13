@@ -62,8 +62,14 @@ export const sidebarStyles = String.raw`
   border: 1px solid var(--dsw-alias-border-l2, #e3e6ea);
   background: var(--dsw-alias-bg-layer-2, #f7f8fa); color: inherit; font-size: 12px; text-align: left;
 }
-.ea-side-label { padding: 4px 4px 0; font-size: 11px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-side-label { display: flex; align-items: center; padding: 4px 4px 0; font-size: 11px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-side-label-count { margin-left: 6px; opacity: .7; }
+.ea-side-project-page {
+  margin-left: auto; border: none; background: transparent; padding: 0 2px;
+  font-size: 11px; color: var(--dsw-alias-label-tertiary, #7c8590); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.ea-side-project-page:hover { color: var(--dsw-alias-label-primary); }
 .ea-side-group { display: flex; flex-direction: column; }
 .ea-side-group-head {
   display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; border: none; border-radius: 8px;

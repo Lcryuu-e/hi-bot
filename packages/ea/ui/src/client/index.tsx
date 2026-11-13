@@ -298,6 +298,7 @@ function SidebarRoot({ ctx, shell, navigation, wide, expandSidebar }: {
         onBack={() => { shell.leaveProject(); ctx.layout.selectPanel('ea-projects' as never) }}
         onOpenSession={(sessionId) => { shell.setSession(sessionId); openSession(ctx, sessionId) }}
         onNewSession={() => { ctx.layout.selectPanel(null) }}
+        onOpenProjectPage={() => { if (state.projectId !== undefined) navigation.openProjectPage(state.projectId) }}
       />
     )
   }

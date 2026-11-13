@@ -33,6 +33,7 @@ import { styles as baseStyles } from './styles.ts'
 import { installBotRightSeat, followMountedBot } from './bots/rightSeat.ts'
 import { ProjectPage } from './project/ProjectPage.tsx'
 import { ProjectSessionAvatars, ProjectSessionStatus } from './project/ProjectSessionHeader.tsx'
+import { TopicAction } from './session/TopicAction.tsx'
 import { BotsPanel } from './pages/bots.tsx'
 import { ProjectsPanel } from './pages/projects.tsx'
 import { ApprovalsPanel } from './pages/approvals.tsx'
@@ -204,6 +205,10 @@ export function apply(ctx: ClientContext): void {
     { name: 'conversation.session.header.utilities', id: 'ea-project-bots', order: 100 },
     ProjectSessionAvatars as never,
   )), 'ea-ui: project session bots')
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
+    { name: 'conversation.session.header.actions', id: 'ea-new-topic', order: 90 },
+    TopicAction as never,
+  )), 'ea-ui: new topic action')
 
   // Right Sidebar Bot profile seat.
   const resolveBotId = createBotResolver()

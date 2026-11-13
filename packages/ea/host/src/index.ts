@@ -21,6 +21,7 @@ import { ProjectService } from './services/projects.ts'
 import { TaskService } from './services/tasks.ts'
 import { DelegationsService } from './services/delegations.ts'
 import { BotMemoryService } from './services/bot-memory.ts'
+import { TopicService } from './services/topics.ts'
 import { TriggerService } from './services/triggers.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { createOntologyRuntime, resolveOntologyRoot } from './ontology/index.ts'
@@ -74,6 +75,12 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   const delegations = new DelegationsService({
     store,
     orchestrator,
+    log: (...args) => logger.warn(...args),
+  })
+  const topics = new TopicService({
+    store,
+    orchestrator,
+    botMemory,
     log: (...args) => logger.warn(...args),
   })
 
@@ -209,6 +216,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     approvals,
     orchestrator,
     delegations,
+    topics,
     audit,
     get ontology() {
       return ontology

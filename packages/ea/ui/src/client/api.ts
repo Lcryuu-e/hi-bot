@@ -233,6 +233,12 @@ export const botsApi = {
     const response = await get<{ items: Array<{ sessionId: string; botId: string; kind: string; projectId?: string | null }> }>('/api/bots/session-links')
     return response.items
   },
+  /** Start a new topic Session for one Bot and carry the previous conclusion over. */
+  newTopic: (id: string, fromSessionId: string) =>
+    post<{ botId: string; sessionId: string; title: string; summary?: string }>(
+      `/api/bots/${enc(id)}/sessions/new-topic`,
+      { fromSessionId },
+    ),
   /** Toggle one routine on or off. */
   updateRoutine: (id: string, routineId: string, input: { enabled: boolean }) =>
     patch<Bot>(`/api/bots/${enc(id)}/routines/${enc(routineId)}`, input),

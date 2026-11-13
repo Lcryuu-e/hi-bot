@@ -19,4 +19,10 @@ export const projectStyles = String.raw`
 .ea-bot-stack-item:first-child { margin-left: 0; }
 .ea-bot-stack-more { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
 .ea-session-bots { margin-left: 4px; }
+.ea-topic-action {
+  border: 1px solid var(--dsw-alias-border-l2); background: transparent; border-radius: 999px
+  padding: 2px 9px; font-size: 11.5px; color: var(--dsw-alias-label-secondary); cursor: pointer
+}
+.ea-topic-action:hover:not(:disabled) { border-color: var(--dsw-alias-border-l3); color: var(--dsw-alias-label-primary); }
+.ea-topic-action:disabled { opacity: .6; cursor: default; }
 `

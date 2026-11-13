@@ -25,6 +25,7 @@ import type {
 } from '../dsh.ts'
 import { makeId, nowIso, type EnterpriseStore, type SessionLink } from '../store.ts'
 import { appendHandoff, type EaHandoffData } from '../handoff.ts'
+import { lastAssistantTextOf } from './session-text.ts'
 import { appendBotMemoryRecord, type BotMemoryService } from './bot-memory.ts'
 import type { ProjectMemoryService } from './memory.ts'
 
@@ -173,6 +174,8 @@ export class AgentOrchestrator {
       '- 不要伪造工具结果、文件内容或外部系统回执。',
       '- 需要长期共享的事实/决策，写入项目记忆并带证据。',
       '- 高风险外部写操作先申请审批。',
+      '- 工具的长输出落到文件；回复只给结论、证据路径与下一步。',
+      '- 上下文被压缩后需要细节时，用 bot_memory_search 检索自己的记忆/日志，不要让用户重述背景。',
     ]
     if (bot.kind === 'lead') {
       lines.push(
@@ -182,6 +185,11 @@ export class AgentOrchestrator {
         '- 只有用户明确要项目，或你判断属于项目级工作并已征得用户确认时，才调用 project_create。',
         '- 子 Bot 的结果只保留结论与产物路径，不要把长篇过程复制回当前对话。',
         '- 需要并行推进或需要任务板跟踪时，再走 task_create / task_assign。',
+        '',
+        '## 上下文纪律',
+        '- 主对话只保留结论、决策与待办；子 Bot 的过程与长日志留在子会话或文件里。',
+        '- 任务切换时先把上一段结论写进记忆/日志，再开新话题；不要在一个会话里混合无关任务。',
+        '- 需要更早的细节时用 bot_memory_search 查日志，不要要求用户重述背景。',
       )
     }
     if (project) {
@@ -587,6 +595,90 @@ export class AgentOrchestrator {
    */
   agentForSession(sessionId: string): AgentLike | undefined {
     return this.ctx.agents.get?.(sessionId) ?? this.handles.get(sessionId)?.agent
+  }
+
+  /**
+   * Read the last assistant text of a Session for a topic handoff.
+   * @param sessionId - Session to read.
+   * @returns flat text (bounded by the caller), or undefined without a usable summary.
+   */
+  async lastAssistantText(sessionId: string): Promise<string | undefined> {
+    try {
+      const query = this.ctx.get?.('sessionQuery') as {
+        observeSession?: (id: string) => Promise<{ events: readonly unknown[] } & { [Symbol.dispose]?: () => void }>
+      } | undefined
+      if (query?.observeSession === undefined) return undefined
+      const observation = await query.observeSession(sessionId)
+      try {
+        return lastAssistantTextOf(observation.events)
+      } finally {
+        observation[Symbol.dispose]?.()
+      }
+    } catch (error) {
+      this.log('session summary read failed', sessionId, error)
+      return undefined
+    }
+  }
+
+  /**
+   * Create a fresh personal Session for one Bot, used when the user starts a new
+   * topic. The Session is durable, linked as personal, and attached to the Bot's
+   * Workspace so the shell can open it immediately.
+   * @param bot - Bot that owns the conversation.
+   * @param title - initial Session title.
+   * @returns the new Session and its live Agent.
+   */
+  async createTopicSession(bot: Bot, title: string): Promise<{ sessionId: string; agent: AgentLike }> {
+    const cwd = join(this.store.paths.botWorkspacesDir, bot.id)
+    this.ensureDir(cwd)
+    let workspaceId: string | undefined
+    try {
+      const registry = this.ctx.get?.('workspaceRegistry') as WorkspaceRegistryLike | undefined
+      const workspace = await registry?.create?.(cwd, `${bot.name} 的个人空间`)
+      workspaceId = workspace?.id
+    } catch (error) {
+      this.log('topic workspace registration failed', error)
+    }
+    const preset = bot.kind === 'lead' ? 'enterprise-lead' : 'standard'
+    const controller = this.ctx.get?.('sessionController') as {
+      create?: (request: { cwd?: string; workspaceId?: string; agentPreset?: string }) => Promise<{ sessionId: string }>
+    } | undefined
+    if (controller?.create) {
+      try {
+        let created: { sessionId: string }
+        const request = { ...(workspaceId === undefined ? { cwd } : { workspaceId }) }
+        try {
+          created = await controller.create({ ...request, agentPreset: preset })
+        } catch (error) {
+          const code = (error as { rpcError?: { code?: string } }).rpcError?.code
+            ?? (error as { code?: string }).code
+          if (code !== 'agent-preset/not-found' && code !== 'agent-preset/invalid') throw error
+          created = await controller.create(request)
+        }
+        const live = this.ctx.agents.get?.(created.sessionId)
+        if (live) {
+          this.handles.set(created.sessionId, { agent: live, dispose: async () => {} })
+          const setup = this.makeSetup(bot)
+          await setup(live.ctx, live)
+          this.store.setSessionLink({
+            sessionId: created.sessionId,
+            botId: bot.id,
+            kind: 'personal',
+            createdAt: nowIso(),
+          })
+          this.ensureSessionTitle(live.session, title)
+          await this.attachWorkspaceSession(cwd, `${bot.name} 的个人空间`, created.sessionId)
+          return { sessionId: created.sessionId, agent: live }
+        }
+      } catch (error) {
+        this.log('topic session controller create failed; falling back', error)
+      }
+    }
+    const sessionId = `session-${makeId('personal')}`
+    const agent = await this.createAgent({ sessionId, bot, cwd, kind: 'personal' })
+    this.ensureSessionTitle(agent.session, title)
+    await this.attachWorkspaceSession(cwd, `${bot.name} 的个人空间`, sessionId)
+    return { sessionId, agent }
   }
 
   /**

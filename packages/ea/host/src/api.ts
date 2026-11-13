@@ -33,6 +33,7 @@ import type { TaskService } from './services/tasks.ts'
 import type { TriggerService } from './services/triggers.ts'
 import type { DelegationsService } from './services/delegations.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
+import type { TopicService } from './services/topics.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 
 export interface ApiDeps {
@@ -46,6 +47,7 @@ export interface ApiDeps {
   approvals: ApprovalService
   orchestrator: AgentOrchestrator
   delegations: DelegationsService
+  topics: TopicService
   botMemory: BotMemoryService
   audit: AuditService
   ontology?: OntologyRuntimeLike
@@ -199,6 +201,27 @@ async function route(
           projectId: link.projectId ?? null,
         })),
       })
+      return
+    }
+    if (segments.length === 5 && segments[2] && segments[3] === 'sessions' && segments[4] === 'new-topic' && method === 'POST') {
+      const bot = deps.store.getBot(segments[2])
+      if (!bot) throw new HttpError(404, 'BOT_NOT_FOUND', 'Unknown bot')
+      const body = await readBody(req)
+      const fromSessionId = typeof body.fromSessionId === 'string' ? body.fromSessionId : ''
+      if (fromSessionId === '') throw new HttpError(400, 'FROM_SESSION_REQUIRED', 'fromSessionId is required')
+      try {
+        const result = await deps.topics.start({
+          botId: bot.id,
+          fromSessionId,
+          ...(typeof body.title === 'string' ? { title: body.title } : {}),
+        })
+        sendJson(res, 200, { botId: bot.id, ...result })
+      } catch (error) {
+        if (error instanceof Error && 'code' in error) {
+          throw new HttpError(400, String((error as { code: unknown }).code), error.message)
+        }
+        throw error
+      }
       return
     }
     if (segments.length >= 4 && segments[2] && segments[3] === 'memory') {

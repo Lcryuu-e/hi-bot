@@ -9,8 +9,8 @@ import { allowAllAccess, makeTranslate } from '@deepseek-ai/dsh-client-test-runt
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import type {
-  SidebarFooterActionOwnerProps, SidebarPanelMetadata, SidebarRootComponentProps, SidebarSectionHookContext, SidebarSectionOwnerProps,
-  SidebarSettingsOwnerProps,
+  SidebarFooterActionOwnerProps, SidebarHeaderOwnerProps, SidebarPanelMetadata, SidebarRootComponentProps, SidebarSectionHookContext,
+  SidebarSectionOwnerProps, SidebarSettingsOwnerProps,
 } from '../src/client/contract/slots.ts'
 import { HeaderLeadingControls, type HeaderLeadingControlsProps } from '../src/client/HeaderLeadingControls.tsx'
 import { SidebarRoot } from '../src/client/SidebarRoot.tsx'
@@ -50,13 +50,14 @@ function makeHeaderProps(): HeaderLeadingControlsProps {
   }
 }
 
-function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts = [], panels = [], content }: {
+function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts = [], panels = [], content, header }: {
   collapsed?: boolean
   width?: number
   drawer?: boolean
   shortcuts?: readonly ShortcutCatalogEntry[]
   panels?: readonly SidebarPanelMetadata[]
   content?: ReactNode
+  header?: ReactNode
 } = {}) {
   const startSession = vi.fn()
   const toggleSidebar = vi.fn()
@@ -65,6 +66,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
   let regionContext: SidebarSectionHookContext | undefined
   let settingsOwner: SidebarSettingsOwnerProps | undefined
   let footerActionOwner: SidebarFooterActionOwnerProps | undefined
+  let headerOwner: SidebarHeaderOwnerProps | undefined
   const brandMark = <span data-testid="custom-brand-mark">M</span>
   const brandName = <span data-testid="custom-brand-name">Custom Brand</span>
   let current = { collapsed, width, drawer }
@@ -82,13 +84,17 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
       renderFactorySlot={() => null}
       renderSlot={((
         key: string,
-        owner: SidebarFooterActionOwnerProps | SidebarSectionOwnerProps | SidebarSettingsOwnerProps,
-        opts?: { hookContext?: SidebarSectionHookContext },
+        owner: SidebarFooterActionOwnerProps | SidebarSectionOwnerProps | SidebarSettingsOwnerProps | SidebarHeaderOwnerProps,
+        opts?: { hookContext?: SidebarSectionHookContext; fallback?: ReactNode },
       ) => {
         if (key === 'sidebar.brand.mark') return brandMark
         if (key === 'sidebar.brand.name') return brandName
         if (key === 'sidebar.toggle.badge') return null
         if (key === 'sidebar.panellist') return <span aria-hidden="true">P</span>
+        if (key === 'sidebar.header') {
+          headerOwner = owner as SidebarHeaderOwnerProps
+          return header ?? opts?.fallback ?? null
+        }
         if (key === 'sidebar.settings') {
           settingsOwner = owner
           return <div data-testid="settings-seat" data-wide={owner.wide} />
@@ -123,6 +129,10 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
     footerActionOwner: () => {
       if (footerActionOwner === undefined) throw new Error('footer action owner not rendered')
       return footerActionOwner
+    },
+    headerOwner: () => {
+      if (headerOwner === undefined) throw new Error('header owner not rendered')
+      return headerOwner
     },
     rerender(next: Partial<typeof current>) {
       current = { ...current, ...next }
@@ -204,6 +214,26 @@ describe('SidebarRoot shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
     expect(b.toggleSidebar).toHaveBeenCalledOnce()
     expect(b.trackEntryClick).toHaveBeenCalledTimes(2)
+  })
+
+  it('hands the primary action row to the header seat instead of the shell capsule', () => {
+    const shell = mountShell({ header: <button type="button">＋ New project</button> })
+    expect(shell.headerOwner()).toEqual({ wide: true, collapsed: false, canStartSession: true })
+    // The occupant replaces the capsule; the brand row keeps its own New Session shortcut.
+    expect(screen.queryByText(en['session.new'])).toBeNull()
+    expect(screen.getByRole('button', { name: '＋ New project' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'New session' })).toHaveLength(1)
+  })
+
+  it('falls back to the shell capsule and reports the column state to the seat', () => {
+    vi.useFakeTimers()
+    const shell = mountShell()
+    expect(shell.headerOwner()).toEqual({ wide: true, collapsed: false, canStartSession: true })
+    expect(screen.getByText(en['session.new'])).toBeTruthy()
+    shell.rerender({ collapsed: true })
+    vi.advanceTimersByTime(200)
+    shell.rerender({})
+    expect(shell.headerOwner()).toEqual({ wide: false, collapsed: true, canStartSession: true })
   })
 
   it('reports the collapsed rail New Session as a sidebar click outside the Windows caption', () => {

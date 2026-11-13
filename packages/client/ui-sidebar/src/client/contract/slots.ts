@@ -1,11 +1,13 @@
 /**
  * Sidebar slot contract: the registrant-side props composition for the
  * layout-owned `sidebar` slot, plus the holes this shell declares. The shell
- * owns column geometry, the brand row, New Session, and global panel rows;
- * everything between the workspace section header and the list bottom is the
- * `sidebar.workspaces` registrant's (ui-workspace), and the foot is the
- * `sidebar.settings` registrant's (ui-settings), followed by optional footer
- * actions in `sidebar.footer.action`.
+ * owns column geometry, the brand row, the primary action row, and global panel
+ * rows; the primary action row is `sidebar.header`, which carries the New
+ * Session capsule until a deployment claims it. Everything between the
+ * workspace section header and the list bottom is the `sidebar.workspaces`
+ * registrant's (ui-workspace), and the foot is the `sidebar.settings`
+ * registrant's (ui-settings), followed by optional footer actions in
+ * `sidebar.footer.action`.
  */
 import type { RefCallback } from 'react'
 import type {
@@ -62,6 +64,14 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       hookContext: SidebarSectionHookContext
       inject: SidebarSectionInjected
     }
+    /**
+     * The column's primary action row, between the brand row and the browsing
+     * region. Declared by this package's 'sidebar' entry; the shell fills it
+     * with its own New Session capsule, and a deployment that claims the seat
+     * owns the row instead. The occupant owns its controls and geometry, so a
+     * product can swap the capsule for its own primary action.
+     */
+    'sidebar.header': { kind: 'single'; scope: 'root'; owner: SidebarHeaderOwnerProps }
     /**
      * The settings seat at the sidebar foot. Declared by this package's
      * 'sidebar' entry; ui-settings registers its trigger row + modal panel.
@@ -175,6 +185,19 @@ export interface SidebarSectionInjected {
 }
 
 /**
+ * Owner share of the primary action row. The occupant renders its own
+ * controls; the shell only reports the column state it is drawn in.
+ */
+export interface SidebarHeaderOwnerProps {
+  /** Whether the sidebar renders wide content (false = 56px rail). */
+  wide: boolean
+  /** Whether the column is collapsed, including the crossfade window. */
+  collapsed: boolean
+  /** Whether this page allows starting a Session; false disables the shell capsule. */
+  canStartSession: boolean
+}
+
+/**
  * Owner share of the sidebar settings seat: the column display state the
  * occupant's trigger row must render against (wide row vs rail icon).
  */
@@ -235,6 +258,7 @@ export type SidebarRootComponentProps =
     | 'sidebar.brand.name'
     | 'sidebar.toggle.badge'
     | 'sidebar.panellist.actions'
+    | 'sidebar.header'
     | 'sidebar.workspaces'
     | 'sidebar.settings'
     | 'sidebar.footer.action'

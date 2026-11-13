@@ -6,10 +6,12 @@
  * mid-slide. At settle the wide-only content unmounts and the upper
  * controls enter the 56px rail from the same horizontal offset (one icon each,
  * same top-down order) on one fade that ends with the slide. The bottom-pinned
- * settings control only fades. The workspace/session browsing region between
- * global panel rows and the foot is the `sidebar.workspaces` registrant's,
- * and the foot holds `sidebar.settings` plus `sidebar.footer.action`; the shell
- * hands them the wide flag (plus an expand request callback for the browser).
+ * settings control only fades. The primary action row below the brand is
+ * `sidebar.header`, which carries the New Session capsule until an occupant
+ * claims it. The workspace/session browsing region between global panel rows
+ * and the foot is the `sidebar.workspaces` registrant's, and the foot holds
+ * `sidebar.settings` plus `sidebar.footer.action`; the shell hands them the
+ * wide flag (plus an expand request callback for the browser).
  * Through the browser's hookContext, the shell also hands it the scroller hook
  * that continues wheel scrolling over the sidebar viewport into its list.
  *
@@ -378,28 +380,34 @@ export function SidebarRoot({
         {!darwinDesktop && toggle}
       </div>
 
-      {/* The label fades before the hover/focus shortcut, including on translucent backgrounds. */}
-      {canStartSession && (
-        <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys} delayMs={500} side={captionTooltipSide} disabled={wide}>
-          <button
-            type="button"
-            className={css.newSession}
-            aria-label={t('session.new.label')}
-            aria-keyshortcuts={newShortcut?.aria}
-            onClick={openNewSession}
-          >
-            <span className={css.newSessionLabelMask}><span className={css.newSessionContent}>
-              {wide
-                ? <IconNewChatOutlineMedium size={14} />
-                : <IconNewChatOutlineRegular size={windowsTitlebar ? 16 : 18} />}
-              {wide && <span className={clsx(css.newSessionLabel, css.wide)}>{t('session.new')}</span>}
-            </span></span>
-            {wide && newShortcut !== undefined && newShortcut.keys.length > 0 && <span className={css.newSessionShortcut} aria-hidden="true">
-              <ShortcutKeys keys={newShortcut.keys} />
-            </span>}
-          </button>
-        </Tooltip>
-      )}
+      {/* The primary action row. The shell's capsule is the fallback: a
+          deployment that claims `sidebar.header` owns this row instead, so it
+          can put its own primary action where New Session sits. */}
+      {renderSlot('sidebar.header', { wide, collapsed, canStartSession }, {
+        fallback: canStartSession
+          ? (
+            <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys} delayMs={500} side={captionTooltipSide} disabled={wide}>
+              <button
+                type="button"
+                className={css.newSession}
+                aria-label={t('session.new.label')}
+                aria-keyshortcuts={newShortcut?.aria}
+                onClick={openNewSession}
+              >
+                <span className={css.newSessionLabelMask}><span className={css.newSessionContent}>
+                  {wide
+                    ? <IconNewChatOutlineMedium size={14} />
+                    : <IconNewChatOutlineRegular size={windowsTitlebar ? 16 : 18} />}
+                  {wide && <span className={clsx(css.newSessionLabel, css.wide)}>{t('session.new')}</span>}
+                </span></span>
+                {wide && newShortcut !== undefined && newShortcut.keys.length > 0 && <span className={css.newSessionShortcut} aria-hidden="true">
+                  <ShortcutKeys keys={newShortcut.keys} />
+                </span>}
+              </button>
+            </Tooltip>
+          )
+          : null,
+      })}
 
       <div className={css.scrollRegion}>
         <div

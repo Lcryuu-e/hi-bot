@@ -375,9 +375,24 @@ export class AgentOrchestrator {
     } catch (error) {
       this.log('personal workspace registration failed', error)
     }
-    // Prefer the DSH Session Controller for personal conversations: it owns
-    // Workspace placement, preset mounting and the list metadata that makes
-    // openSession(target) resolve instead of falling back to a blank page.
+    // An existing personal conversation is resumed, never re-created: the
+    // Session Controller reuses a requested id only while that Session is
+    // blank, so asking it to create with a used id would mint a new
+    // conversation every time the user opens the Bot.
+    if (existing) {
+      try {
+        const agent = await this.resumeAgent({ sessionId: existing.sessionId, bot, kind: 'personal', cwd })
+        this.ensureSessionTitle(agent.session, bot.name)
+        await this.attachToWorkspace(workspaceId, existing.sessionId)
+        return { sessionId: existing.sessionId, agent }
+      } catch (error) {
+        this.log('personal session resume failed; creating a new one', existing.sessionId, error)
+      }
+    }
+
+    // Prefer the DSH Session Controller for a first personal conversation: it
+    // owns Workspace placement, preset mounting and the list metadata that
+    // makes openSession(target) resolve instead of falling back to a blank page.
     const controller = this.ctx.get?.('sessionController') as {
       create?: (request: { cwd?: string; sessionId?: string; agentPreset?: string }) => Promise<{ sessionId: string }>
     } | undefined

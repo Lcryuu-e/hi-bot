@@ -1,0 +1,96 @@
+/**
+ * Project context in the native Session header.
+ *
+ * Opening a project Session leaves the shell's own header in place; these two
+ * seats add what the product header states: how many Bots are working and who
+ * they are. Both seats render nothing outside a project Session.
+ * @module @deepseek-ai/dsh-ea-ui/client/project/ProjectSessionHeader
+ */
+
+import type { ReactNode } from 'react'
+import type { Bot, Task } from '@ea/shared'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { botsApi, projectsApi } from '../api.ts'
+import { useApiData } from '../data.ts'
+
+type StatusProps = Pick<PropsRuntime<'conversation.session.header.actions'>, 'sessionId'>
+type AvatarsProps = Pick<PropsRuntime<'conversation.session.header.utilities'>, 'sessionId'>
+
+interface SessionLink {
+  readonly sessionId: string
+  readonly botId: string
+  readonly kind: string
+  readonly projectId?: string | null
+}
+
+/** Project owning the on-screen Session, when it belongs to one. */
+function useProjectId(sessionId: string): string | undefined {
+  const links = useApiData<SessionLink[]>('ea:session-links', botsApi.sessionLinks, {
+    cacheMs: 10_000,
+    pollMs: 20_000,
+  })
+  return links.data?.find(link => link.sessionId === sessionId)?.projectId ?? undefined
+}
+
+/** Tasks of the project the Session belongs to. */
+function useProjectTasks(projectId: string | undefined): Task[] {
+  const tasks = useApiData<Task[]>(
+    projectId === undefined ? 'ea:project-tasks:none' : `ea:project-tasks:${projectId}`,
+    () => (projectId === undefined ? Promise.resolve([]) : projectsApi.tasks(projectId)),
+    { enabled: projectId !== undefined, cacheMs: 6_000, pollMs: 15_000 },
+  )
+  return tasks.data ?? []
+}
+
+/** Bots currently executing or waiting for input, in assignee order. */
+function workingBotIds(tasks: readonly Task[]): string[] {
+  const ids: string[] = []
+  for (const task of tasks) {
+    if (task.status !== 'running' && task.status !== 'waiting_input') continue
+    if (task.assigneeBotId !== undefined && !ids.includes(task.assigneeBotId)) ids.push(task.assigneeBotId)
+  }
+  return ids
+}
+
+/** Header status text: how many Bots are working in the Session's project. */
+export function ProjectSessionStatus({ sessionId }: StatusProps): ReactNode {
+  const projectId = useProjectId(sessionId)
+  const tasks = useProjectTasks(projectId)
+  if (projectId === undefined) return null
+  const working = workingBotIds(tasks).length
+  return (
+    <span className="ea-project-working">
+      {working > 0 ? `· ${working} 个 Bot 正在工作` : ''}
+    </span>
+  )
+}
+
+/** Header avatar stack: the working Bots, or the project's members when idle. */
+export function ProjectSessionAvatars({ sessionId }: AvatarsProps): ReactNode {
+  const projectId = useProjectId(sessionId)
+  const tasks = useProjectTasks(projectId)
+  const members = useApiData<Bot[]>(
+    projectId === undefined ? 'ea:project-members:none' : `ea:project-members:${projectId}`,
+    () => (projectId === undefined ? Promise.resolve([]) : projectsApi.members(projectId)),
+    { enabled: projectId !== undefined, cacheMs: 6_000, pollMs: 15_000 },
+  )
+  if (projectId === undefined) return null
+  const working = workingBotIds(tasks)
+  const listed = members.data ?? []
+  const shown = (working.length > 0 ? listed.filter(bot => working.includes(bot.id)) : listed).slice(0, 4)
+  if (shown.length === 0) return null
+  return (
+    <span className="ea-bot-stack ea-session-bots" aria-label={`${shown.length} 个 Bot`}>
+      {shown.map(bot => (
+        <span
+          key={bot.id}
+          className="ea-bot-stack-item"
+          style={{ background: bot.avatarColor ?? '#3d8bff' }}
+          title={`${bot.name} · ${bot.role}`}
+        >
+          {bot.name.slice(0, 1)}
+        </span>
+      ))}
+    </span>
+  )
+}

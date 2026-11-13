@@ -230,7 +230,7 @@ export const botsApi = {
     normalizeList(await get<BotSessionListResponse>(`/api/bots/${enc(id)}/sessions`)),
   /** Session→Bot links the right Sidebar uses to resolve the on-screen Bot. */
   sessionLinks: async () => {
-    const response = await get<{ items: Array<{ sessionId: string; botId: string; kind: string }> }>('/api/bots/session-links')
+    const response = await get<{ items: Array<{ sessionId: string; botId: string; kind: string; projectId?: string | null }> }>('/api/bots/session-links')
     return response.items
   },
   /** Toggle one routine on or off. */

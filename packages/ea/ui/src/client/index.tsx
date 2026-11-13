@@ -32,6 +32,7 @@ import { projectStyles } from './project/styles.ts'
 import { styles as baseStyles } from './styles.ts'
 import { installBotRightSeat, followMountedBot } from './bots/rightSeat.ts'
 import { ProjectPage } from './project/ProjectPage.tsx'
+import { ProjectSessionAvatars, ProjectSessionStatus } from './project/ProjectSessionHeader.tsx'
 import { BotsPanel } from './pages/bots.tsx'
 import { ProjectsPanel } from './pages/projects.tsx'
 import { ApprovalsPanel } from './pages/approvals.tsx'
@@ -192,6 +193,17 @@ export function apply(ctx: ClientContext): void {
       openArtifact: (path: string) => { void ctx.sidebarRight.openResource(`dsh-resource://file/${path.replace(/^\//, '')}`) },
     })) as never,
   )), 'ea-ui: handoff renderer')
+
+  // Project context in the native Session header: how many Bots work here and
+  // who they are, matching the level-two project page header.
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
+    { name: 'conversation.session.header.actions', id: 'ea-project-status', order: 100 },
+    ProjectSessionStatus as never,
+  )), 'ea-ui: project session status')
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register(
+    { name: 'conversation.session.header.utilities', id: 'ea-project-bots', order: 100 },
+    ProjectSessionAvatars as never,
+  )), 'ea-ui: project session bots')
 
   // Right Sidebar Bot profile seat.
   const resolveBotId = createBotResolver()

@@ -32,6 +32,7 @@ import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
 import type { TriggerService } from './services/triggers.ts'
 import type { DelegationsService } from './services/delegations.ts'
+import type { BotMemoryService } from './services/bot-memory.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 
 export interface ApiDeps {
@@ -45,6 +46,7 @@ export interface ApiDeps {
   approvals: ApprovalService
   orchestrator: AgentOrchestrator
   delegations: DelegationsService
+  botMemory: BotMemoryService
   audit: AuditService
   ontology?: OntologyRuntimeLike
   triggers?: TriggerService
@@ -198,6 +200,44 @@ async function route(
         })),
       })
       return
+    }
+    if (segments.length >= 4 && segments[2] && segments[3] === 'memory') {
+      const bot = deps.store.getBot(segments[2])
+      if (!bot) throw new HttpError(404, 'BOT_NOT_FOUND', 'Unknown bot')
+      if (segments.length === 4 && method === 'GET') {
+        if (query.get('layer') === 'logs') {
+          sendJson(res, 200, { botId: bot.id, ...deps.botMemory.readLog(bot.id, query.get('file') ?? undefined) })
+          return
+        }
+        sendJson(res, 200, { botId: bot.id, botName: bot.name, ...deps.botMemory.snapshot(bot.id) })
+        return
+      }
+      if (segments.length === 4 && (method === 'PATCH' || method === 'POST')) {
+        const body = await readBody(req)
+        const layer = String(body.layer ?? 'profile')
+        if (layer !== 'profile' && layer !== 'scratch' && layer !== 'logs') {
+          throw new HttpError(400, 'INVALID_LAYER', 'layer must be profile, scratch, or logs')
+        }
+        if (typeof body.content !== 'string') {
+          throw new HttpError(400, 'INVALID_CONTENT', 'content must be a string')
+        }
+        try {
+          const result = await deps.botMemory.write(bot.id, {
+            layer,
+            content: body.content,
+            ...(body.mode === 'append' || body.mode === 'replace' ? { mode: body.mode } : {}),
+            ...(typeof body.ifVersion === 'number' ? { ifVersion: body.ifVersion } : {}),
+            ...(typeof body.file === 'string' ? { file: body.file } : {}),
+          })
+          sendJson(res, 200, { botId: bot.id, ...result })
+        } catch (error) {
+          if (error instanceof Error && 'code' in error) {
+            throw new HttpError(400, String((error as { code: unknown }).code), error.message)
+          }
+          throw error
+        }
+        return
+      }
     }
     if (segments.length === 2 && method === 'GET') {
       sendJson(res, 200, { items: deps.store.allBots() })

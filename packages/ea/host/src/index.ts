@@ -20,6 +20,7 @@ import { AuditService, ProjectMemoryService } from './services/memory.ts'
 import { ProjectService } from './services/projects.ts'
 import { TaskService } from './services/tasks.ts'
 import { DelegationsService } from './services/delegations.ts'
+import { BotMemoryService } from './services/bot-memory.ts'
 import { TriggerService } from './services/triggers.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { createOntologyRuntime, resolveOntologyRoot } from './ontology/index.ts'
@@ -53,11 +54,16 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   const store = createStore(dataDir)
   const audit = new AuditService(store)
   const memory = new ProjectMemoryService(store)
+  const botMemory = new BotMemoryService({
+    botsDir: store.paths.botWorkspacesDir,
+    log: (...args) => logger.warn(...args),
+  })
 
   const orchestrator = new AgentOrchestrator({
     ctx,
     store,
     memory,
+    botMemory,
     log: (...args) => logger.warn(...args),
     onWorkerIdle: async (project: Project, task) => {
       await tasksRef?.onWorkerIdle(project, task)
@@ -180,6 +186,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     conversation,
     feedback,
     memory,
+    botMemory,
     approvals,
     orchestrator,
     delegations,
@@ -198,6 +205,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     conversation,
     feedback,
     memory,
+    botMemory,
     approvals,
     orchestrator,
     delegations,

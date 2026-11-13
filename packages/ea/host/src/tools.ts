@@ -23,6 +23,7 @@ import type { AuditService, ProjectMemoryService } from './services/memory.ts'
 import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
 import type { DelegationsService } from './services/delegations.ts'
+import type { BotMemoryService } from './services/bot-memory.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 
 export interface ToolDeps {
@@ -36,6 +37,7 @@ export interface ToolDeps {
   approvals: ApprovalService
   orchestrator: AgentOrchestrator
   delegations: DelegationsService
+  botMemory: BotMemoryService
   audit: AuditService
   ontology?: OntologyRuntimeLike
   log?: (...args: unknown[]) => void
@@ -713,6 +715,108 @@ export function registerEaTools(deps: ToolDeps): void {
       })
       if (updated === undefined) throw new EaToolError('E_NOT_RUNNING', '当前会话没有进行中的分派记录。')
       return ok({ delegationId: updated.id, status: updated.status })
+    },
+  )
+
+  /* ---------------------------- bot memory ------------------------------- */
+
+  const requireOwnBot = (scope: ReturnType<typeof resolveScope>): Bot => {
+    if (!scope.bot) throw new EaToolError('E_BOT_REQUIRED', '无法确定当前 Bot，不能读写记忆。')
+    return scope.bot
+  }
+
+  const memoryError = (error: unknown): never => {
+    if (error instanceof Error && 'code' in error) {
+      throw new EaToolError(String((error as { code: unknown }).code), error.message)
+    }
+    throw error
+  }
+
+  register(
+    'bot_memory_read',
+    '读取你自己的跨会话记忆：profile（长期事实/规则）、scratch（临时便签）或 logs（按日期日志）。',
+    obj({
+      layer: sv('profile / scratch / logs'),
+      file: sv('logs 的文件名（可选，缺省最新一份）'),
+      offset: num('logs 起始行（0 起，可选）'),
+      limit: num('logs 最多返回行数（默认 200）'),
+    }, ['layer']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const bot = requireOwnBot(scope)
+      const layer = String(args.layer)
+      if (layer === 'logs') {
+        try {
+          const read = deps.botMemory.readLog(bot.id, typeof args.file === 'string' ? args.file : undefined)
+          const lines = read.content.split('\n')
+          const offset = typeof args.offset === 'number' ? Math.max(0, Math.floor(args.offset)) : 0
+          const limit = typeof args.limit === 'number' ? Math.max(1, Math.min(1000, Math.floor(args.limit))) : 200
+          return ok({
+            botId: bot.id,
+            layer,
+            file: read.file,
+            totalLines: lines.length,
+            content: lines.slice(offset, offset + limit).join('\n'),
+          })
+        } catch (error) {
+          return memoryError(error)
+        }
+      }
+      if (layer !== 'profile' && layer !== 'scratch') {
+        throw new EaToolError('E_LAYER', 'layer 只能是 profile / scratch / logs。')
+      }
+      return ok({ botId: bot.id, layer, content: deps.botMemory.read(bot.id, layer) })
+    },
+  )
+
+  register(
+    'bot_memory_write',
+    '写入你自己的跨会话记忆。日志用 append；profile 只在长期规则/状态变化时用 replace 更新；scratch 只放 2 小时内有效的临时信息。',
+    obj({
+      layer: sv('profile / scratch / logs'),
+      content: sv('要写入的内容；profile 用 replace 时应是完整的新正文'),
+      mode: sv('append 或 replace；logs 默认 append，profile/scratch 默认 replace'),
+      ifVersion: num('可选：上次读取到的版本号，冲突时拒绝写入'),
+      file: sv('logs 的目标文件名（可选）'),
+    }, ['layer', 'content']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const bot = requireOwnBot(scope)
+      const layer = String(args.layer)
+      if (layer !== 'profile' && layer !== 'scratch' && layer !== 'logs') {
+        throw new EaToolError('E_LAYER', 'layer 只能是 profile / scratch / logs。')
+      }
+      try {
+        const result = await deps.botMemory.write(bot.id, {
+          layer,
+          content: String(args.content),
+          ...(args.mode === 'append' || args.mode === 'replace' ? { mode: args.mode } : {}),
+          ...(typeof args.ifVersion === 'number' ? { ifVersion: args.ifVersion } : {}),
+          ...(typeof args.file === 'string' ? { file: args.file } : {}),
+        })
+        return ok({ botId: bot.id, ...result })
+      } catch (error) {
+        return memoryError(error)
+      }
+    },
+  )
+
+  register(
+    'bot_memory_search',
+    '在你自己的跨会话记忆（profile/scratch/全部日志）里检索关键词，返回命中行与上下文。回忆过去任务时先用它，不要凭空猜。',
+    obj({
+      query: sv('关键词'),
+      limit: num('最多命中条数（默认 20）'),
+      context: num('上下文行数（默认 1）'),
+    }, ['query']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const bot = requireOwnBot(scope)
+      const hits = deps.botMemory.search(bot.id, String(args.query), {
+        ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
+        ...(typeof args.context === 'number' ? { context: args.context } : {}),
+      })
+      return ok({ botId: bot.id, hits, count: hits.length })
     },
   )
 

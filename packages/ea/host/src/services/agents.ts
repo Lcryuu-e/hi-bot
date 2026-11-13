@@ -25,12 +25,15 @@ import type {
 } from '../dsh.ts'
 import { makeId, nowIso, type EnterpriseStore, type SessionLink } from '../store.ts'
 import { appendHandoff, type EaHandoffData } from '../handoff.ts'
+import { appendBotMemoryRecord, type BotMemoryService } from './bot-memory.ts'
 import type { ProjectMemoryService } from './memory.ts'
 
 export interface OrchestratorOptions {
   ctx: CordisContextLike
   store: EnterpriseStore
   memory: ProjectMemoryService
+  /** Per-Bot cross-session memory injected into every Session of that Bot. */
+  botMemory?: BotMemoryService
   log?: (...args: unknown[]) => void
   /** Called when a worker session goes idle without completing its task. */
   onWorkerIdle?: (project: Project, task: Task) => void | Promise<void>
@@ -78,12 +81,14 @@ export class AgentOrchestrator {
   private readonly ctx: CordisContextLike
   private readonly store: EnterpriseStore
   private readonly memory: ProjectMemoryService
+  private readonly botMemory?: BotMemoryService
   private readonly log: (...args: unknown[]) => void
 
   constructor(private readonly options: OrchestratorOptions) {
     this.ctx = options.ctx
     this.store = options.store
     this.memory = options.memory
+    this.botMemory = options.botMemory
     this.log = options.log ?? (() => {})
   }
 
@@ -196,7 +201,7 @@ export class AgentOrchestrator {
   }
 
   private makeSetup(bot: Bot, project?: Project, task?: Task) {
-    return async (agentCtx: unknown): Promise<void> => {
+    return async (agentCtx: unknown, agent?: AgentLike): Promise<void> => {
       try {
         const ctx = agentCtx as {
           get?: (name: string) => unknown
@@ -233,6 +238,31 @@ export class AgentOrchestrator {
               text,
             }),
           )
+        }
+        // Per-Bot memory is stable for the Session: recomputing it only at
+        // setup keeps the request prefix (and its cache) unchanged mid-Session.
+        if (prompt?.section && this.botMemory !== undefined) {
+          try {
+            const injection = this.botMemory.injection(bot.id, bot.name)
+            if (injection !== undefined) {
+              this.scopeEffect(agentCtx, () =>
+                prompt.section({
+                  name: 'ea:bot-memory',
+                  order: 2,
+                  text: injection.text,
+                }),
+              )
+              if (agent !== undefined) {
+                appendBotMemoryRecord(agent.session, {
+                  hash: injection.hash,
+                  version: injection.version,
+                  text: injection.text,
+                })
+              }
+            }
+          } catch (error) {
+            this.log('bot memory injection failed', bot.id, error)
+          }
         }
         const tools = (ctx.tools ?? (ctx.get?.('tools') as typeof ctx.tools)) as typeof ctx.tools
         if (tools?.restrict) {
@@ -383,7 +413,7 @@ export class AgentOrchestrator {
         if (live) {
           this.handles.set(created.sessionId, { agent: live, dispose: async () => {} })
           const setup = this.makeSetup(bot)
-          await setup(live.ctx)
+          await setup(live.ctx, live)
           // The controller may hand back a different Session than the one asked
           // for (an unattached or archived candidate is not reusable), so the
           // link records the Session that actually exists.

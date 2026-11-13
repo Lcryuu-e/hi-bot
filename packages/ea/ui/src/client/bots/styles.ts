@@ -58,6 +58,12 @@ export const botPanelStyles = String.raw`
 .ea-bot-runs { display: flex; flex-direction: column; gap: 6px; }
 .ea-bot-run { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--dsw-alias-label-secondary, #5b6470); }
 .ea-bot-muted { font-size: 11px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-bot-memory { display: flex; flex-direction: column; gap: 6px; }
+.ea-bot-memory-body {
+  margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2)
+  font-size: 12px; line-height: 1.6; white-space: pre-wrap;
+}
+.ea-bot-memory-scratch { margin: 0; font-size: 11.5px; color: var(--dsw-alias-label-tertiary); }
 .ea-bot-footnote { margin: 6px 0 0; font-size: 10.5px; line-height: 1.6; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-bot-search { display: flex; align-items: center; gap: 6px; }
 .ea-bot-search input {

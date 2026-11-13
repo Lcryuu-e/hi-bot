@@ -32,8 +32,14 @@ import { projectStyles } from './project/styles.ts'
 import { styles as baseStyles } from './styles.ts'
 import { installBotRightSeat, followMountedBot } from './bots/rightSeat.ts'
 import { ProjectPage } from './project/ProjectPage.tsx'
-import { ProjectSessionAvatars, ProjectSessionStatus } from './project/ProjectSessionHeader.tsx'
+import {
+  ProjectComposerHint,
+  ProjectPageLink,
+  ProjectSessionAvatars,
+  ProjectSessionStatus,
+} from './project/ProjectSessionHeader.tsx'
 import { TopicAction } from './session/TopicAction.tsx'
+import { useSessionTitles } from './session/sessionTitles.ts'
 import { BotsPanel } from './pages/bots.tsx'
 import { ProjectsPanel } from './pages/projects.tsx'
 import { ApprovalsPanel } from './pages/approvals.tsx'
@@ -42,13 +48,13 @@ import { AdminPanel } from './pages/admin.tsx'
 import { DshProvider } from './data.tsx'
 import { ToastProvider } from './toast.tsx'
 import { ErrorBoundary } from './components.tsx'
-import { botsApi, approvalsApi } from './api.ts'
+import { botsApi, approvalsApi, projectsApi } from './api.ts'
 import { openSession } from './dsh-client.ts'
 import { createShellStore, type ShellStore } from './state.ts'
 import { installNavigation, type EaNavigation } from './navigation.ts'
 
 /** Services the plugin body needs. */
-export const inject = ['slots', 'layout', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs', 'uiConversation']
+export const inject = ['slots', 'layout', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs', 'uiConversation', 'sessions']
 
 /** Global panel id of the level-two project page. */
 const PROJECT_PANEL = 'ea-project'
@@ -105,10 +111,28 @@ function installStyles(ctx: ClientContext): void {
  */
 /** Shell navigation handed to every panel and the level-two page. */
 function navigationFor(ctx: ClientContext, shell: ShellStore): EaNavigation {
+  // A late response for a superseded project must not steal the conversation.
+  let projectOpenSequence = 0
   return {
-    openProject: (projectId) => {
+    openProjectPage: (projectId) => {
       shell.enterProject(projectId)
       ctx.layout.selectPanel(PROJECT_PANEL as never)
+    },
+    openProjectConversation: (projectId) => {
+      shell.enterProject(projectId)
+      const sequence = ++projectOpenSequence
+      void projectsApi.sessions(projectId).then((rows) => {
+        if (sequence !== projectOpenSequence) return
+        const lead = rows.find(row => row.kind === 'lead')
+        if (lead === undefined) {
+          ctx.layout.selectPanel(PROJECT_PANEL as never)
+          return
+        }
+        shell.setSession(lead.sessionId)
+        openSession(ctx, lead.sessionId)
+      }).catch(() => {
+        if (sequence === projectOpenSequence) ctx.layout.selectPanel(PROJECT_PANEL as never)
+      })
     },
     closeProject: () => {
       shell.leaveProject()
@@ -176,7 +200,8 @@ function ProjectMain({ ctx, shell }: { ctx: ClientContext; shell: ShellStore }):
 /** Client plugin body. */
 export function apply(ctx: ClientContext): void {
   const shell = createShellStore()
-  ctx.effect(() => installNavigation(navigationFor(ctx, shell)), 'ea-ui: navigation')
+  const navigation = navigationFor(ctx, shell)
+  ctx.effect(() => installNavigation(navigation), 'ea-ui: navigation')
   installStyles(ctx)
   installPanels(ctx, shell)
 
@@ -209,6 +234,14 @@ export function apply(ctx: ClientContext): void {
     { name: 'conversation.session.header.actions', id: 'ea-new-topic', order: 90 },
     TopicAction as never,
   )), 'ea-ui: new topic action')
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
+    { name: 'conversation.session.header.actions', id: 'ea-project-page-link', order: 95 },
+    ProjectPageLink as never,
+  )), 'ea-ui: project page link')
+  ctx.effect(() => ctx.slots.inject('conversation.input.dock', () => ctx.slots.register(
+    { name: 'conversation.input.dock', id: 'ea-project-hint', order: 100 },
+    ProjectComposerHint as never,
+  )), 'ea-ui: project composer hint')
 
   // Right Sidebar Bot profile seat.
   const resolveBotId = createBotResolver()
@@ -220,7 +253,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register(
     { name: 'sidebar.workspaces', priority: -100 },
     (props: { wide: boolean; expandSidebar: () => void }) => (
-      <SidebarRoot ctx={ctx} shell={shell} wide={props.wide} expandSidebar={props.expandSidebar} />
+      <SidebarRoot ctx={ctx} shell={shell} navigation={navigation} wide={props.wide} expandSidebar={props.expandSidebar} />
     ),
   )), 'ea-ui: sidebar')
 }
@@ -243,14 +276,16 @@ function useInboxCount(): number {
 }
 
 /** The left column occupant: picks the shape from the shell selection. */
-function SidebarRoot({ ctx, shell, wide, expandSidebar }: {
+function SidebarRoot({ ctx, shell, navigation, wide, expandSidebar }: {
   ctx: ClientContext
   shell: ShellStore
+  navigation: EaNavigation
   wide: boolean
   expandSidebar: () => void
 }): React.ReactNode {
   const state = useSyncExternalStore(shell.subscribe, shell.getSnapshot, shell.getSnapshot)
   const inboxCount = useInboxCount()
+  const sessionTitles = useSessionTitles(ctx)
 
   if (state.projectId !== undefined) {
     return (
@@ -259,6 +294,7 @@ function SidebarRoot({ ctx, shell, wide, expandSidebar }: {
         expandSidebar={expandSidebar}
         projectId={state.projectId}
         sessionId={state.sessionId}
+        sessionTitles={sessionTitles}
         onBack={() => { shell.leaveProject(); ctx.layout.selectPanel('ea-projects' as never) }}
         onOpenSession={(sessionId) => { shell.setSession(sessionId); openSession(ctx, sessionId) }}
         onNewSession={() => { ctx.layout.selectPanel(null) }}
@@ -278,10 +314,7 @@ function SidebarRoot({ ctx, shell, wide, expandSidebar }: {
       inboxCount={inboxCount}
       projectMode={false}
       onExitProject={() => { shell.leaveProject(); ctx.layout.selectPanel('ea-projects' as never) }}
-      onOpenProject={(projectId) => {
-        shell.enterProject(projectId)
-        ctx.layout.selectPanel(PROJECT_PANEL as never)
-      }}
+      onOpenProject={(projectId) => { navigation.openProjectConversation(projectId) }}
       openBot={(botId) => {
         void botsApi.openPersonalSession(botId).then((value) => {
           openSession(ctx, value.sessionId)

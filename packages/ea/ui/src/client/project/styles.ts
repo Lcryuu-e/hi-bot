@@ -25,4 +25,14 @@ export const projectStyles = String.raw`
 }
 .ea-topic-action:hover:not(:disabled) { border-color: var(--dsw-alias-border-l3); color: var(--dsw-alias-label-primary); }
 .ea-topic-action:disabled { opacity: .6; cursor: default; }
+.ea-session-project-link {
+  border: none; background: transparent; padding: 0; font-size: 11.5px;
+  color: var(--dsw-alias-label-tertiary); cursor: pointer; text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ea-session-project-link:hover { color: var(--dsw-alias-label-primary); }
+.ea-project-hint {
+  margin: 0 0 6px; text-align: center; font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
 `

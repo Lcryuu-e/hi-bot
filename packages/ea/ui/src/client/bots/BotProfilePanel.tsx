@@ -73,6 +73,8 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
   const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const botRes = useApiData<Bot>(`ea:bot:${botId}`, () => botsApi.get(botId), { cacheMs: 4_000, pollMs: 10_000 })
+  const memoryRes = useApiData(`ea:bot-memory:${botId}`, () => botsApi.memory(botId), { cacheMs: 6_000, pollMs: 20_000 })
+  const memory = memoryRes.data
   const bot = botRes.data
 
   const grouped = useMemo(() => {
@@ -141,6 +143,22 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
           <div className="ea-bot-runs">
             {bot.activity !== undefined ? <div className="ea-bot-run"><span className="ea-bot-dot" />{bot.activity}</div> : null}
             <div className="ea-bot-run"><span className="ea-bot-dot ea-bot-dot-muted" />昨日 20:10 · 已完成一次任务交付</div>
+          </div>
+          <div className="ea-bot-section-head">
+            <span>记忆</span>
+            <span className="ea-bot-muted">{memory === undefined ? '' : `v${memory.version} · ${memory.files.length} 份日志`}</span>
+          </div>
+          <div className="ea-bot-memory">
+            {memory !== undefined && memory.profile.trim() !== ''
+              ? <p className="ea-bot-memory-body">{memory.profile.slice(0, 600)}</p>
+              : <div className="ea-bot-muted">{
+                memory !== undefined && memory.files.length > 0
+                  ? `profile 尚未写入；已有 ${memory.files.length} 份日志，Bot 会在需要时检索。`
+                  : '还没有长期记忆；Bot 会在任务结束后写入日志。'
+              }</div>}
+            {memory !== undefined && memory.scratch.trim() !== ''
+              ? <p className="ea-bot-memory-scratch">临时便签：{memory.scratch.slice(0, 200)}</p>
+              : null}
           </div>
           <p className="ea-bot-footnote">例行任务可由 Bot 自行创建，也能在后台统一接管与停用。</p>
         </div>

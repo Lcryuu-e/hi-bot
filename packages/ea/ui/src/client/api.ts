@@ -233,6 +233,11 @@ export const botsApi = {
     const response = await get<{ items: Array<{ sessionId: string; botId: string; kind: string; projectId?: string | null }> }>('/api/bots/session-links')
     return response.items
   },
+  /** Read one Bot's cross-session memory overview (profile, scratch, log files). */
+  memory: (id: string) =>
+    get<{ botId: string; botName: string; version: number; profile: string; scratch: string; scratchUpdatedAt?: string; files: string[] }>(
+      `/api/bots/${enc(id)}/memory`,
+    ),
   /** Start a new topic Session for one Bot and carry the previous conclusion over. */
   newTopic: (id: string, fromSessionId: string) =>
     post<{ botId: string; sessionId: string; title: string; summary?: string }>(

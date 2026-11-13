@@ -72,7 +72,7 @@ export function ProjectsPanel(): ReactNode {
   // shell face (a panel rendered on its own) the panel keeps the old behavior.
   const openProject = (projectId: string): void => {
     if (navigation !== undefined) {
-      navigation.openProject(projectId)
+      navigation.openProjectConversation(projectId)
       return
     }
     setSelectedId(projectId)

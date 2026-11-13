@@ -12,8 +12,10 @@ import type { Bot, Task } from '@ea/shared'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { botsApi, projectsApi } from '../api.ts'
 import { useApiData } from '../data.ts'
+import { useEaNavigation } from '../navigation.ts'
 
 type StatusProps = Pick<PropsRuntime<'conversation.session.header.actions'>, 'sessionId'>
+type HintProps = Pick<PropsRuntime<'conversation.input.dock'>, 'sessionId'>
 type AvatarsProps = Pick<PropsRuntime<'conversation.session.header.utilities'>, 'sessionId'>
 
 interface SessionLink {
@@ -67,6 +69,32 @@ export function ProjectSessionStatus({ sessionId }: StatusProps): ReactNode {
     <span className="ea-project-working">
       {working > 0 ? `· ${working} 个 Bot 正在工作` : ''}
     </span>
+  )
+}
+
+/** Header link back to the project page (tabs: tasks, memory, ontology...). */
+export function ProjectPageLink({ sessionId }: StatusProps): ReactNode {
+  const projectId = useProjectId(sessionId)
+  const navigation = useEaNavigation()
+  if (projectId === undefined) return null
+  return (
+    <button
+      type="button"
+      className="ea-session-project-link"
+      onClick={() => navigation?.openProjectPage(projectId)}
+      title="打开项目页（任务 / 记忆 / 本体 / 设置）"
+    >
+      项目页
+    </button>
+  )
+}
+
+/** Ambient hint above the composer for the project lead Session. */
+export function ProjectComposerHint({ sessionId }: HintProps): ReactNode {
+  const link = useProjectLink(sessionId)
+  if (link === undefined || link.kind !== 'lead') return null
+  return (
+    <p className="ea-project-hint">主 Bot 会自动拆步并指派子 Bot，Enter 发送</p>
   )
 }
 

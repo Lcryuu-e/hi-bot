@@ -20,6 +20,8 @@ export interface EaProjectSidebarProps {
   readonly projectId: string
   /** Session the tree has selected, for the active row. */
   readonly sessionId: string | undefined
+  /** Durable display titles keyed by Session id, from the shell's Session list. */
+  readonly sessionTitles?: Readonly<Record<string, string>>
   /** Leave the project and return to the first level. */
   readonly onBack: () => void
   /** Open a Session in the conversation column. */
@@ -54,7 +56,7 @@ function sessionRow(
 
 /** Level-two left column: the open project and its Sessions. */
 export function EaProjectSidebar(props: EaProjectSidebarProps): ReactNode {
-  const { wide, expandSidebar, projectId, sessionId, onBack, onOpenSession, onNewSession } = props
+  const { wide, expandSidebar, projectId, sessionId, sessionTitles, onBack, onOpenSession, onNewSession } = props
   const project = useApiData(`ea:project:${projectId}`, () => projectsApi.get(projectId), {
     cacheMs: 5_000,
     pollMs: 15_000,
@@ -81,7 +83,18 @@ export function EaProjectSidebar(props: EaProjectSidebarProps): ReactNode {
   }
 
   const botName = (botId: string): string => bots.data?.find((bot) => bot.id === botId)?.name ?? 'Bot'
-  const rows = sessions.data ?? []
+  const workspaceBase = (project.data?.workspacePath ?? '').split('/').filter(Boolean).at(-1)
+  const titleOf = (row: { sessionId: string; kind: string; botId: string }): string => {
+    const durable = sessionTitles?.[row.sessionId]
+    if (durable !== undefined && durable !== workspaceBase) return durable
+    return row.kind === 'lead'
+      ? `${botName(row.botId)} · 项目对话`
+      : `${botName(row.botId)} · ${row.kind === 'worker' ? '任务执行' : '个人会话'}`
+  }
+  const rows = [...(sessions.data ?? [])].sort((left, right) => {
+    if (left.kind !== right.kind) return left.kind === 'lead' ? -1 : right.kind === 'lead' ? 1 : 0
+    return right.createdAt.localeCompare(left.createdAt)
+  })
 
   return (
     <div className="ea-side ea-side-projects">
@@ -90,17 +103,15 @@ export function EaProjectSidebar(props: EaProjectSidebarProps): ReactNode {
         <span className="ea-side-head-title">项目</span>
       </div>
       <button type="button" className="ea-side-new" onClick={onNewSession}>＋ 新建会话</button>
-      <div className="ea-side-label">{project.data?.name ?? '加载中…'}</div>
+      <div className="ea-side-label">
+        {project.data?.name ?? '加载中…'}
+        <span className="ea-side-label-count">{rows.length}</span>
+      </div>
       <div className="ea-side-group">
-        <div className="ea-side-group-head" style={{ cursor: 'default' }}>
-          <span className="ea-side-group-caret">▾</span>
-          <span className="ea-side-group-title">主 Bot 会话</span>
-          <span className="ea-side-group-count">{rows.length}</span>
-        </div>
         <div className="ea-side-group-body">
           {rows.map((row) => sessionRow(
             row.sessionId,
-            row.kind === 'lead' ? `${botName(row.botId)} · 项目对话` : `${botName(row.botId)} · ${row.kind === 'worker' ? '任务执行' : '个人会话'}`,
+            titleOf(row),
             relativeTime(row.createdAt),
             row.sessionId === sessionId,
             () => onOpenSession(row.sessionId),

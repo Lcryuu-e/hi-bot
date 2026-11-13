@@ -52,13 +52,11 @@ export function HandoffCard({ node, openSession, openArtifact }: HandoffCardProp
         <span className="ea-handoff-avatar" style={{ background: tone }} aria-hidden="true">{initials(payload.agentName)}</span>
         <span className="ea-handoff-agent">{payload.agentName}</span>
         <span className="ea-handoff-badge">{handoffStatusLabel(payload.status, T)}</span>
+        {payload.kind === 'dispatch' ? (
+          <span className="ea-handoff-dispatch">已派发 {payload.dispatchedCount ?? 1} 个子任务</span>
+        ) : null}
         <span className="ea-handoff-time">{formatRelative(payload.at)}</span>
       </div>
-      {payload.kind === 'dispatch' ? (
-        <p className="ea-handoff-lead">
-          已派发 {payload.dispatchedCount ?? 1} 个子任务
-        </p>
-      ) : null}
       {payload.summary !== undefined && payload.summary !== '' ? (
         <p className="ea-handoff-summary">{payload.summary}</p>
       ) : null}

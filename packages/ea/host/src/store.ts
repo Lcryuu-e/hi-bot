@@ -28,6 +28,7 @@ import {
   type MessageReceipt,
   type Project,
   type ProjectMessage,
+  type ProjectProposal,
   type Task,
   type Trigger,
 } from '@ea/shared'
@@ -36,6 +37,7 @@ export interface EnterprisePaths {
   root: string
   bots: string
   projects: string
+  proposals: string
   tasksDir: string
   feedDir: string
   memoryDir: string
@@ -83,6 +85,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     root,
     bots: join(root, 'bots.json'),
     projects: join(root, 'projects.json'),
+    proposals: join(root, 'proposals.json'),
     tasksDir: join(root, 'tasks'),
     feedDir: join(root, 'feed'),
     memoryDir: join(root, 'memory'),
@@ -271,6 +274,7 @@ export class EnterpriseStore {
   readonly paths: EnterprisePaths
   private bots: Bot[] = []
   private projects: Project[] = []
+  private proposals = new Map<string, ProjectProposal>()
   private approvals: Approval[] = []
   private triggers: Trigger[] = []
   private sessionLinks = new Map<string, SessionLink>()
@@ -326,6 +330,8 @@ export class EnterpriseStore {
       }
     }
     this.projects = readJson<Project[]>(this.paths.projects, [])
+    const proposals = readJson<Record<string, ProjectProposal>>(this.paths.proposals, {})
+    for (const [id, proposal] of Object.entries(proposals)) this.proposals.set(id, { ...proposal, id: proposal.id ?? id })
     this.approvals = readJson<Approval[]>(this.paths.approvals, [])
     this.triggers = readJson<Trigger[]>(this.paths.triggers, [])
     this.receipts = readJsonl<MessageReceipt>(this.paths.receipts)
@@ -635,6 +641,40 @@ export class EnterpriseStore {
 
   listAudit(limit = 200): AuditEvent[] {
     return readJsonl<AuditEvent>(this.paths.audit).slice(-limit).reverse()
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* project proposals                                                   */
+  /* ------------------------------------------------------------------ */
+
+  private saveProposals(): void {
+    const object: Record<string, ProjectProposal> = {}
+    for (const [id, proposal] of this.proposals) object[id] = proposal
+    writeJsonAtomic(this.paths.proposals, object)
+  }
+
+  setProposal(proposal: ProjectProposal): ProjectProposal {
+    this.proposals.set(proposal.id, proposal)
+    this.saveProposals()
+    return proposal
+  }
+
+  getProposal(id: string): ProjectProposal | undefined {
+    return this.proposals.get(id)
+  }
+
+  findProposal(predicate: (proposal: ProjectProposal) => boolean): ProjectProposal | undefined {
+    for (const proposal of this.proposals.values()) {
+      if (predicate(proposal)) return proposal
+    }
+    return undefined
+  }
+
+  listProposals(filter: { sessionId?: string; status?: ProjectProposal['status'] } = {}): ProjectProposal[] {
+    return [...this.proposals.values()].filter(proposal =>
+      (filter.sessionId === undefined || proposal.sessionId === filter.sessionId)
+      && (filter.status === undefined || proposal.status === filter.status),
+    )
   }
 
   /* ------------------------------------------------------------------ */

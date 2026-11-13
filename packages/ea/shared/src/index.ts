@@ -160,6 +160,23 @@ export const ProjectCreateSchema = z.object({
   createdBy: z.enum(['user', 'lead']).optional(),
 })
 export type ProjectCreate = z.infer<typeof ProjectCreateSchema>
+export const ProjectProposalStatus = z.enum(['pending', 'accepted', 'declined'])
+export type ProjectProposalStatus = z.infer<typeof ProjectProposalStatus>
+
+export const ProjectProposalSchema = z.object({
+  id: Id,
+  sessionId: z.string().min(1),
+  name: z.string().min(1).max(160),
+  goal: z.string().min(1),
+  scope: z.string().default(''),
+  successCriteria: z.array(z.string()).default([]),
+  memberBotIds: z.array(Id).default([]),
+  status: ProjectProposalStatus.default('pending'),
+  createdAt: IsoDate,
+  updatedAt: IsoDate,
+})
+export type ProjectProposal = z.infer<typeof ProjectProposalSchema>
+
 export const ProjectPatchSchema = z.object({
   name: z.string().min(1).max(160).optional(),
   goal: z.string().min(1).optional(),
@@ -567,6 +584,7 @@ export const ONTOLOGY_DOMAIN_PROJECT_DELIVERY = 'project-delivery'
 
 /** Public tool names owned by @ea/host. Keep in sync with the host registry. */
 export const EA_TOOL_NAMES = [
+  'project_propose',
   'project_create',
   'project_list',
   'project_get',

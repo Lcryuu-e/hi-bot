@@ -24,6 +24,7 @@ import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
 import type { DelegationsService } from './services/delegations.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
+import { ProjectProposalError, type ProjectProposalService } from './services/project-proposals.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 
 export interface ToolDeps {
@@ -38,6 +39,7 @@ export interface ToolDeps {
   orchestrator: AgentOrchestrator
   delegations: DelegationsService
   botMemory: BotMemoryService
+  proposals: ProjectProposalService
   audit: AuditService
   ontology?: OntologyRuntimeLike
   log?: (...args: unknown[]) => void
@@ -173,8 +175,8 @@ export function registerEaTools(deps: ToolDeps): void {
   /* ------------------------------- projects ------------------------------- */
 
   register(
-    'project_create',
-    '创建一个项目。项目有独立目录、共享记忆和任务板；项目内用户消息随后只由主 Bot 承接。',
+    'project_propose',
+    '项目级工作先向用户提出立项建议。创建项目必须先调用它，并把返回的 ask 转述给用户；用户同意后再带 proposalId 调 project_create。单人可完成的小任务不要用，直接用 bot_dispatch。',
     obj(
       {
         name: sv('项目名称'),
@@ -182,20 +184,55 @@ export function registerEaTools(deps: ToolDeps): void {
         scope: sv('项目范围/边界，可选'),
         successCriteria: arr('验收标准列表，可选'),
         memberBotIds: arr('参与的工作 Bot ID；省略则默认全部工作 Bot，可选'),
-        ontologyDomain: sv('本体域，默认 project-delivery，可选'),
       },
       ['name', 'goal'],
     ),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
       requireLead(scope, { id: 'new', leadBotId: scope.bot?.id ?? '' } as Project)
+      const proposal = deps.proposals.propose({
+        sessionId: scope.sessionId,
+        name: String(args.name),
+        goal: String(args.goal),
+        ...(args.scope ? { scope: String(args.scope) } : {}),
+        ...(Array.isArray(args.successCriteria) ? { successCriteria: args.successCriteria.map(String) } : {}),
+        ...(Array.isArray(args.memberBotIds) ? { memberBotIds: args.memberBotIds.map(String) } : {}),
+      })
+      return ok({
+        proposalId: proposal.id,
+        ask: `我把「${proposal.name}」整理成了立项建议：目标是 ${proposal.goal}。要现在立为项目吗？`,
+        note: '用户明确同意后，带这个 proposalId 调用 project_create；用户没有同意就不要建项目。',
+      })
+    },
+  )
+
+  register(
+    'project_create',
+    '把已经和用户确认过的立项建议落成项目。必须带 project_propose 返回的 proposalId；项目有独立目录、共享记忆和任务板，项目内用户消息随后只由主 Bot 承接。',
+    obj(
+      {
+        proposalId: sv('project_propose 返回的立项建议 ID'),
+        ontologyDomain: sv('本体域，默认 project-delivery，可选'),
+      },
+      ['proposalId'],
+    ),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      requireLead(scope, { id: 'new', leadBotId: scope.bot?.id ?? '' } as Project)
+      let proposal
+      try {
+        proposal = deps.proposals.consume(scope.sessionId, String(args.proposalId ?? ''))
+      } catch (error) {
+        if (error instanceof ProjectProposalError) throw new EaToolError(error.code, error.message)
+        throw error
+      }
       const project = await deps.projects.create(
         {
-          name: String(args.name),
-          goal: String(args.goal),
-          scope: args.scope ? String(args.scope) : undefined,
-          successCriteria: Array.isArray(args.successCriteria) ? args.successCriteria.map(String) : undefined,
-          memberBotIds: Array.isArray(args.memberBotIds) ? args.memberBotIds.map(String) : undefined,
+          name: proposal.name,
+          goal: proposal.goal,
+          scope: proposal.scope === '' ? undefined : proposal.scope,
+          successCriteria: [...proposal.successCriteria],
+          memberBotIds: proposal.memberBotIds.length === 0 ? undefined : [...proposal.memberBotIds],
           ontologyDomain: args.ontologyDomain ? String(args.ontologyDomain) : undefined,
         },
         'lead',

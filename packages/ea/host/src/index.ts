@@ -22,6 +22,7 @@ import { TaskService } from './services/tasks.ts'
 import { DelegationsService } from './services/delegations.ts'
 import { BotMemoryService } from './services/bot-memory.ts'
 import { TopicService } from './services/topics.ts'
+import { ProjectProposalService } from './services/project-proposals.ts'
 import { TriggerService } from './services/triggers.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { createOntologyRuntime, resolveOntologyRoot } from './ontology/index.ts'
@@ -81,6 +82,10 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     store,
     orchestrator,
     botMemory,
+    log: (...args) => logger.warn(...args),
+  })
+  const proposals = new ProjectProposalService({
+    store,
     log: (...args) => logger.warn(...args),
   })
 
@@ -194,6 +199,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     feedback,
     memory,
     botMemory,
+    proposals,
     approvals,
     orchestrator,
     delegations,

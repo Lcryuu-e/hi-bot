@@ -18,6 +18,7 @@ import type {
   AgentLike,
   CordisContextLike,
   MessageSource,
+  SessionLike,
   UserMessageInput,
   WorkspaceLike,
   WorkspaceRegistryLike,
@@ -380,6 +381,7 @@ export class AgentOrchestrator {
               createdAt: nowIso(),
             })
           }
+          this.ensureSessionTitle(live.session, bot.name)
           return { sessionId: created.sessionId, agent: live }
         }
       } catch (error) {
@@ -388,10 +390,12 @@ export class AgentOrchestrator {
     }
     if (existing) {
       const agent = await this.resumeAgent({ sessionId, bot, kind: 'personal', cwd })
+      this.ensureSessionTitle(agent.session, bot.name)
       await this.attachToWorkspace(workspaceId, sessionId)
       return { sessionId, agent }
     }
     const agent = await this.createAgent({ sessionId, bot, cwd, kind: 'personal' })
+    this.ensureSessionTitle(agent.session, bot.name)
     // The fallback path bypasses the Session Controller, which is what normally
     // records Workspace membership. Attach explicitly so the Session resolves
     // through `openSession` instead of opening an empty conversation.
@@ -415,6 +419,32 @@ export class AgentOrchestrator {
       await workspace.attachSession?.(sessionId)
     } catch (error) {
       this.log('personal session attach to workspace failed', sessionId, error)
+    }
+  }
+
+  /**
+   * Give a live Session a human title when it has none, so the shell shows the
+   * Bot or project name instead of the Workspace directory basename.
+   *
+   * A Session created through `ctx.agents` carries no `session/title` event;
+   * the shell then falls back to the cwd basename, which for a project is its
+   * opaque id. An existing title is left alone: it may be a user rename or a
+   * generated one, and renaming would pin it.
+   * @param session - live Session to title.
+   * @param title - product-facing title to use.
+   */
+  private ensureSessionTitle(session: SessionLike, title: string): void {
+    try {
+      const titles = this.ctx.get?.('sessionTitle') as {
+        get?: (session: unknown) => { title?: string } | undefined
+        rename?: (session: unknown, title: string) => unknown
+      } | undefined
+      if (titles?.get === undefined || titles.rename === undefined) return
+      const current = titles.get(session)
+      if (current?.title !== undefined && current.title.trim() !== '') return
+      titles.rename(session, title)
+    } catch (error) {
+      this.log('session title assignment failed', title, error)
     }
   }
 
@@ -452,6 +482,45 @@ export class AgentOrchestrator {
     }
   }
 
+  /**
+   * Bring a project's own Sessions to the state the shell can open: the lead
+   * Session is live and titled (a Session that predates title assignment would
+   * otherwise show the project directory id), and every listed Session is
+   * recorded under the project Workspace.
+   * @param project - project whose Sessions are being listed.
+   * @param links - project Session links from the store.
+   */
+  async prepareProjectSessions(project: Project, links: readonly SessionLink[]): Promise<void> {
+    try {
+      await this.ensureProjectLead(project)
+    } catch (error) {
+      this.log('project lead session resume failed', error)
+    }
+    await this.attachProjectSessions(project, links.map((link) => link.sessionId))
+    this.titleLiveProjectSessions(project, links)
+  }
+
+  /**
+   * Title the project Sessions that are already live; a Session that is not
+   * live keeps the cwd basename until it is resumed. Worker Sessions are only
+   * live while their task runs or while the shell shows them.
+   * @param project - project the Sessions belong to.
+   * @param links - project Session links.
+   */
+  private titleLiveProjectSessions(project: Project, links: readonly SessionLink[]): void {
+    const sessions = this.ctx.get?.('sessions') as { get?: (id: string) => SessionLike | undefined } | undefined
+    for (const link of links) {
+      const title = link.kind === 'lead'
+        ? project.name
+        : link.taskId === undefined
+          ? undefined
+          : this.store.getTask(project.id, link.taskId)?.title
+      if (title === undefined || title === '') continue
+      const session = sessions?.get?.(link.sessionId)
+      if (session !== undefined) this.ensureSessionTitle(session, title)
+    }
+  }
+
   async ensureProjectLead(project: Project): Promise<{ sessionId: string; agent: AgentLike }> {
     const bot = this.store.getBot(project.leadBotId) ?? this.store.getLeadBot()
     if (!bot) throw new Error('No lead bot configured')
@@ -459,6 +528,7 @@ export class AgentOrchestrator {
     const sessionId = existing?.sessionId ?? `session-${makeId('project')}`
     if (existing) {
       const agent = await this.resumeAgent({ sessionId, bot, project, kind: 'lead', cwd: project.workspacePath })
+      this.ensureSessionTitle(agent.session, project.name)
       await this.attachProjectSessions(project, [sessionId])
       return { sessionId, agent }
     }
@@ -469,6 +539,7 @@ export class AgentOrchestrator {
       cwd: project.workspacePath,
       kind: 'lead',
     })
+    this.ensureSessionTitle(agent.session, project.name)
     await this.attachProjectSessions(project, [sessionId])
     return { sessionId, agent }
   }
@@ -476,6 +547,7 @@ export class AgentOrchestrator {
   async ensureWorkerSession(project: Project, task: Task, bot: Bot): Promise<{ sessionId: string; agent: AgentLike }> {
     if (task.sessionId) {
       const agent = await this.resumeAgent({ sessionId: task.sessionId, bot, project, task, kind: 'worker', cwd: project.workspacePath })
+      this.ensureSessionTitle(agent.session, task.title)
       await this.attachProjectSessions(project, [task.sessionId])
       return { sessionId: task.sessionId, agent }
     }
@@ -488,6 +560,7 @@ export class AgentOrchestrator {
       cwd: project.workspacePath,
       kind: 'worker',
     })
+    this.ensureSessionTitle(agent.session, task.title)
     await this.attachProjectSessions(project, [sessionId])
     return { sessionId, agent }
   }

@@ -311,7 +311,7 @@ async function route(
         const links = deps.store
           .listSessionLinks()
           .filter((link) => link.projectId === project.id)
-        await deps.orchestrator.attachProjectSessions(project, links.map((link) => link.sessionId))
+        await deps.orchestrator.prepareProjectSessions(project, links)
         sendJson(res, 200, {
           items: links.map((link) => ({
             sessionId: link.sessionId,

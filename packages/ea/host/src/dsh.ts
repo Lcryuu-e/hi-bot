@@ -150,6 +150,8 @@ export interface WorkspaceLike {
   path?: string
   directory?: string
   setTitle?: (title: string) => Promise<void>
+  attachSession?: (sessionId: string) => Promise<void>
+  sessionIds?: readonly string[]
 }
 
 export interface WorkspaceRegistryLike {

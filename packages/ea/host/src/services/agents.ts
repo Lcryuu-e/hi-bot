@@ -19,6 +19,8 @@ import type {
   CordisContextLike,
   MessageSource,
   UserMessageInput,
+  WorkspaceLike,
+  WorkspaceRegistryLike,
 } from '../dsh.ts'
 import { makeId, nowIso, type EnterpriseStore, type SessionLink } from '../store.ts'
 import { appendHandoff, type EaHandoffData } from '../handoff.ts'
@@ -416,6 +418,40 @@ export class AgentOrchestrator {
     }
   }
 
+  /**
+   * Register the project's directory as a Workspace and record the given
+   * project Sessions there.
+   *
+   * Sessions created through `ctx.agents` bypass the Session Controller, which
+   * is what normally records Workspace membership; without the record the shell
+   * opens the Session with no Workspace and shows its empty picker.
+   * @param project - project whose directory the Workspace represents.
+   * @param sessionIds - Sessions to record under that Workspace.
+   */
+  async attachProjectSessions(project: Project, sessionIds: readonly string[]): Promise<void> {
+    if (sessionIds.length === 0) return
+    let workspace: WorkspaceLike
+    try {
+      const registry = this.ctx.get?.('workspaceRegistry') as WorkspaceRegistryLike | undefined
+      if (registry === undefined) return
+      this.ensureDir(project.workspacePath)
+      workspace = await registry.create(project.workspacePath, project.name)
+    } catch (error) {
+      this.log('project workspace registration failed', project.workspacePath, error)
+      return
+    }
+    for (const sessionId of sessionIds) {
+      if (workspace.sessionIds?.includes(sessionId) === true) continue
+      try {
+        await workspace.attachSession?.(sessionId)
+      } catch (error) {
+        // One Session whose stored cwd no longer matches the project must not
+        // stop the others from being recorded.
+        this.log('project session attach to workspace failed', sessionId, error)
+      }
+    }
+  }
+
   async ensureProjectLead(project: Project): Promise<{ sessionId: string; agent: AgentLike }> {
     const bot = this.store.getBot(project.leadBotId) ?? this.store.getLeadBot()
     if (!bot) throw new Error('No lead bot configured')
@@ -423,6 +459,7 @@ export class AgentOrchestrator {
     const sessionId = existing?.sessionId ?? `session-${makeId('project')}`
     if (existing) {
       const agent = await this.resumeAgent({ sessionId, bot, project, kind: 'lead', cwd: project.workspacePath })
+      await this.attachProjectSessions(project, [sessionId])
       return { sessionId, agent }
     }
     const agent = await this.createAgent({
@@ -432,12 +469,14 @@ export class AgentOrchestrator {
       cwd: project.workspacePath,
       kind: 'lead',
     })
+    await this.attachProjectSessions(project, [sessionId])
     return { sessionId, agent }
   }
 
   async ensureWorkerSession(project: Project, task: Task, bot: Bot): Promise<{ sessionId: string; agent: AgentLike }> {
     if (task.sessionId) {
       const agent = await this.resumeAgent({ sessionId: task.sessionId, bot, project, task, kind: 'worker', cwd: project.workspacePath })
+      await this.attachProjectSessions(project, [task.sessionId])
       return { sessionId: task.sessionId, agent }
     }
     const sessionId = `session-${makeId('task')}`
@@ -449,6 +488,7 @@ export class AgentOrchestrator {
       cwd: project.workspacePath,
       kind: 'worker',
     })
+    await this.attachProjectSessions(project, [sessionId])
     return { sessionId, agent }
   }
 

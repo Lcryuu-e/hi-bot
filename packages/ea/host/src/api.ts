@@ -304,10 +304,14 @@ async function route(
       }
       // The project tree lists the project's own Sessions with their timestamps;
       // the sidebar renders them under the project instead of a flat Session list.
+      // Listing also registers each Session under the project Workspace, because
+      // a Session created outside the Session Controller has no Workspace record
+      // and the shell would open it on its empty picker.
       if (segments.length === 4 && segments[3] === 'sessions' && method === 'GET') {
         const links = deps.store
           .listSessionLinks()
           .filter((link) => link.projectId === project.id)
+        await deps.orchestrator.attachProjectSessions(project, links.map((link) => link.sessionId))
         sendJson(res, 200, {
           items: links.map((link) => ({
             sessionId: link.sessionId,

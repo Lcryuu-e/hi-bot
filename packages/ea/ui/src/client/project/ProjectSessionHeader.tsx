@@ -23,13 +23,18 @@ interface SessionLink {
   readonly projectId?: string | null
 }
 
-/** Project owning the on-screen Session, when it belongs to one. */
-function useProjectId(sessionId: string): string | undefined {
+/** Project Session link for the on-screen Session, when it belongs to one. */
+function useProjectLink(sessionId: string): SessionLink | undefined {
   const links = useApiData<SessionLink[]>('ea:session-links', botsApi.sessionLinks, {
     cacheMs: 10_000,
     pollMs: 20_000,
   })
-  return links.data?.find(link => link.sessionId === sessionId)?.projectId ?? undefined
+  return links.data?.find(link => link.sessionId === sessionId && link.projectId !== null && link.projectId !== undefined)
+}
+
+/** Project owning the on-screen Session, when it belongs to one. */
+function useProjectId(sessionId: string): string | undefined {
+  return useProjectLink(sessionId)?.projectId ?? undefined
 }
 
 /** Tasks of the project the Session belongs to. */

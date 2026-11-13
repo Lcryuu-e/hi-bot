@@ -18,4 +18,5 @@ export const projectStyles = String.raw`
 }
 .ea-bot-stack-item:first-child { margin-left: 0; }
 .ea-bot-stack-more { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
+.ea-session-bots { margin-left: 4px; }
 `

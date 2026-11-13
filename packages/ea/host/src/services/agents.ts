@@ -40,6 +40,8 @@ const LEAD_DENY = new Set<string>(LEAD_DENIED_TOOLS)
 const WORKER_DENY = new Set<string>([
   'project_create',
   'project_update',
+  'bot_dispatch',
+  'bot_delegation_cancel',
   'task_create',
   'task_assign',
   'task_interrupt',
@@ -167,6 +169,16 @@ export class AgentOrchestrator {
       '- 需要长期共享的事实/决策，写入项目记忆并带证据。',
       '- 高风险外部写操作先申请审批。',
     ]
+    if (bot.kind === 'lead') {
+      lines.push(
+        '',
+        '## 分派规则',
+        '- 单人即可完成、不需要验收跟踪的小事，直接调用 bot_dispatch 交给合适的 Bot，不要建项目。',
+        '- 只有用户明确要项目，或你判断属于项目级工作并已征得用户确认时，才调用 project_create。',
+        '- 子 Bot 的结果只保留结论与产物路径，不要把长篇过程复制回当前对话。',
+        '- 需要并行推进或需要任务板跟踪时，再走 task_create / task_assign。',
+      )
+    }
     if (project) {
       lines.push(
         '',
@@ -261,6 +273,7 @@ export class AgentOrchestrator {
     task?: Task
     cwd: string
     kind: SessionLink['kind']
+    parentSessionId?: string
   }): Promise<AgentLike> {
     this.ensureDir(params.cwd)
     const handle = await this.ctx.agents.create({
@@ -275,6 +288,7 @@ export class AgentOrchestrator {
       botId: params.bot.id,
       projectId: params.project?.id,
       taskId: params.task?.id,
+      parentSessionId: params.parentSessionId,
       kind: params.kind,
       createdAt: nowIso(),
     })
@@ -420,6 +434,114 @@ export class AgentOrchestrator {
     } catch (error) {
       this.log('personal session attach to workspace failed', sessionId, error)
     }
+  }
+
+  /**
+   * Register one Session under a Workspace rooted at its directory.
+   * @param path - existing directory the Workspace owns.
+   * @param title - display title used only when the Workspace is created.
+   * @param sessionId - Session to record under it.
+   */
+  private async attachWorkspaceSession(path: string, title: string, sessionId: string): Promise<void> {
+    try {
+      const registry = this.ctx.get?.('workspaceRegistry') as WorkspaceRegistryLike | undefined
+      if (registry === undefined) return
+      this.ensureDir(path)
+      const workspace = await registry.create(path, title)
+      if (workspace.sessionIds?.includes(sessionId) === true) return
+      await workspace.attachSession?.(sessionId)
+    } catch (error) {
+      this.log('session workspace attach failed', path, error)
+    }
+  }
+
+  /**
+   * Create the independent Session a delegated child Bot runs in. The child
+   * lives under the Bot's own workspace so later messages resume in the same
+   * directory, and the shell can open it from the parent's handoff card.
+   * @param params - delegating parent, receiving Bot, and child Session title.
+   * @returns the child Session id and live Agent.
+   */
+  async createDelegatedSession(params: { parentSessionId: string; bot: Bot; title: string }): Promise<{ sessionId: string; agent: AgentLike }> {
+    const sessionId = `session-${makeId('deleg')}`
+    const cwd = join(this.store.paths.botWorkspacesDir, params.bot.id)
+    const agent = await this.createAgent({
+      sessionId,
+      bot: params.bot,
+      cwd,
+      kind: 'delegated',
+      parentSessionId: params.parentSessionId,
+    })
+    this.ensureSessionTitle(agent.session, params.title)
+    await this.attachWorkspaceSession(cwd, `${params.bot.name} 的个人空间`, sessionId)
+    return { sessionId, agent }
+  }
+
+  /**
+   * Append one handoff record to any live Session: a project lead's room or a
+   * delegating Bot's own conversation.
+   * @param sessionId - Session receiving the durable card.
+   * @param payload - handoff stage, parties, summary, and artifacts.
+   */
+  async recordSessionHandoff(sessionId: string, payload: Omit<EaHandoffData, 'at'> & { at?: string }): Promise<void> {
+    try {
+      const agent = this.agentForSession(sessionId)
+      if (agent === undefined) return
+      appendHandoff(agent.session, { ...payload, at: payload.at ?? nowIso() })
+    } catch (error) {
+      this.log('session handoff record failed', sessionId, error)
+    }
+  }
+
+  /**
+   * Deliver one text message to a live Session.
+   * @param sessionId - target Session.
+   * @param text - user-role text to deliver.
+   * @param sourceKind - source tag recorded on the message.
+   * @param extra - additional source fields.
+   * @param wake - follow up immediately instead of injecting as context.
+   * @returns whether the Session was live.
+   */
+  deliverSessionMessage(sessionId: string, text: string, sourceKind: string, extra: Record<string, unknown> = {}, wake = true): boolean {
+    const agent = this.agentForSession(sessionId)
+    if (agent === undefined) return false
+    const input = this.userMessage(text, this.source(sourceKind, extra))
+    if (wake) agent.followup?.(input)
+    else agent.inject?.(input)
+    return true
+  }
+
+  /**
+   * Resolve after a Session's agent settles its current work.
+   * @param sessionId - Session to watch.
+   * @returns whether the Session was live to watch.
+   */
+  async whenSessionIdle(sessionId: string): Promise<boolean> {
+    const agent = this.agentForSession(sessionId)
+    if (agent === undefined) return false
+    await agent.whenIdle?.()
+    return true
+  }
+
+  /**
+   * Cancel the current work of one live Session.
+   * @param sessionId - Session to stop.
+   * @returns whether the Session was live.
+   */
+  cancelSession(sessionId: string): boolean {
+    const agent = this.agentForSession(sessionId)
+    if (agent === undefined) return false
+    agent.cancel?.({ kind: 'user' }, { keepInbox: false })
+    return true
+  }
+
+  /**
+   * Live or handled Agent for a Session, if any.
+   * @param sessionId - Session identity.
+   * @returns the agent, or undefined when the Session is not live here.
+   */
+  agentForSession(sessionId: string): AgentLike | undefined {
+    return this.ctx.agents.get?.(sessionId) ?? this.handles.get(sessionId)?.agent
   }
 
   /**

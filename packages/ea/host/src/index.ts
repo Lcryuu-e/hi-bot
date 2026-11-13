@@ -19,6 +19,7 @@ import { FeedbackService } from './services/feedback.ts'
 import { AuditService, ProjectMemoryService } from './services/memory.ts'
 import { ProjectService } from './services/projects.ts'
 import { TaskService } from './services/tasks.ts'
+import { DelegationsService } from './services/delegations.ts'
 import { TriggerService } from './services/triggers.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { createOntologyRuntime, resolveOntologyRoot } from './ontology/index.ts'
@@ -63,6 +64,12 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     },
   })
   orchestrator.installEventHooks()
+
+  const delegations = new DelegationsService({
+    store,
+    orchestrator,
+    log: (...args) => logger.warn(...args),
+  })
 
   const feedback = new FeedbackService({
     store,
@@ -175,6 +182,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     memory,
     approvals,
     orchestrator,
+    delegations,
     audit,
     get ontology() {
       return ontology
@@ -192,6 +200,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     memory,
     approvals,
     orchestrator,
+    delegations,
     audit,
     get ontology() {
       return ontology

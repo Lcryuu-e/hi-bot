@@ -22,6 +22,7 @@ import type { FeedbackService } from './services/feedback.ts'
 import type { AuditService, ProjectMemoryService } from './services/memory.ts'
 import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
+import type { DelegationsService } from './services/delegations.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 
 export interface ToolDeps {
@@ -34,6 +35,7 @@ export interface ToolDeps {
   memory: ProjectMemoryService
   approvals: ApprovalService
   orchestrator: AgentOrchestrator
+  delegations: DelegationsService
   audit: AuditService
   ontology?: OntologyRuntimeLike
   log?: (...args: unknown[]) => void
@@ -590,6 +592,129 @@ export function registerEaTools(deps: ToolDeps): void {
       model: bot.model,
     })))
   })
+
+  /* ---------------------------- delegation ------------------------------ */
+
+  register(
+    'bot_dispatch',
+    '把一个小任务直接分派给另一个 Bot，在它自己的独立会话里完成；不需要建项目。完成后会自动把结果和产物带回当前会话。',
+    obj({
+      botId: sv('接收任务的 Bot ID（与 botName 二选一）'),
+      botName: sv('接收任务的 Bot 名称（与 botId 二选一）'),
+      title: sv('任务标题，一句话'),
+      brief: sv('任务说明：背景、要做什么、交付什么、验收口径'),
+    }, ['title', 'brief']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      if (!scope.sessionId) throw new EaToolError('E_SESSION_REQUIRED', '无法确定当前会话。')
+      if (scope.link?.kind !== 'lead' && scope.link?.kind !== 'personal') {
+        throw new EaToolError('E_SCOPE', '只有主 Bot 的会话可以直接分派子 Bot。')
+      }
+      const requestedId = typeof args.botId === 'string' ? args.botId : ''
+      const requestedName = typeof args.botName === 'string' ? args.botName : ''
+      const bot = requestedId
+        ? store.getBot(requestedId)
+        : store.allBots().find(item => item.id === requestedName || item.name === requestedName)
+      if (!bot) throw new EaToolError('E_BOT_NOT_FOUND', `找不到 Bot：${requestedId || requestedName}`)
+      const result = await deps.delegations.dispatch({
+        parentSessionId: scope.sessionId,
+        botId: bot.id,
+        title: String(args.title),
+        brief: String(args.brief),
+      })
+      return ok({ ...result, botId: bot.id, botName: bot.name, message: '已分派；子 Bot 完成后会回到当前会话。' })
+    },
+  )
+
+  register(
+    'bot_delegations',
+    '查看当前会话派出或接收的分派任务状态。',
+    obj({
+      delegationId: sv('可选：只看某一个分派'),
+      status: sv('可选：running/done/failed/cancelled'),
+    }),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const status = typeof args.status === 'string' ? args.status as 'running' | 'done' | 'failed' | 'cancelled' : undefined
+      const delegatedChild = scope.link?.kind === 'delegated'
+      const delegationId = typeof args.delegationId === 'string' ? args.delegationId : undefined
+      const items = deps.delegations.list({
+        ...(delegatedChild ? {} : { parentSessionId: scope.sessionId }),
+        ...(delegationId === undefined ? {} : { delegationId }),
+        ...(status === undefined ? {} : { status }),
+      })
+      if (delegatedChild && delegationId === undefined) {
+        const mine = store.findDelegation(item => item.childSessionId === scope.sessionId)
+        return ok(mine === undefined ? [] : [mine])
+      }
+      return ok(items.map(item => ({
+        ...item,
+        botName: store.getBot(item.botId)?.name ?? item.botId,
+      })))
+    },
+  )
+
+  register(
+    'bot_delegation_cancel',
+    '取消当前会话派出的一个分派任务，并停止子 Bot 的工作。',
+    obj({ delegationId: sv('要取消的分派 ID') }, ['delegationId']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const delegation = store.getDelegation(String(args.delegationId))
+      if (!delegation) throw new EaToolError('E_NOT_FOUND', '找不到该分派。')
+      if (delegation.parentSessionId !== scope.sessionId) {
+        throw new EaToolError('E_SCOPE', '只能取消自己会话派出的分派。')
+      }
+      const updated = await deps.delegations.cancel(delegation.id, typeof args.reason === 'string' ? args.reason : '用户取消')
+      return ok({ delegationId: updated.id, status: updated.status })
+    },
+  )
+
+  register(
+    'delegation_complete',
+    '只在被分派的子 Bot 会话里使用：提交本次分派任务的结论、产物和状态。必须在结束前调用。',
+    obj({
+      summary: sv('给主 Bot 的结论摘要：做了什么、结论是什么、有什么风险/未决项'),
+      status: sv('done 或 failed，默认 done'),
+      artifacts: arr('产出文件列表', {
+        type: 'object',
+        properties: {
+          name: sv('文件名'),
+          path: sv('文件的绝对路径'),
+          sizeLabel: sv('大小，可选'),
+          note: sv('说明，可选'),
+        },
+        required: ['name'],
+        additionalProperties: false,
+      }),
+      error: sv('失败原因（status=failed 时）'),
+    }, ['summary']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      if (scope.link?.kind !== 'delegated') {
+        throw new EaToolError('E_NOT_DELEGATED', '只有被分派的子 Bot 会话可以调用 delegation_complete。')
+      }
+      const status = args.status === 'failed' ? 'failed' : 'done'
+      const artifacts = Array.isArray(args.artifacts)
+        ? args.artifacts.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+          .filter(item => typeof item.name === 'string' && item.name !== '')
+          .map(item => ({
+            name: String(item.name),
+            ...(typeof item.path === 'string' ? { path: item.path } : {}),
+            ...(typeof item.sizeLabel === 'string' ? { sizeLabel: item.sizeLabel } : {}),
+            ...(typeof item.note === 'string' ? { note: item.note } : {}),
+          }))
+        : []
+      const updated = await deps.delegations.complete(scope.sessionId, {
+        summary: String(args.summary),
+        artifacts,
+        status,
+        ...(typeof args.error === 'string' ? { error: args.error } : {}),
+      })
+      if (updated === undefined) throw new EaToolError('E_NOT_RUNNING', '当前会话没有进行中的分派记录。')
+      return ok({ delegationId: updated.id, status: updated.status })
+    },
+  )
 
   /* ------------------------------ ontology ------------------------------- */
 

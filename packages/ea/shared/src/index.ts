@@ -258,6 +258,37 @@ export const TaskInterruptSchema = z.object({
   reason: z.string().default('user requested stop'),
   clearInbox: z.boolean().default(false),
 })
+
+/* ------------------------------------------------------------------ */
+/* session-level Bot delegation                                        */
+/* ------------------------------------------------------------------ */
+
+export const DelegationStatus = z.enum(['running', 'done', 'failed', 'cancelled'])
+export type DelegationStatus = z.infer<typeof DelegationStatus>
+
+export const DelegationArtifactSchema = z.object({
+  name: z.string().min(1),
+  path: z.string().optional(),
+  sizeLabel: z.string().optional(),
+  note: z.string().optional(),
+})
+export type DelegationArtifact = z.infer<typeof DelegationArtifactSchema>
+
+export const DelegationSchema = z.object({
+  id: Id,
+  parentSessionId: z.string().min(1),
+  childSessionId: z.string().min(1),
+  botId: Id,
+  title: z.string().min(1).max(200),
+  brief: z.string().min(1),
+  status: DelegationStatus.default('running'),
+  summary: z.string().optional(),
+  artifacts: z.array(DelegationArtifactSchema).default([]),
+  error: z.string().optional(),
+  createdAt: IsoDate,
+  updatedAt: IsoDate,
+})
+export type Delegation = z.infer<typeof DelegationSchema>
 export type TaskInterrupt = z.infer<typeof TaskInterruptSchema>
 
 export const TaskSteerSchema = z.object({
@@ -558,6 +589,10 @@ export const EA_TOOL_NAMES = [
   'project_feedback_ack',
   'project_message',
   'bot_list',
+  'bot_dispatch',
+  'bot_delegations',
+  'bot_delegation_cancel',
+  'delegation_complete',
   'ontology_schema',
   'ontology_search',
   'ontology_get',

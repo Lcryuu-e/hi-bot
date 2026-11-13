@@ -31,6 +31,7 @@ import type { AuditService, ProjectMemoryService } from './services/memory.ts'
 import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
 import type { TriggerService } from './services/triggers.ts'
+import type { DelegationsService } from './services/delegations.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 
 export interface ApiDeps {
@@ -43,6 +44,7 @@ export interface ApiDeps {
   memory: ProjectMemoryService
   approvals: ApprovalService
   orchestrator: AgentOrchestrator
+  delegations: DelegationsService
   audit: AuditService
   ontology?: OntologyRuntimeLike
   triggers?: TriggerService
@@ -276,6 +278,27 @@ async function route(
   }
 
   /* projects */
+  if (segments[0] === 'api' && segments[1] === 'delegations') {
+    if (segments.length === 2 && method === 'GET') {
+      const parentSessionId = query.get('parentSessionId') ?? undefined
+      const status = query.get('status')
+      const items = deps.delegations.list({
+        ...(parentSessionId === undefined ? {} : { parentSessionId }),
+        ...(status === null ? {} : { status: status as 'running' | 'done' | 'failed' | 'cancelled' }),
+      })
+      sendJson(res, 200, {
+        items: items.map(item => ({ ...item, botName: deps.store.getBot(item.botId)?.name ?? item.botId })),
+      })
+      return
+    }
+    if (segments.length === 3 && method === 'GET') {
+      const item = deps.delegations.list({ delegationId: segments[2] })[0]
+      if (item === undefined) throw new HttpError(404, 'DELEGATION_NOT_FOUND', 'Delegation not found')
+      sendJson(res, 200, { ...item, botName: deps.store.getBot(item.botId)?.name ?? item.botId })
+      return
+    }
+  }
+
   if (segments[0] === 'api' && segments[1] === 'projects') {
     if (segments.length === 2 && method === 'GET') {
       sendJson(res, 200, { items: deps.projects.list() })

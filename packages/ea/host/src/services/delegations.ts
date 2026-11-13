@@ -1,0 +1,269 @@
+/**
+ * Session-level Bot delegation.
+ *
+ * A lead Bot's own conversation can hand a small job to another Bot without
+ * creating a project. The child runs in its own Session and context; the
+ * parent receives one durable handoff card plus a completion notice, so its
+ * transcript keeps only the outcome instead of the child's tool trace.
+ * @module @deepseek-ai/dsh-ea-host/delegations
+ */
+import type { Bot, Delegation, DelegationArtifact } from '@ea/shared'
+import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
+import type { EaHandoffData } from '../handoff.ts'
+
+/** Maximum running delegations one parent conversation may hold. */
+const DEFAULT_MAX_ACTIVE = 4
+
+/** Card-length excerpt of a task brief; the child Session keeps the full text. */
+function handoffSummary(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > 240 ? `${flat.slice(0, 240)}…` : flat
+}
+
+/** Failure with a stable code the tool layer can return to the model. */
+export class DelegationError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message)
+    this.name = 'DelegationError'
+  }
+}
+
+/** Orchestrator operations the delegation service needs. */
+export interface DelegationOrchestrator {
+  createDelegatedSession: (params: { parentSessionId: string; bot: Bot; title: string }) => Promise<{ sessionId: string; agent: unknown }>
+  recordSessionHandoff: (sessionId: string, payload: Omit<EaHandoffData, 'at'> & { at?: string }) => Promise<void>
+  deliverSessionMessage: (sessionId: string, text: string, sourceKind: string, extra?: Record<string, unknown>, wake?: boolean) => boolean
+  whenSessionIdle: (sessionId: string) => Promise<boolean>
+  cancelSession: (sessionId: string) => boolean
+}
+
+/** Service options. */
+export interface DelegationsOptions {
+  store: EnterpriseStore
+  orchestrator: DelegationOrchestrator
+  maxActivePerParent?: number
+  log?: (...args: unknown[]) => void
+}
+
+/** One completion report from a delegated child. */
+export interface DelegationCompletion {
+  summary: string
+  artifacts?: readonly DelegationArtifact[]
+  status?: 'done' | 'failed'
+  error?: string
+}
+
+/**
+ * Create, complete, cancel, and list delegations.
+ */
+export class DelegationsService {
+  private readonly store: EnterpriseStore
+  private readonly orchestrator: DelegationOrchestrator
+  private readonly maxActive: number
+  private readonly log: (...args: unknown[]) => void
+  private readonly generations = new Map<string, number>()
+
+  constructor(options: DelegationsOptions) {
+    this.store = options.store
+    this.orchestrator = options.orchestrator
+    this.maxActive = options.maxActivePerParent ?? DEFAULT_MAX_ACTIVE
+    this.log = options.log ?? (() => {})
+  }
+
+  /**
+   * Hand one small job to a Bot from the caller's own conversation.
+   * @param input - parent Session, receiving Bot, title, and brief.
+   * @returns the delegation id and the child Session it opened.
+   */
+  async dispatch(input: { parentSessionId: string; botId: string; title: string; brief: string }): Promise<{ delegationId: string; childSessionId: string }> {
+    const parent = this.store.getSessionLink(input.parentSessionId)
+    if (parent === undefined) {
+      throw new DelegationError('E_SESSION_LINK', '当前会话未登记为产品会话，无法分派。')
+    }
+    if (parent.kind !== 'lead' && parent.kind !== 'personal') {
+      throw new DelegationError('E_SCOPE', '只有主 Bot 的会话可以直接分派子 Bot。')
+    }
+    const bot = this.store.getBot(input.botId)
+    if (bot === undefined || !bot.enabled) {
+      throw new DelegationError('E_BOT_NOT_FOUND', `找不到可用的 Bot：${input.botId}`)
+    }
+    if (parent.botId === bot.id) {
+      throw new DelegationError('E_SELF_DISPATCH', '不能把任务分派给当前会话自己。')
+    }
+    const title = input.title.trim()
+    const brief = input.brief.trim()
+    if (title === '' || brief === '') {
+      throw new DelegationError('E_INPUT', 'title 与 brief 不能为空。')
+    }
+    const active = this.store.listDelegations({ parentSessionId: input.parentSessionId, status: 'running' })
+    if (active.length >= this.maxActive) {
+      throw new DelegationError('E_TOO_MANY', `该会话已有 ${active.length} 个进行中的分派，先等待或取消再试。`)
+    }
+
+    const id = makeId('deleg')
+    const now = nowIso()
+    const pending: Delegation = {
+      id,
+      parentSessionId: input.parentSessionId,
+      childSessionId: '',
+      botId: bot.id,
+      title,
+      brief,
+      status: 'running',
+      artifacts: [],
+      createdAt: now,
+      updatedAt: now,
+    }
+    // The child Session id is only known after creation; record the intent
+    // first so a crash during creation still leaves an auditable row.
+    this.store.setDelegation(pending)
+
+    let childSessionId: string
+    try {
+      const child = await this.orchestrator.createDelegatedSession({ parentSessionId: input.parentSessionId, bot, title })
+      childSessionId = child.sessionId
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      this.store.updateDelegation(id, { status: 'failed', error: message })
+      throw new DelegationError('E_CHILD_SESSION', `子 Bot 会话创建失败：${message}`)
+    }
+
+    const delegation = this.store.updateDelegation(id, { childSessionId }) ?? pending
+    const generation = this.bump(id)
+    await this.orchestrator.recordSessionHandoff(input.parentSessionId, {
+      id: `${id}-dispatch`,
+      kind: 'dispatch',
+      fromBotId: parent.botId,
+      toBotId: bot.id,
+      agentName: bot.name,
+      title,
+      summary: handoffSummary(brief),
+      status: 'running',
+      childSessionId,
+      dispatchedCount: 1,
+    })
+    this.deliverBrief(delegation, bot)
+    void this.monitor(delegation.id, childSessionId, generation)
+    return { delegationId: delegation.id, childSessionId }
+  }
+
+  /**
+   * Record a child's completion report and notify the parent.
+   * @param childSessionId - the delegated child Session reporting.
+   * @param completion - summary, artifacts, and terminal status.
+   * @returns the updated delegation, or undefined when the Session is not delegated.
+   */
+  async complete(childSessionId: string, completion: DelegationCompletion): Promise<Delegation | undefined> {
+    const delegation = this.store.findDelegation(item => item.childSessionId === childSessionId && item.status === 'running')
+    if (delegation === undefined) return undefined
+    const status = completion.status ?? 'done'
+    const updated = this.store.updateDelegation(delegation.id, {
+      status,
+      ...(completion.summary === '' ? {} : { summary: completion.summary }),
+      artifacts: [...(completion.artifacts ?? [])],
+      ...(completion.error === undefined ? {} : { error: completion.error }),
+    })
+    this.bump(delegation.id)
+    await this.publishResult(updated ?? delegation, status === 'done' ? 'done' : 'failed', completion.summary, completion.artifacts)
+    return updated
+  }
+
+  /**
+   * Cancel a running delegation and its child work.
+   * @param delegationId - delegation to stop.
+   * @param reason - short reason recorded on the card.
+   * @returns the updated delegation.
+   */
+  async cancel(delegationId: string, reason = '用户取消'): Promise<Delegation> {
+    const delegation = this.store.getDelegation(delegationId)
+    if (delegation === undefined) throw new DelegationError('E_NOT_FOUND', `找不到分派：${delegationId}`)
+    if (delegation.status !== 'running') return delegation
+    this.bump(delegationId)
+    if (delegation.childSessionId !== '') this.orchestrator.cancelSession(delegation.childSessionId)
+    const updated = this.store.updateDelegation(delegationId, { status: 'cancelled', summary: reason }) ?? delegation
+    await this.publishResult(updated, 'failed', reason, [])
+    return updated
+  }
+
+  /**
+   * List delegations visible to one caller.
+   * @param filter - parent Session, delegation id, or status.
+   * @returns matching delegations newest first.
+   */
+  list(filter: { parentSessionId?: string; delegationId?: string; status?: Delegation['status'] } = {}): Delegation[] {
+    if (filter.delegationId !== undefined) {
+      const one = this.store.getDelegation(filter.delegationId)
+      return one === undefined ? [] : [one]
+    }
+    return this.store.listDelegations({ parentSessionId: filter.parentSessionId, status: filter.status })
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+  }
+
+  private deliverBrief(delegation: Delegation, bot: Bot): void {
+    const instruction = [
+      `[主 Bot 分派的任务：${delegation.title}]`,
+      delegation.brief,
+      '',
+      '## 交付要求',
+      '- 在独立会话中完成，不要直接给项目用户发消息。',
+      '- 完成后必须调用 delegation_complete，提交 summary 与产出文件（artifacts），status 取 done 或 failed。',
+      '- 需要决策或缺少信息时，在 summary 里说明，不要把半成品当结论。',
+    ].join('\n')
+    const delivered = this.orchestrator.deliverSessionMessage(delegation.childSessionId, instruction, 'ea-delegation', {
+      delegationId: delegation.id,
+      parentSessionId: delegation.parentSessionId,
+      botId: bot.id,
+    })
+    if (!delivered) this.log('delegation brief not delivered', delegation.id, delegation.childSessionId)
+  }
+
+  private async publishResult(delegation: Delegation, status: 'done' | 'failed', summary: string, artifacts: readonly DelegationArtifact[] | undefined): Promise<void> {
+    await this.orchestrator.recordSessionHandoff(delegation.parentSessionId, {
+      id: `${delegation.id}-delivered`,
+      kind: 'delivered',
+      toBotId: delegation.botId,
+      agentName: this.store.getBot(delegation.botId)?.name ?? delegation.botId,
+      title: delegation.title,
+      summary,
+      status,
+      childSessionId: delegation.childSessionId,
+      artifacts: [...(artifacts ?? [])],
+    })
+    const notice = status === 'done'
+      ? `[子 Bot 完成：${delegation.title}]\n${summary}\n产物：${(artifacts ?? []).map(item => item.path ?? item.name).join('、') || '无'}\n如需展开细节，打开子会话查看。`
+      : `[子 Bot 未完成：${delegation.title}]\n${summary}`
+    const delivered = this.orchestrator.deliverSessionMessage(delegation.parentSessionId, notice, 'ea-delegation-result', {
+      delegationId: delegation.id,
+      childSessionId: delegation.childSessionId,
+    }, true)
+    if (!delivered) this.log('delegation result not delivered', delegation.id)
+  }
+
+  private async monitor(delegationId: string, childSessionId: string, generation: number): Promise<void> {
+    try {
+      // whenIdle follows both the running turn and any work queued behind it,
+      // so watching right after the brief is delivered is safe.
+      const watched = await this.orchestrator.whenSessionIdle(childSessionId)
+      if (!watched) return
+    } catch (error) {
+      this.log('delegation monitor failed', delegationId, error)
+      return
+    }
+    if ((this.generations.get(delegationId) ?? 0) !== generation) return
+    const delegation = this.store.getDelegation(delegationId)
+    if (delegation === undefined || delegation.status !== 'running') return
+    const reason = '执行会话已结束，但没有提交完成报告。可打开子会话检查产出后重试。'
+    const updated = this.store.updateDelegation(delegationId, {
+      status: 'failed',
+      error: '子 Bot 结束前没有调用 delegation_complete',
+      summary: reason,
+    }) ?? delegation
+    await this.publishResult(updated, 'failed', reason, [])
+  }
+
+  private bump(id: string): number {
+    const next = (this.generations.get(id) ?? 0) + 1
+    this.generations.set(id, next)
+    return next
+  }
+}

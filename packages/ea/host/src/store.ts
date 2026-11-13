@@ -22,6 +22,7 @@ import {
   type Approval,
   type AuditEvent,
   type Bot,
+  type Delegation,
   type Feedback,
   type MemoryEntry,
   type MessageReceipt,
@@ -43,6 +44,7 @@ export interface EnterprisePaths {
   triggers: string
   audit: string
   sessions: string
+  delegations: string
   projectsDir: string
   ontologyDir: string
   botWorkspacesDir: string
@@ -53,7 +55,9 @@ export interface SessionLink {
   botId: string
   projectId?: string
   taskId?: string
-  kind: 'personal' | 'project' | 'worker' | 'lead'
+  /** Session that delegated this one, for a `delegated` child. */
+  parentSessionId?: string
+  kind: 'personal' | 'project' | 'worker' | 'lead' | 'delegated'
   createdAt: string
 }
 
@@ -87,6 +91,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     triggers: join(root, 'triggers.json'),
     audit: join(root, 'audit.jsonl'),
     sessions: join(root, 'sessions.json'),
+    delegations: join(root, 'delegations.jsonl'),
     projectsDir: join(root, 'projects'),
     ontologyDir: join(root, 'ontology'),
     botWorkspacesDir: join(root, 'bots'),
@@ -273,6 +278,7 @@ export class EnterpriseStore {
   private feed = new Map<string, Array<StoredMessage | StoredFeedback>>()
   private memory = new Map<string, MemoryEntry[]>()
   private receipts: MessageReceipt[] = []
+  private delegations = new Map<string, Delegation>()
   private initialized = false
 
   constructor(root = defaultDataDir()) {
@@ -325,6 +331,10 @@ export class EnterpriseStore {
     this.receipts = readJsonl<MessageReceipt>(this.paths.receipts)
     const sessions = readJson<Record<string, SessionLink>>(this.paths.sessions, {})
     for (const [id, link] of Object.entries(sessions)) this.sessionLinks.set(id, { ...link, sessionId: link.sessionId ?? id })
+    // Delegations are an append-only log folded last-write-wins on boot.
+    for (const delegation of readJsonl<Delegation>(this.paths.delegations)) {
+      this.delegations.set(delegation.id, delegation)
+    }
     this.initialized = true
   }
 
@@ -656,6 +666,42 @@ export class EnterpriseStore {
       if (predicate(link)) return link
     }
     return undefined
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* session-level delegations                                           */
+  /* ------------------------------------------------------------------ */
+
+  setDelegation(delegation: Delegation): Delegation {
+    this.delegations.set(delegation.id, delegation)
+    appendJsonl(this.paths.delegations, delegation)
+    return delegation
+  }
+
+  updateDelegation(id: string, patch: Partial<Omit<Delegation, 'id' | 'createdAt'>>): Delegation | undefined {
+    const current = this.delegations.get(id)
+    if (!current) return undefined
+    const next: Delegation = { ...current, ...patch, updatedAt: nowIso() }
+    return this.setDelegation(next)
+  }
+
+  getDelegation(id: string): Delegation | undefined {
+    return this.delegations.get(id)
+  }
+
+  findDelegation(predicate: (delegation: Delegation) => boolean): Delegation | undefined {
+    for (const delegation of this.delegations.values()) {
+      if (predicate(delegation)) return delegation
+    }
+    return undefined
+  }
+
+  listDelegations(filter: { parentSessionId?: string; childSessionId?: string; status?: Delegation['status'] } = {}): Delegation[] {
+    return [...this.delegations.values()].filter(delegation =>
+      (filter.parentSessionId === undefined || delegation.parentSessionId === filter.parentSessionId)
+      && (filter.childSessionId === undefined || delegation.childSessionId === filter.childSessionId)
+      && (filter.status === undefined || delegation.status === filter.status),
+    )
   }
 
   /* ------------------------------------------------------------------ */

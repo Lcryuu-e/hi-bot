@@ -1,5 +1,17 @@
 # EA product overlay: adds the enterprise host plugin and the product client
 # shell to any base-backed profile. Load it with `dsh web --patch ea.overlay.yml`.
+#
+# The product owns the left column's navigation and its Session header, so the
+# base's own navigation pages stop being reachable: the client surfaces below
+# are hidden while their host services stay mounted (the product's approvals
+# page still reads approvals, its project page still reads schedules).
+- id: ui-plugin-manager
+  disabled: true
+- id: ui-schedule
+  disabled: true
+- id: ui-trajectory
+  disabled: true
+
 - insert:
     - id: ea-host
       name: '@ea/host'

@@ -10,6 +10,7 @@
 import type { ReactNode } from 'react'
 import type { Bot, Project } from '@ea/shared'
 import { projectsApi } from '../api.ts'
+import { BotGlyph } from '../components/BotGlyph.tsx'
 import { useApiData } from '../data.ts'
 import { ProjectDetailPage } from '../pages/project-detail.tsx'
 
@@ -30,13 +31,8 @@ function BotStack({ bots }: { bots: readonly Bot[] }): ReactNode {
   return (
     <span className="ea-bot-stack" aria-label={`${bots.length} 个 Bot`}>
       {bots.slice(0, 4).map((bot) => (
-        <span
-          key={bot.id}
-          className="ea-bot-stack-item"
-          style={{ background: bot.avatarColor ?? '#3d8bff' }}
-          title={`${bot.name} · ${bot.role}`}
-        >
-          {bot.name.slice(0, 1)}
+        <span key={bot.id} className="ea-bot-stack-item" title={`${bot.name} · ${bot.role}`}>
+          <BotGlyph color={bot.avatarColor ?? '#3d8bff'} size={20} />
         </span>
       ))}
       {bots.length > 4 ? <span className="ea-bot-stack-item ea-bot-stack-more">+{bots.length - 4}</span> : null}

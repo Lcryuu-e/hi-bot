@@ -8,6 +8,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Bot, BotRoutine } from '@ea/shared'
 import { botsApi } from '../api.ts'
+import { BotGlyph } from '../components/BotGlyph.tsx'
 import { useApiData } from '../data.ts'
 
 /** Props supplied by the right Sidebar tab body registration. */
@@ -103,9 +104,7 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
   return (
     <div className="ea-bot-panel">
       <div className="ea-bot-hero">
-        <span className="ea-bot-hero-avatar" style={{ background: bot.avatarColor ?? avatarTone(bot.id) }}>
-          {bot.name.slice(0, 1)}
-        </span>
+        <BotGlyph color={bot.avatarColor ?? avatarTone(bot.id)} size={56} />
         <span className="ea-bot-hero-name">{bot.name}</span>
         <span className="ea-bot-hero-role">{bot.role}</span>
         <span className="ea-bot-hero-status">

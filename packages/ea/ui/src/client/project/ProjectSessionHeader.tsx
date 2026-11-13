@@ -1,9 +1,10 @@
 /**
  * Project context in the native Session header.
  *
- * Opening a project Session leaves the shell's own header in place; these two
- * seats add what the product header states: how many Bots are working and who
- * they are. Both seats render nothing outside a project Session.
+ * Opening a project Session leaves the shell's own header in place; these seats
+ * add what the product header states: how many Bots are working and who they
+ * are. All of them render nothing outside a project Session, and the project
+ * page itself is reached from the Session header's menu.
  * @module @deepseek-ai/dsh-ea-ui/client/project/ProjectSessionHeader
  */
 
@@ -11,8 +12,8 @@ import type { ReactNode } from 'react'
 import type { Bot, Task } from '@ea/shared'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { botsApi, projectsApi } from '../api.ts'
+import { BotGlyph } from '../components/BotGlyph.tsx'
 import { useApiData } from '../data.ts'
-import { useEaNavigation } from '../navigation.ts'
 
 type StatusProps = Pick<PropsRuntime<'conversation.session.header.actions'>, 'sessionId'>
 type HintProps = Pick<PropsRuntime<'conversation.input.dock'>, 'sessionId'>
@@ -72,23 +73,6 @@ export function ProjectSessionStatus({ sessionId }: StatusProps): ReactNode {
   )
 }
 
-/** Header link back to the project page (tabs: tasks, memory, ontology...). */
-export function ProjectPageLink({ sessionId }: StatusProps): ReactNode {
-  const projectId = useProjectId(sessionId)
-  const navigation = useEaNavigation()
-  if (projectId === undefined) return null
-  return (
-    <button
-      type="button"
-      className="ea-session-project-link"
-      onClick={() => navigation?.openProjectPage(projectId)}
-      title="打开项目页（任务 / 记忆 / 本体 / 设置）"
-    >
-      项目页
-    </button>
-  )
-}
-
 /** Ambient hint above the composer for the project lead Session. */
 export function ProjectComposerHint({ sessionId }: HintProps): ReactNode {
   const link = useProjectLink(sessionId)
@@ -115,13 +99,8 @@ export function ProjectSessionAvatars({ sessionId }: AvatarsProps): ReactNode {
   return (
     <span className="ea-bot-stack ea-session-bots" aria-label={`${shown.length} 个 Bot`}>
       {shown.map(bot => (
-        <span
-          key={bot.id}
-          className="ea-bot-stack-item"
-          style={{ background: bot.avatarColor ?? '#3d8bff' }}
-          title={`${bot.name} · ${bot.role}`}
-        >
-          {bot.name.slice(0, 1)}
+        <span key={bot.id} className="ea-bot-stack-item" title={`${bot.name} · ${bot.role}`}>
+          <BotGlyph color={bot.avatarColor ?? '#3d8bff'} size={20} />
         </span>
       ))}
     </span>

@@ -4,10 +4,7 @@ export const botPanelStyles = String.raw`
 .ea-bot-panel { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 16px; min-height: 0; }
 .ea-bot-panel-empty { padding: 24px 8px; font-size: 12.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-bot-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0 4px; }
-.ea-bot-hero-avatar {
-  width: 52px; height: 52px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  font-size: 20px; font-weight: 650; color: #0b0d10;
-}
+.ea-bot-hero .ea-glyph { margin-bottom: 2px; }
 .ea-bot-hero-name { font-size: 16px; font-weight: 650; }
 .ea-bot-hero-role { font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #7c8590); text-align: center; }
 .ea-bot-hero-status {
@@ -60,7 +57,7 @@ export const botPanelStyles = String.raw`
 .ea-bot-muted { font-size: 11px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-bot-memory { display: flex; flex-direction: column; gap: 6px; }
 .ea-bot-memory-body {
-  margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2)
+  margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2);
   font-size: 12px; line-height: 1.6; white-space: pre-wrap;
 }
 .ea-bot-memory-scratch { margin: 0; font-size: 11.5px; color: var(--dsw-alias-label-tertiary); }

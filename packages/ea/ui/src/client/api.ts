@@ -19,7 +19,14 @@ import type {
   MemoryCreate,
   MemoryEntry,
   MessageReceipt,
+  BackupInfo,
+  ConfigBundle,
+  ConfigImportReport,
   OntologyDomainSummary,
+  OntologyInstanceImportRecord,
+  OntologyInstanceImportResult,
+  WorkspaceDefaults,
+  WorkspaceDefaultsPatch,
   Project,
   ProjectCreate,
   ProjectMessage,
@@ -320,6 +327,21 @@ export const ontologyApi = {
     post<OntologyPublishResponse>(`/api/ontology/${enc(domain)}/publish`, schema ? { schema } : {}),
   instances: async (domain: string, query?: { type?: string; q?: string; limit?: number }) =>
     normalizeList(await get<ListResponse<unknown>>(`/api/ontology/${enc(domain)}/instances`, { query })),
+  importInstances: (domain: string, records: OntologyInstanceImportRecord[]) =>
+    post<OntologyInstanceImportResult>(`/api/ontology/${enc(domain)}/instances/import`, { records }),
+}
+
+/* ------------------------------------------------------------------ */
+/* workspace settings                                                  */
+/* ------------------------------------------------------------------ */
+
+export const settingsApi = {
+  defaults: () => get<WorkspaceDefaults>('/api/settings/defaults'),
+  updateDefaults: (input: WorkspaceDefaultsPatch) => patch<WorkspaceDefaults>('/api/settings/defaults', input),
+  exportConfig: () => get<ConfigBundle>('/api/settings/config'),
+  importConfig: (bundle: ConfigBundle) => post<ConfigImportReport>('/api/settings/config/import', bundle, { timeoutMs: 60000 }),
+  backup: () => post<BackupInfo>('/api/settings/backup', {}, { timeoutMs: 120000 }),
+  backups: async () => normalizeList(await get<{ items: BackupInfo[] }>('/api/settings/backup')),
 }
 
 /* ------------------------------------------------------------------ */

@@ -9,11 +9,12 @@
  * @module @deepseek-ai/dsh-ea-ui/client/sidebar/EaSidebar
  */
 
-import { useMemo, type ReactNode } from 'react'
-import type { Bot } from '@ea/shared'
+import { useMemo, useState, type ReactNode } from 'react'
+import type { Bot, WorkspaceDefaults } from '@ea/shared'
 import { useApiData } from '../data.ts'
-import { botsApi } from '../api.ts'
+import { botsApi, settingsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
+import { BotCreateDialog } from '../bots/BotCreateDialog.tsx'
 
 /** Owner share passed by the sidebar shell. */
 export interface EaSidebarOwnerProps {
@@ -72,7 +73,9 @@ function botTile(bot: Bot, active: boolean, onOpen: () => void): ReactNode {
 /** Left-column occupant for the Bot hub. */
 export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): ReactNode {
   const { wide } = props
+  const [createOpen, setCreateOpen] = useState(false)
   const bots = useApiData<Bot[]>('ea:bots', botsApi.list, { cacheMs: 8_000, pollMs: 20_000 })
+  const defaults = useApiData<WorkspaceDefaults>('ea:settings:defaults', settingsApi.defaults, { cacheMs: 30_000 })
   const list = bots.data ?? []
   const lead = useMemo(() => list.find(bot => bot.kind === 'lead'), [list])
   const workers = useMemo(() => list.filter(bot => bot.kind === 'worker'), [list])
@@ -96,6 +99,16 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
         {workers.map(bot => botRow(bot, props.activeBotId === bot.id, () => { props.openBot(bot.id) }))}
         {list.length === 0 ? <div className="ea-side-empty">暂无机器人</div> : null}
       </div>
+      <button type="button" className="ea-side-add" onClick={() => setCreateOpen(true)}>
+        <span aria-hidden="true">＋</span> 新建 Bot
+      </button>
+      <BotCreateDialog
+        open={createOpen}
+        bots={list}
+        defaults={defaults.data}
+        onClose={() => setCreateOpen(false)}
+        onCreated={(bot) => { bots.refresh(); props.openBot(bot.id) }}
+      />
     </div>
   )
 }

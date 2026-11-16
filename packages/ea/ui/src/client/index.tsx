@@ -24,6 +24,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+// Declares the `settings.section` slot used by the enterprise settings page.
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { eaHandoffDefinition } from './handoff/definition.ts'
 import { HandoffCard } from './handoff/HandoffCard.tsx'
@@ -45,6 +47,7 @@ import {
 } from './project/ProjectSessionHeader.tsx'
 import { ApprovalsPanel } from './pages/approvals.tsx'
 import { BoardPanel } from './pages/board.tsx'
+import { EnterpriseSettings } from './settings/EnterpriseSettings.tsx'
 import { DshProvider, invalidate, useApiData } from './data.tsx'
 import { ToastProvider } from './toast.tsx'
 import { ErrorBoundary } from './components.tsx'
@@ -463,6 +466,14 @@ function SessionSync({ sessionId, shell, links }: {
   return null
 }
 
+/** The enterprise settings page inside the native Settings dialog. */
+function installSettings(ctx: ClientContext): void {
+  ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register(
+    { name: 'settings.section', id: 'enterprise', order: 20, label: () => '企业' },
+    EnterpriseSettings as never,
+  )), 'ea-ui: enterprise settings')
+}
+
 /** Client plugin body. */
 export function apply(ctx: ClientContext): void {
   const shell = createShellStore()
@@ -477,6 +488,7 @@ export function apply(ctx: ClientContext): void {
   installBotChrome(ctx, links)
   installBotPanelPresence(ctx, links)
   installHomeEntry(ctx, shell)
+  installSettings(ctx)
   ctx.effect(() => {
     links.refresh()
     const timer = window.setInterval(() => { links.refresh() }, 20_000)

@@ -93,4 +93,9 @@ export const botPanelStyles = String.raw`
 .ea-bot-file-body { display: flex; flex-direction: column; min-width: 0; }
 .ea-bot-file-title { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ea-bot-file-meta { font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-bot-edit {
+  margin-top: 6px; padding: 3px 12px; border: 1px solid var(--dsw-alias-border-l2, rgba(127, 137, 150, 0.28));
+  border-radius: 999px; background: transparent; color: var(--dsw-alias-label-secondary, #a6adb8); font: inherit; font-size: 11px; cursor: pointer;
+}
+.ea-bot-edit:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.12)); color: var(--dsw-alias-label-primary, #e9edf2); }
 `

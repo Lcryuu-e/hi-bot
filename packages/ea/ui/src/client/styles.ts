@@ -461,4 +461,26 @@ export const styles = String.raw`
   .ea-form-grid { grid-template-columns: 1fr; }
   .ea-timeline-layout { height: calc(100vh - 300px); }
 }
+
+/* Enterprise settings section */
+.ea-settings-page { display: flex; flex-direction: column; gap: 14px; padding: 2px 2px 24px; }
+.ea-settings-section { display: flex; flex-direction: column; gap: 14px; }
+.ea-settings-section .ea-section { padding: 0; }
+.ea-import-report {
+  margin-top: 8px; padding: 10px 12px; border-radius: 10px; font-size: 12px;
+  background: var(--dsw-alias-bg-l2, rgba(127, 137, 150, 0.08));
+}
+.ea-import-report p { margin: 2px 0; }
+.ea-backup-list { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.ea-backup-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 8px; background: var(--dsw-alias-bg-l2, rgba(127, 137, 150, 0.08)); }
+.ea-ontology-cards { display: flex; flex-direction: column; gap: 8px; }
+.ea-ontology-card {
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px;
+  background: var(--dsw-alias-bg-l2, rgba(127, 137, 150, 0.08));
+}
+.ea-tool-floor { display: flex; flex-wrap: wrap; gap: 6px; }
+.ea-tool-floor code {
+  padding: 1px 6px; border-radius: 6px; font-size: 11px;
+  background: var(--dsw-alias-bg-l2, rgba(127, 137, 150, 0.1)); color: var(--dsw-alias-label-secondary, #a6adb8);
+}
 `

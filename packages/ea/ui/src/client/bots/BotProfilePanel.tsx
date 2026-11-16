@@ -9,6 +9,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import type { Bot, BotRoutine } from '@ea/shared'
 import { botsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
+import { BotEditDialog } from './BotEditDialog.tsx'
 import { useApiData } from '../data.ts'
 
 /** Props supplied by the right Sidebar tab body registration. */
@@ -71,6 +72,7 @@ function RoutineRow({ routine, onToggle, pending }: {
 /** The two-tab Bot profile body. */
 export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
   const [tab, setTab] = useState<'detail' | 'library'>('detail')
+  const [editOpen, setEditOpen] = useState(false)
   const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const botRes = useApiData<Bot>(`ea:bot:${botId}`, () => botsApi.get(botId), { cacheMs: 4_000, pollMs: 10_000 })
@@ -111,7 +113,10 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
           <span className="ea-bot-dot" />
           {bot.enabled ? '运行中' : '已停用'}
         </span>
+        <button type="button" className="ea-bot-edit" onClick={() => setEditOpen(true)}>编辑</button>
       </div>
+
+      <BotEditDialog open={editOpen} botId={bot.id} onClose={() => setEditOpen(false)} onSaved={() => { botRes.refresh() }} />
 
       <div className="ea-bot-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'detail'} className={`ea-bot-tab${tab === 'detail' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('detail')}>详情</button>

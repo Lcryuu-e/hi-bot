@@ -95,4 +95,10 @@ export const sidebarStyles = String.raw`
 .ea-side-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
 .ea-side-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-side-empty { padding: 10px 8px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-side-add {
+  display: flex; align-items: center; justify-content: center; gap: 4px; flex: none; margin-top: 6px;
+  padding: 8px 8px; border: 1px dashed var(--dsw-alias-border-l2, rgba(127, 137, 150, 0.28)); border-radius: 12px;
+  background: transparent; color: var(--dsw-alias-label-secondary, #a6adb8); font: inherit; font-size: 12px; cursor: pointer;
+}
+.ea-side-add:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.12)); color: var(--dsw-alias-label-primary, #e9edf2); }
 `

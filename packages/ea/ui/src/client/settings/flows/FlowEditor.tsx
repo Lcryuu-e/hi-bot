@@ -255,10 +255,12 @@ function FlowEditorInner({ flow, onSaved, onBack }: FlowEditorProps): ReactNode 
               {selected.data.outputs.map((output, index) => (
                 <div className="ea-flow-output" key={output.id}>
                   <div className="ea-flow-output-row">
-                    <TextInput value={output.title} onChange={value => updateNode(selected.id, { outputs: replaceOutput(selected.data.outputs, index, { title: value }) })} />
-                    <Select value={output.format} onChange={value => updateNode(selected.id, { outputs: replaceOutput(selected.data.outputs, index, { format: value }) })} options={FORMATS} />
-                    <Checkbox checked={output.required} onChange={value => updateNode(selected.id, { outputs: replaceOutput(selected.data.outputs, index, { required: value }) })} label="必须" />
+                    <TextInput value={output.title} onChange={value => updateNode(selected.id, { outputs: replaceOutput(selected.data.outputs, index, { title: value }) })} placeholder="文档名称" />
                     <button type="button" className="ea-icon-btn" aria-label="删除文档" onClick={() => updateNode(selected.id, { outputs: selected.data.outputs.filter((_item, position) => position !== index) })}>×</button>
+                  </div>
+                  <div className="ea-flow-output-row ea-flow-output-meta">
+                    <Select value={output.format} onChange={value => updateNode(selected.id, { outputs: replaceOutput(selected.data.outputs, index, { format: value }) })} options={FORMATS} />
+                    <Checkbox checked={output.required} onChange={value => updateNode(selected.id, { outputs: replaceOutput(selected.data.outputs, index, { required: value }) })} label="必须交付" />
                   </div>
                   <TextArea value={output.spec} onChange={value => updateNode(selected.id, { outputs: replaceOutput(selected.data.outputs, index, { spec: value }) })} rows={2} placeholder="结构/内容要求" />
                 </div>

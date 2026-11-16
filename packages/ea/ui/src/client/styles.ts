@@ -532,6 +532,8 @@ export const styles = String.raw`
 .ea-flow-output { display: flex; flex-direction: column; gap: 6px; padding: 8px; margin-bottom: 8px; border-radius: 10px; background: var(--dsw-alias-bg-l2, rgba(127, 137, 150, 0.08)); }
 .ea-flow-output-row { display: flex; align-items: center; gap: 6px; }
 .ea-flow-output-row .ea-input { flex: 1; min-width: 0; }
+.ea-flow-output-meta { gap: 10px; }
+.ea-flow-output-meta .ea-select { width: auto; min-width: 118px; }
 .ea-flow-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ea-flow-summary-name { font-size: 13px; font-weight: 600; }
 .ea-flow-summary-meta { font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }

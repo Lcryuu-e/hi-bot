@@ -1,7 +1,11 @@
 /**
  * The right Sidebar's extension seats and its copy namespace.
  *
- * Four seats, each with a different reason to exist:
+ * Five seats, each with a different reason to exist:
+ * - `sidebar.right.chrome` is a list of surface-wide controls drawn in the
+ *   panel's top-right strip, before the fullscreen and collapse buttons. It is
+ *   for entries that belong to the panel rather than to one tab (a product's
+ *   contextual panel switch, for example).
  * - `sidebar.right.pane.tab` is how a tab type contributes a body. It is keyed by
  *   the type definition's `id`, so adding a type is a registration, never an
  *   edit here. The key domain stays the open string space because a tab type may
@@ -103,7 +107,21 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * registrant the menu shows only the kit's own layout actions.
      */
     'sidebar.right.tab.menu.item': { kind: 'list'; scope: 'session'; owner: SidebarRightTabMenuOwnerProps }
+    /**
+     * Surface-wide controls in the panel's top-right strip, before the
+     * fullscreen and collapse buttons, in registration order. They render only
+     * while the panel is expanded and only in its top-right pane, so an entry
+     * must hide itself when it does not apply to the on-screen Session. The
+     * strip already stops click propagation; entries own their own buttons.
+     */
+    'sidebar.right.chrome': { kind: 'list'; scope: 'session'; owner: SidebarRightChromeOwnerProps }
   }
+}
+
+/** Empty owner share: a surface-wide control reads the Session and its own registrations. */
+export interface SidebarRightChromeOwnerProps {
+  /** Marker field: the occupant owns its own content. */
+  children?: never
 }
 
 /** Where a tab was last navigated to: what the `open` that created or revealed it carried. */

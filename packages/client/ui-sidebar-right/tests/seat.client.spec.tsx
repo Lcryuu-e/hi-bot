@@ -171,6 +171,22 @@ async function mountSeat(viewportWidth = 1440, canShow = true, entryCount = 0, o
   }
 }
 
+it('draws a registered surface control in the chrome strip ahead of the window actions', async () => {
+  const h = await mountSeat()
+  await act(async () => {
+    h.runtime.slots.register({ name: 'sidebar.right.chrome', id: 'test/chrome' }, () => (
+      <button type="button" data-testid="chrome-control">Bot</button>
+    ))
+  })
+  const strip = document.querySelector('[data-dockkit-strip-chrome]')
+  expect(strip).not.toBeNull()
+  const buttons = Array.from(strip!.querySelectorAll('button'))
+  // The surface control leads the kit's own window actions, which stay intact.
+  expect(buttons[0]!.getAttribute('data-testid')).toBe('chrome-control')
+  expect(buttons.some(button => button.hasAttribute('data-sidebar-right-mode'))).toBe(true)
+  expect(buttons.some(button => button.hasAttribute('data-sidebar-right-toggle'))).toBe(true)
+})
+
 it('keeps duplicate Session Tabs independent and preserves a body through docking and float focus', async () => {
   const h = await mountSeat()
   await act(async () => {

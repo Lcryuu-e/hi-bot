@@ -1,10 +1,11 @@
 /**
  * EA sidebar: the Bot hub.
  *
- * The shell still owns the column, its collapse, the brand row and the primary
- * action row; this occupant owns only the browsing region below them. The first
- * tile is the lead Bot and the tiles after it are the first two work Bots in
- * list order, so the shortcuts always name Bots that exist lower in the list.
+ * The shell owns the column, its navigation rail, the collapse control and the
+ * primary action row; this occupant owns only the browsing region below them.
+ * The first tile is the lead Bot and the tiles after it are the first two work
+ * Bots in list order, so the shortcuts always name Bots that exist lower in
+ * the list. The account entry lives at the foot of the navigation rail.
  * @module @deepseek-ai/dsh-ea-ui/client/sidebar/EaSidebar
  */
 
@@ -81,22 +82,9 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
   }, [lead, workers])
 
   if (!wide) {
-    return (
-      <div className="ea-side-rail">
-        {shortcuts.map(bot => (
-          <button
-            key={bot.id}
-            type="button"
-            className={props.activeBotId === bot.id ? 'ea-rail-dot ea-rail-dot-active' : 'ea-rail-dot'}
-            title={bot.name}
-            aria-label={bot.name}
-            onClick={() => { props.openBot(bot.id) }}
-          >
-            <BotGlyph color={bot.avatarColor ?? DEFAULT_COLOR} size={22} />
-          </button>
-        ))}
-      </div>
-    )
+    // The navigation rail takes over the collapsed column, so this pane only
+    // ever renders wide; keep an empty body instead of a second, unreachable rail.
+    return null
   }
 
   return (
@@ -107,10 +95,6 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
       <div className="ea-side-list">
         {workers.map(bot => botRow(bot, props.activeBotId === bot.id, () => { props.openBot(bot.id) }))}
         {list.length === 0 ? <div className="ea-side-empty">暂无机器人</div> : null}
-      </div>
-      <div className="ea-side-foot">
-        <span className="ea-side-foot-avatar" aria-hidden="true">U</span>
-        <span className="ea-side-foot-name">Unicorn</span>
       </div>
     </div>
   )

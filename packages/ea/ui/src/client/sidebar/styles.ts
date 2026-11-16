@@ -6,7 +6,28 @@
  * shell's; this only styles what the product puts in them.
  */
 
-export const sidebarStyles = String.raw`/* Bot mark: one silhouette everywhere a Bot is named. */
+export const sidebarStyles = String.raw`
+/* Product navigation rail: the shell keeps the collapse and account seats in
+   this strip, so the occupant only sizes the entries. */
+:root { --dsh-sidebar-nav-width: 62px; }
+.ea-nav { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 2px 0 4px; }
+.ea-nav-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  width: 50px; min-height: 50px; padding: 7px 0 6px; border: none; border-radius: 12px;
+  background: transparent; color: var(--dsw-alias-label-secondary, #5b6470); font: inherit; cursor: pointer;
+}
+.ea-nav-item:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.12)); color: var(--dsw-alias-label-primary, #14181d); }
+.ea-nav-item-active {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #14181d) 9%, transparent);
+  color: var(--dsw-alias-label-primary, #14181d);
+}
+.ea-nav-label { font-size: 10.5px; line-height: 13px; }
+.ea-nav-compact .ea-nav-item { width: 44px; min-height: 40px; padding: 6px 0; gap: 0; }
+.ea-nav-item:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #2ee59d));
+  outline-offset: -2px;
+}
+/* Bot mark: one silhouette everywhere a Bot is named. */
 .ea-glyph {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   gap: 14%; flex: none; border-radius: 50%; corner-shape: round;
@@ -24,24 +45,16 @@ export const sidebarStyles = String.raw`/* Bot mark: one silhouette everywhere a
   background: transparent; color: var(--dsw-alias-label-secondary, #5b6470); cursor: pointer;
 }
 .ea-head-icon:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.12)); color: var(--dsw-alias-label-primary, #14181d); }
-.ea-head-icon:focus-visible, .ea-head-projects:focus-visible, .ea-tile:focus-visible, .ea-side-row:focus-visible, .ea-new-project:focus-visible {
+.ea-head-icon:focus-visible, .ea-tile:focus-visible, .ea-side-row:focus-visible, .ea-new-project:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #2ee59d)); outline-offset: -2px;
 }
 .ea-head-badge {
   position: absolute; top: -1px; right: -1px; min-width: 15px; height: 15px; padding: 0 3px;
   border-radius: 999px; background: #e05c7a; color: #fff; font-size: 9.5px; line-height: 15px; text-align: center;
 }
-.ea-head-projects {
-  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-l3, #cfd4db); border-radius: 8px; background: transparent;
-  color: var(--dsw-alias-label-secondary, #5b6470); font: inherit; font-size: 12px; cursor: pointer;
-}
-.ea-head-projects:hover { color: var(--dsw-alias-label-primary, #14181d); background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.12)); }
-.ea-head-count { color: var(--dsw-alias-label-tertiary, #7c8590); font-variant-numeric: tabular-nums; }
 
 /* Project surface: back above a full-width New Project action. */
-.ea-head-project { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; }
-.ea-head-project .ea-head-icon { align-self: flex-start; }
+.ea-head-project { flex-direction: column; align-items: stretch; justify-content: flex-start; }
 .ea-new-project {
   display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 38px;
   padding: 0 12px; box-sizing: border-box; border: 0.5px solid var(--dsw-alias-border-l3, #cfd4db);
@@ -49,8 +62,6 @@ export const sidebarStyles = String.raw`/* Bot mark: one silhouette everywhere a
   color: var(--dsw-alias-label-primary, #14181d); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer;
 }
 .ea-new-project:hover { background: var(--dsw-alias-button-floating-hover, #eef1f5); }
-.ea-head-rail { flex-direction: row; justify-content: center; align-items: center; min-height: 36px; margin: 0 0 6px; padding: 0; }
-.ea-head-rail .ea-head-icon { width: 36px; height: 36px; border-radius: 12px; color: var(--dsw-alias-label-primary, #14181d); }
 
 /* Bot hub */
 /* One viewport tall: the column's scroll region is a size container, so the
@@ -84,21 +95,4 @@ export const sidebarStyles = String.raw`/* Bot mark: one silhouette everywhere a
 .ea-side-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
 .ea-side-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-side-empty { padding: 10px 8px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
-.ea-side-foot {
-  display: flex; flex: none; align-items: center; gap: 8px; margin-top: auto; padding: 9px 8px 4px;
-  border-top: 1px solid var(--dsw-alias-border-l2, #e3e6ea);
-}
-.ea-side-foot-avatar {
-  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
-  border-radius: 50%; corner-shape: round; background: #f0b27a; color: #2b1c0f; font-size: 11px; font-weight: 650;
-}
-.ea-side-foot-name { font-size: 12px; color: var(--dsw-alias-label-secondary, #5b6470); }
-
-/* Collapsed rail: the Bot shortcuts only; the header row keeps the project entry. */
-.ea-side-rail { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0; }
-.ea-rail-dot {
-  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
-  padding: 0; border: none; border-radius: 50%; corner-shape: round; background: transparent; cursor: pointer;
-}
-.ea-rail-dot:hover, .ea-rail-dot-active { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.14)); }
 `

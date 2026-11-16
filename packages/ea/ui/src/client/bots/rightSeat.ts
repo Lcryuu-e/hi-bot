@@ -21,6 +21,13 @@ export interface BotTabParams {
   readonly botId: string
 }
 
+declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
+  interface SidebarRightTabParamsMap {
+    /** The Bot whose profile the tab shows. */
+    'ea-bot': BotTabParams
+  }
+}
+
 /** Services the seat needs from the client context. */
 export interface BotSeatHost {
   readonly sidebarRightTabs: { register: (definition: unknown) => Disposer }

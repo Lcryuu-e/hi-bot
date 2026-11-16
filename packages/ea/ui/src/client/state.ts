@@ -2,8 +2,8 @@
  * Product shell state the left column and every product surface share.
  *
  * The store is created once per client plugin instance and handed to every
- * consumer, so the header, the sidebar and the panels read the same selection
- * instead of each holding its own copy.
+ * consumer, so the navigation rail, the project header and the panels read the
+ * same selection instead of each holding its own copy.
  * @module @deepseek-ai/dsh-ea-ui/client/state
  */
 
@@ -13,6 +13,8 @@ export type ShellMode =
   | 'home'
   /** Projects: the native Workspace/Session browser, with a project New Project action. */
   | 'projects'
+  /** The board: the same project browsing surface, with the board in the main column. */
+  | 'board'
 
 /** What the product shell is showing. */
 export interface ShellState {
@@ -41,6 +43,8 @@ export interface ShellStore {
    * @param projectId - project the surface should treat as current.
    */
   enterProjects(projectId?: string): void
+  /** Show the board over the same project browsing surface. */
+  enterBoard(): void
   /** Return to the Bot hub. */
   enterHome(): void
   /**
@@ -74,6 +78,7 @@ export function createShellStore(): ShellStore {
       return () => { listeners.delete(listener) }
     },
     enterProjects: (projectId) => { commit({ ...state, mode: 'projects', projectId }) },
+    enterBoard: () => { commit({ ...state, mode: 'board' }) },
     enterHome: () => { commit({ ...state, mode: 'home', projectId: undefined }) },
     setSession: (sessionId) => { commit({ ...state, sessionId }) },
     setProject: (projectId) => { commit({ ...state, projectId }) },

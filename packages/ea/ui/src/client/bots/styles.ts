@@ -1,6 +1,18 @@
 /** Bot profile panel styles: theme-token driven for light and dark shells. */
 
 export const botPanelStyles = String.raw`
+/* The Bot avatar entry in the right panel's chrome strip. */
+.ea-chrome-bot {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; border: none; border-radius: 50%; corner-shape: round;
+  background: transparent; cursor: pointer;
+}
+.ea-chrome-bot:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.14)); }
+.ea-chrome-bot:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #2ee59d));
+  outline-offset: -2px;
+}
+
 .ea-bot-panel { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 16px; min-height: 0; }
 .ea-bot-panel-empty { padding: 24px 8px; font-size: 12.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-bot-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0 4px; }

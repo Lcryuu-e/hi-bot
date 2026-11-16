@@ -30,11 +30,13 @@ import { HandoffCard } from './handoff/HandoffCard.tsx'
 import { handoffStyles } from './handoff/styles.ts'
 import { EaSidebar } from './sidebar/EaSidebar.tsx'
 import { SidebarHeader, type EaSidebarHeaderOwnerProps } from './sidebar/SidebarHeader.tsx'
+import { NavRail, type EaNavRailOwnerProps } from './nav/NavRail.tsx'
 import { sidebarStyles } from './sidebar/styles.ts'
 import { botPanelStyles } from './bots/styles.ts'
 import { projectStyles } from './project/styles.ts'
 import { styles as baseStyles } from './styles.ts'
-import { installBotRightSeat, followMountedBot } from './bots/rightSeat.ts'
+import { BOT_TAB_KIND, installBotRightSeat } from './bots/rightSeat.ts'
+import { BotChromeButton } from './bots/BotChromeButton.tsx'
 import { ProjectPage } from './project/ProjectPage.tsx'
 import {
   ProjectComposerHint,
@@ -42,6 +44,7 @@ import {
   ProjectSessionStatus,
 } from './project/ProjectSessionHeader.tsx'
 import { ApprovalsPanel } from './pages/approvals.tsx'
+import { BoardPanel } from './pages/board.tsx'
 import { DshProvider, invalidate, useApiData } from './data.tsx'
 import { ToastProvider } from './toast.tsx'
 import { ErrorBoundary } from './components.tsx'
@@ -62,6 +65,9 @@ const PROJECT_PANEL = 'ea-project'
 
 /** Global panel id of the approvals page behind the header inbox. */
 const APPROVALS_PANEL = 'ea-approvals'
+
+/** Global panel id of the board surface behind the rail's third entry. */
+const BOARD_PANEL = 'ea-board'
 
 /** Install one style block once per client tree. */
 function installStyles(ctx: ClientContext): void {
@@ -122,6 +128,16 @@ function installPanels(ctx: ClientContext, shell: ShellStore): void {
       </DshProvider>
     ),
   )), 'ea-ui: main-approvals')
+  ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register(
+    { name: 'main', key: BOARD_PANEL as never },
+    () => (
+      <DshProvider ctx={ctx as never}>
+        <ErrorBoundary label="看板">
+          <BoardPanel />
+        </ErrorBoundary>
+      </DshProvider>
+    ),
+  )), 'ea-ui: main-board')
 }
 
 /** Project page bound to the current shell selection. */
@@ -226,7 +242,9 @@ function installSidebar(ctx: ClientContext, shell: ShellStore, links: LinkIndex)
   ctx.effect(() => {
     let dispose: (() => void) | undefined
     const sync = (): void => {
-      if (shell.getSnapshot().mode === 'projects') {
+      // Both project surfaces browse the native Workspace/Session tree; only the
+      // main column differs, so the hub owns the pane in home mode alone.
+      if (shell.getSnapshot().mode !== 'home') {
         dispose?.()
         dispose = undefined
         return
@@ -258,8 +276,6 @@ function installSidebar(ctx: ClientContext, shell: ShellStore, links: LinkIndex)
 /** The primary action row, bound to the shell selection. */
 function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
   shell: ShellStore
-  onOpenProjects: () => void
-  onBackHome: () => void
   onOpenApprovals: () => void
   onProjectCreated: () => void
 }): ReactNode {
@@ -268,7 +284,6 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
     cacheMs: 5_000,
     pollMs: 20_000,
   })
-  const projects = useApiData('ea:projects', projectsApi.list, { cacheMs: 10_000, pollMs: 30_000 })
   return (
     <SidebarHeader
       wide={props.wide}
@@ -276,9 +291,6 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
       canStartSession={props.canStartSession}
       mode={state.mode}
       inboxCount={approvals.data?.length ?? 0}
-      projectCount={projects.data?.length ?? 0}
-      onOpenProjects={props.onOpenProjects}
-      onBackHome={props.onBackHome}
       onOpenApprovals={props.onOpenApprovals}
       onProjectCreated={() => { props.onProjectCreated() }}
     />
@@ -293,13 +305,138 @@ function installHeader(ctx: ClientContext, shell: ShellStore): void {
       <HeaderSeat
         {...props}
         shell={shell}
-        onOpenProjects={() => { shell.enterProjects(shell.getSnapshot().projectId) }}
-        onBackHome={() => { shell.enterHome() }}
         onOpenApprovals={() => { ctx.layout.selectPanel(APPROVALS_PANEL as never) }}
         onProjectCreated={() => { invalidate('ea:projects') }}
       />
     ),
   )), 'ea-ui: sidebar header')
+}
+
+/** The navigation rail, bound to the shell selection. */
+function NavSeat(props: EaNavRailOwnerProps & {
+  shell: ShellStore
+  onHome: () => void
+  onProjects: () => void
+  onBoard: () => void
+}): ReactNode {
+  const state = useSyncExternalStore(props.shell.subscribe, props.shell.getSnapshot, props.shell.getSnapshot)
+  return (
+    <NavRail
+      wide={props.wide}
+      collapsed={props.collapsed}
+      toggleSidebar={props.toggleSidebar}
+      mode={state.mode}
+      onHome={props.onHome}
+      onProjects={props.onProjects}
+      onBoard={props.onBoard}
+    />
+  )
+}
+
+/** Register the navigation rail occupant. */
+function installNav(ctx: ClientContext, shell: ShellStore): void {
+  ctx.effect(() => ctx.slots.inject('sidebar.nav', () => ctx.slots.register(
+    { name: 'sidebar.nav' },
+    (props: EaNavRailOwnerProps) => (
+      <NavSeat
+        {...props}
+        shell={shell}
+        onHome={() => {
+          shell.enterHome()
+          ctx.layout.selectPanel(null)
+        }}
+        onProjects={() => { shell.enterProjects(shell.getSnapshot().projectId) }}
+        onBoard={() => {
+          shell.enterBoard()
+          ctx.layout.selectPanel(BOARD_PANEL as never)
+        }}
+      />
+    ),
+  )), 'ea-ui: navigation rail')
+}
+
+/**
+ * Show or hide the Bot detail tab in the right panel.
+ *
+ * Clicking the chrome avatar shows the Bot, clicking it again collapses the
+ * panel; any other tab keeps the panel, exactly as the native tabs behave.
+ */
+function makeBotDetailToggle(ctx: ClientContext, links: LinkIndex): (botId: string) => void {
+  return (botId) => {
+    const rightbar = ctx.sidebarRight
+    const showing = rightbar.isExpanded() && rightbar.active()?.kind === BOT_TAB_KIND
+    if (showing) {
+      rightbar.toggleExpanded()
+      return
+    }
+    rightbar.openTab(BOT_TAB_KIND, { params: { botId } })
+    if (!rightbar.isExpanded()) rightbar.toggleExpanded()
+    links.refresh()
+  }
+}
+
+/**
+ * Give the right panel a visible default on Bot conversations.
+ *
+ * The product design shows the panel open beside a Bot conversation, and the
+ * Bot avatar lives in that panel's chrome. This expands the panel once per
+ * Session per page load and never touches the active tab, so the native tabs
+ * keep their own behavior and a user who collapses the panel is not fought.
+ */
+function installBotPanelPresence(ctx: ClientContext, links: LinkIndex): void {
+  ctx.effect(() => {
+    // The Session is on screen before the panel seat mints its store, so the
+    // first request can arrive too early; retry inside a bounded window.
+    const CLOSE_ATTEMPTS = 20
+    const RETRY_MS = 150
+    const seen = new Set<string>()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let attempts = 0
+    const expand = (sessionId: string): void => {
+      if (seen.has(sessionId)) return
+      try {
+        if (!ctx.sidebarRight.isExpanded()) ctx.sidebarRight.toggleExpanded()
+        seen.add(sessionId)
+      } catch {
+        if (attempts >= CLOSE_ATTEMPTS) {
+          seen.add(sessionId)
+          return
+        }
+        attempts += 1
+        timer = setTimeout(() => { expand(sessionId) }, RETRY_MS)
+      }
+    }
+    const sync = (): void => {
+      const sessionId = ctx.sidebarRight.mounted.getSnapshot()
+      if (sessionId === undefined || seen.has(sessionId)) return
+      if (links.find(sessionId) === undefined) return
+      if (timer !== undefined) clearTimeout(timer)
+      timer = undefined
+      attempts = 0
+      expand(sessionId)
+    }
+    const stopMounted = ctx.sidebarRight.mounted.subscribe(sync)
+    const stopLinks = links.subscribe(sync)
+    sync()
+    return () => {
+      if (timer !== undefined) clearTimeout(timer)
+      stopMounted()
+      stopLinks()
+    }
+  }, 'ea-ui: right panel presence')
+}
+
+/** Register the Bot avatar that leads the right panel's chrome strip. */
+function installBotChrome(ctx: ClientContext, links: LinkIndex): void {
+  const toggle = makeBotDetailToggle(ctx, links)
+  ctx.effect(() => ctx.slots.inject('sidebar.right.chrome', () => ctx.slots.register(
+    { name: 'sidebar.right.chrome', id: 'ea-bot-avatar' },
+    (props: { sessionId?: string }) => (
+      props.sessionId === undefined
+        ? null
+        : <BotChromeButton sessionId={props.sessionId} onToggle={toggle} />
+    ),
+  )), 'ea-ui: bot chrome entry')
 }
 
 /**
@@ -316,8 +453,12 @@ function SessionSync({ sessionId, shell, links }: {
 }): null {
   const rows = useSyncExternalStore(links.subscribe, links.getSnapshot, links.getSnapshot)
   useEffect(() => {
+    const projectId = rows.find(row => row.sessionId === sessionId)?.projectId ?? undefined
     shell.setSession(sessionId)
-    shell.setProject(rows.find(row => row.sessionId === sessionId)?.projectId ?? undefined)
+    shell.setProject(projectId)
+    // Opening a project conversation from the board leaves the board behind, so
+    // the rail keeps naming the surface the pane is actually showing.
+    if (projectId !== undefined && shell.getSnapshot().mode === 'board') shell.enterProjects(projectId)
   }, [sessionId, rows, shell])
   return null
 }
@@ -332,6 +473,9 @@ export function apply(ctx: ClientContext): void {
   installPanels(ctx, shell)
   installSidebar(ctx, shell, links)
   installHeader(ctx, shell)
+  installNav(ctx, shell)
+  installBotChrome(ctx, links)
+  installBotPanelPresence(ctx, links)
   installHomeEntry(ctx, shell)
   ctx.effect(() => {
     links.refresh()
@@ -388,7 +532,6 @@ export function apply(ctx: ClientContext): void {
     return row?.kind === 'personal' ? row.botId : undefined
   }
   ctx.effect(() => installBotRightSeat(ctx as never, resolveBotId), 'ea-ui: bot right seat')
-  ctx.effect(() => followMountedBot(ctx as never, resolveBotId), 'ea-ui: bot right follow')
 }
 
 export default { inject, apply }

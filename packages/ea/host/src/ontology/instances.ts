@@ -132,6 +132,22 @@ export class OntologyInstanceStore {
     return seeded.length
   }
 
+  /**
+   * Reconcile the packaged seed with a non-empty store: append records whose id
+   * is absent. Soft-deleted ids stay deleted, and user edits are never touched.
+   * @returns the number of seed records appended.
+   */
+  ensureSeedPresent(): number {
+    const existing = this.list(true)
+    if (existing.length === 0) return this.ensureSeeded()
+    const known = new Set(existing.map(record => record.id))
+    const missing = this.parseSeed().filter(record => !known.has(record.id))
+    if (missing.length === 0) return 0
+    const merged = [...existing, ...missing]
+    atomicWriteFile(this.filePath, `${merged.map(record => JSON.stringify(record)).join('\n')}\n`)
+    return missing.length
+  }
+
   private parseSeed(): OntologyInstanceRecord[] {
     if (!this.seedContent) return []
     const records: OntologyInstanceRecord[] = []

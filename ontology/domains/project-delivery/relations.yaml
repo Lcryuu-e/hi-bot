@@ -33,3 +33,27 @@ relations:
     to: Approval
     cardinality: one-to-many
     inverseField: deliverableId
+  - id: team_members
+    label: 团队成员
+    from: Team
+    to: Employee
+    cardinality: one-to-many
+    inverseField: teamId
+  - id: employee_manages
+    label: 汇报关系
+    from: Employee
+    to: Employee
+    cardinality: one-to-many
+    inverseField: managerId
+  - id: client_owner
+    label: 客户负责人
+    from: Client
+    to: Employee
+    cardinality: many-to-one
+    field: ownerId
+  - id: project_sponsor
+    label: 项目发起人
+    from: Project
+    to: Employee
+    cardinality: many-to-one
+    field: sponsorId

@@ -12,7 +12,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { LEAD_DENIED_TOOLS, type Bot, type Project, type Task } from '@ea/shared'
+import type { Bot, Project, Task } from '@ea/shared'
 import type {
   AgentHandleLike,
   AgentLike,
@@ -28,6 +28,7 @@ import { appendHandoff, type EaHandoffData } from '../handoff.ts'
 import { lastAssistantTextOf } from './session-text.ts'
 import { appendBotMemoryRecord, type BotMemoryService } from './bot-memory.ts'
 import type { ProjectMemoryService } from './memory.ts'
+import { resolveToolPolicy } from './policy.ts'
 
 export interface OrchestratorOptions {
   ctx: CordisContextLike
@@ -39,22 +40,6 @@ export interface OrchestratorOptions {
   /** Called when a worker session goes idle without completing its task. */
   onWorkerIdle?: (project: Project, task: Task) => void | Promise<void>
 }
-
-const LEAD_DENY = new Set<string>(LEAD_DENIED_TOOLS)
-const WORKER_DENY = new Set<string>([
-  'project_create',
-  'project_update',
-  'bot_dispatch',
-  'bot_delegation_cancel',
-  'task_create',
-  'task_assign',
-  'task_interrupt',
-  'task_steer',
-  'task_revise',
-  'task_reassign',
-  'project_feedback_read',
-  'project_feedback_ack',
-])
 
 function textOf(content: unknown): string {
   if (!content) return ''
@@ -176,6 +161,7 @@ export class AgentOrchestrator {
       '- 高风险外部写操作先申请审批。',
       '- 工具的长输出落到文件；回复只给结论、证据路径与下一步。',
       '- 上下文被压缩后需要细节时，用 bot_memory_search 检索自己的记忆/日志，不要让用户重述背景。',
+      '- 需要客户、同事、团队或历史项目等企业事实时，先用 ontology_search / ontology_get 查本体，不要凭记忆编造。',
     ]
     if (bot.kind === 'lead') {
       lines.push(
@@ -276,11 +262,17 @@ export class AgentOrchestrator {
         const tools = (ctx.tools ?? (ctx.get?.('tools') as typeof ctx.tools)) as typeof ctx.tools
         if (tools?.restrict) {
           const existing = new Set((tools.definitions?.() ?? []).map(definition => definition.name))
-          const deny = [...(bot.kind === 'lead' ? LEAD_DENY : WORKER_DENY)].filter(name => existing.size === 0 || existing.has(name))
-          if (deny.length > 0) {
+          const known = (name: string): boolean => existing.size === 0 || existing.has(name)
+          const policy = resolveToolPolicy(bot)
+          const deny = policy.deny.filter(known)
+          const allow = (policy.allow ?? []).filter(known)
+          if (deny.length > 0 || allow.length > 0) {
             this.scopeEffect(agentCtx, () => {
               try {
-                tools.restrict?.({ deny })
+                tools.restrict?.({
+                  ...(allow.length > 0 ? { allow } : {}),
+                  ...(deny.length > 0 ? { deny } : {}),
+                })
               } catch (error) {
                 this.log('tool restriction skipped', error)
               }

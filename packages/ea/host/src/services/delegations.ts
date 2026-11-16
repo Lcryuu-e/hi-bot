@@ -41,7 +41,7 @@ export interface DelegationOrchestrator {
 export interface DelegationsOptions {
   store: EnterpriseStore
   orchestrator: DelegationOrchestrator
-  maxActivePerParent?: number
+  maxActivePerParent?: number | (() => number)
   log?: (...args: unknown[]) => void
 }
 
@@ -59,14 +59,15 @@ export interface DelegationCompletion {
 export class DelegationsService {
   private readonly store: EnterpriseStore
   private readonly orchestrator: DelegationOrchestrator
-  private readonly maxActive: number
+  private readonly maxActive: () => number
   private readonly log: (...args: unknown[]) => void
   private readonly generations = new Map<string, number>()
 
   constructor(options: DelegationsOptions) {
     this.store = options.store
     this.orchestrator = options.orchestrator
-    this.maxActive = options.maxActivePerParent ?? DEFAULT_MAX_ACTIVE
+    const limit = options.maxActivePerParent
+    this.maxActive = typeof limit === 'function' ? limit : () => limit ?? DEFAULT_MAX_ACTIVE
     this.log = options.log ?? (() => {})
   }
 
@@ -96,7 +97,7 @@ export class DelegationsService {
       throw new DelegationError('E_INPUT', 'title 与 brief 不能为空。')
     }
     const active = this.store.listDelegations({ parentSessionId: input.parentSessionId, status: 'running' })
-    if (active.length >= this.maxActive) {
+    if (active.length >= this.maxActive()) {
       throw new DelegationError('E_TOO_MANY', `该会话已有 ${active.length} 个进行中的分派，先等待或取消再试。`)
     }
 

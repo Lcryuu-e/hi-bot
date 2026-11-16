@@ -26,3 +26,15 @@ terms:
       - Approval
     definition: 中高风险动作在执行前产生的人工决策记录。
     object: Approval
+  - term: 员工
+    aliases:
+      - Employee
+      - 同事
+    definition: 公司成员，可关联团队、上级与负责的客户。
+    object: Employee
+  - term: 团队
+    aliases:
+      - Team
+      - 部门
+    definition: 按职能组织的成员集合，有明确的负责人。
+    object: Team

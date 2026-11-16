@@ -24,6 +24,9 @@ import { BotMemoryService } from './services/bot-memory.ts'
 import { TopicService } from './services/topics.ts'
 import { ProjectProposalService } from './services/project-proposals.ts'
 import { TriggerService } from './services/triggers.ts'
+import { DefaultsService } from './services/defaults.ts'
+import { BackupService } from './services/backup.ts'
+import { ConfigBundleService } from './services/config-bundle.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { createOntologyRuntime, resolveOntologyRoot } from './ontology/index.ts'
 
@@ -55,9 +58,23 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
 
   const store = createStore(dataDir)
   const audit = new AuditService(store)
+  const defaults = new DefaultsService({ store, audit, log: (...args) => logger.warn(...args) })
+  const backup = new BackupService({ store, appVersion: version, log: (...args) => logger.warn(...args) })
+  const configBundle = new ConfigBundleService({
+    store,
+    defaults,
+    backup,
+    audit,
+    appVersion: version,
+    log: (...args) => logger.warn(...args),
+  })
   const memory = new ProjectMemoryService(store)
   const botMemory = new BotMemoryService({
     botsDir: store.paths.botWorkspacesDir,
+    profileMaxBytes: () => defaults.get().memory.profileMaxBytes,
+    scratchMaxBytes: () => defaults.get().memory.scratchMaxBytes,
+    logMaxBytes: () => defaults.get().memory.logMaxBytes,
+    scratchTtlMs: () => defaults.get().memory.scratchTtlHours * 60 * 60 * 1000,
     log: (...args) => logger.warn(...args),
   })
 
@@ -76,6 +93,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   const delegations = new DelegationsService({
     store,
     orchestrator,
+    maxActivePerParent: () => defaults.get().delegation.maxActivePerParent,
     log: (...args) => logger.warn(...args),
   })
   const topics = new TopicService({
@@ -101,6 +119,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     orchestrator,
     memory,
     audit,
+    defaults,
     log: (...args) => logger.warn(...args),
   })
   const tasks = new TaskService({
@@ -108,6 +127,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     orchestrator,
     feedback,
     audit,
+    defaults,
     onEvent: async (event, project, task) => {
       await triggers?.emit(event, { projectId: project.id, taskId: task.id, summary: task.result?.summary })
     },
@@ -182,6 +202,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     approvals,
     orchestrator,
     audit,
+    defaults,
     get ontology() {
       return ontology
     },
@@ -204,6 +225,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     orchestrator,
     delegations,
     audit,
+    defaults,
     get ontology() {
       return ontology
     },
@@ -224,6 +246,9 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     delegations,
     topics,
     audit,
+    defaults,
+    backup,
+    configBundle,
     get ontology() {
       return ontology
     },
@@ -258,7 +283,22 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
 
   try {
     ontology = loadOntology(dataDir, rawConfig.ontologyRoot, audit)
-    if (ontology) logger.info('ontology runtime loaded')
+    if (ontology) {
+      logger.info('ontology runtime loaded')
+      // Packaged ontology domains take effect without a manual publish step.
+      void ontology.syncPublishedDomains?.().then(({ published }) => {
+        if (published.length === 0) return
+        logger.info('ontology auto-published', published.join(','))
+        audit.append({
+          id: makeId('audit'),
+          at: nowIso(),
+          actorType: 'system',
+          action: 'ontology.autopublish',
+          decision: 'executed',
+          result: published.join(','),
+        })
+      }).catch((error: unknown) => logger.warn('ontology auto-publish failed', error))
+    }
   } catch (error) {
     logger.warn('ontology runtime not loaded', error)
   }

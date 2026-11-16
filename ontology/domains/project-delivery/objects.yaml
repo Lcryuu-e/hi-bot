@@ -23,6 +23,10 @@ objects:
           - normal
           - prospect
         description: 客户分层。
+      - name: ownerId
+        type: ref
+        ref: Employee
+        description: 客户负责人。
   - id: Project
     label: 项目
     description: 一次交付的聚合根，绑定客户与交付目标。
@@ -49,6 +53,10 @@ objects:
         type: string
       - name: dueDate
         type: date
+      - name: sponsorId
+        type: ref
+        ref: Employee
+        description: 项目发起人。
   - id: Task
     label: 任务
     description: 项目内可执行的工作单元。
@@ -141,3 +149,51 @@ objects:
         ref: Deliverable
       - name: decidedBy
         type: string
+  - id: Employee
+    label: 员工
+    description: 公司成员；可关联团队、上级与负责的客户。
+    projectScoped: false
+    properties:
+      - name: name
+        type: string
+        required: true
+        description: 姓名。
+      - name: title
+        type: string
+        description: 职位。
+      - name: email
+        type: string
+        description: 工作邮箱。
+      - name: phone
+        type: string
+        description: 联系电话。
+      - name: teamId
+        type: ref
+        ref: Team
+        description: 所属团队。
+      - name: managerId
+        type: ref
+        ref: Employee
+        description: 直属上级。
+      - name: status
+        type: enum
+        enum:
+          - active
+          - left
+        description: 在职状态。
+  - id: Team
+    label: 团队
+    description: 按职能组织的成员集合。
+    projectScoped: false
+    properties:
+      - name: name
+        type: string
+        required: true
+        description: 团队名称。
+      - name: leadId
+        type: ref
+        ref: Employee
+        description: 团队负责人。
+      - name: focus
+        type: string
+        description: 团队职责范围。

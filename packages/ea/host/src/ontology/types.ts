@@ -24,6 +24,8 @@ export interface OntologyExecuteInput {
   params: Record<string, unknown>
   actor: OntologyActor
   approvalGranted?: boolean
+  /** Lowest risk that still needs approval for this caller (Bot policy). */
+  approvalFloor?: RiskLevel
 }
 
 export interface OntologyDecision {
@@ -49,6 +51,19 @@ export interface OntologyRuntime {
   search(domainId: string, type: string, query: string, limit?: number): Promise<unknown[]>
   get(domainId: string, type: string, id: string): Promise<unknown | undefined>
   execute(input: OntologyExecuteInput): Promise<OntologyExecuteResult>
+  /**
+   * Validate and upsert instances by (type, id). Validation failures are
+   * reported per record and skipped; valid records are written.
+   * @param domainId - ontology domain.
+   * @param records - candidate instances.
+   * @returns counts plus one message per rejected record.
+   */
+  importInstances(domainId: string, records: readonly { type: string; id: string; data: Record<string, unknown> }[]): Promise<{
+    imported: number
+    updated: number
+    skipped: number
+    errors: string[]
+  }>
 }
 
 export interface CreateOntologyRuntimeOptions {
@@ -73,6 +88,12 @@ export interface OntologyRuntimeExtras {
   rollback(domainId: string, version: number): Promise<{ ok: boolean; version: number; errors?: string[] }>
   /** Copy the repository demo seed into the instance store if it is empty. */
   seedInstances(domainId: string): Promise<{ inserted: number }>
+  /**
+   * Publish every packaged domain whose source schema differs from the
+   * published snapshot. Call once after the runtime loads.
+   * @returns the domains that were re-published.
+   */
+  syncPublishedDomains(): Promise<{ published: string[] }>
 }
 
 export interface OntologyRuntimeFull extends OntologyRuntime, OntologyRuntimeExtras {}

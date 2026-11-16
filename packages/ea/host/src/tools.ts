@@ -26,6 +26,8 @@ import type { DelegationsService } from './services/delegations.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import { ProjectProposalError, type ProjectProposalService } from './services/project-proposals.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
+import { approvalFloor } from './services/policy.ts'
+import type { DefaultsService } from './services/defaults.ts'
 
 export interface ToolDeps {
   ctx: CordisContextLike
@@ -41,6 +43,7 @@ export interface ToolDeps {
   botMemory: BotMemoryService
   proposals: ProjectProposalService
   audit: AuditService
+  defaults?: DefaultsService
   ontology?: OntologyRuntimeLike
   log?: (...args: unknown[]) => void
 }
@@ -863,20 +866,21 @@ export function registerEaTools(deps: ToolDeps): void {
     if (!deps.ontology) throw new EaToolError('E_ONTOLOGY_UNAVAILABLE', '本体运行时未加载。')
     return deps.ontology
   }
+  const defaultDomain = (): string => deps.defaults?.get().ontology.defaultDomain ?? 'project-delivery'
 
   register('ontology_schema', '读取本体域的对象/关系/动作/策略摘要。', obj({ domain: sv('本体域 ID，默认 project-delivery') }), async (args, exec) => {
     resolveScope(exec, args)
-    return ok(await ontology().getSchema(String(args.domain ?? 'project-delivery')))
+    return ok(await ontology().getSchema(String(args.domain ?? defaultDomain())))
   })
 
   register('ontology_search', '按类型和关键词检索企业本体实例。', obj({ domain: sv('本体域 ID'), type: sv('对象类型，如 Project/Client/Task'), query: sv('关键词'), limit: num('最多返回条数') }, ['type']), async (args, exec) => {
     resolveScope(exec, args)
-    return ok(await ontology().search(String(args.domain ?? 'project-delivery'), String(args.type), String(args.query ?? ''), typeof args.limit === 'number' ? args.limit : 20))
+    return ok(await ontology().search(String(args.domain ?? defaultDomain()), String(args.type), String(args.query ?? ''), typeof args.limit === 'number' ? args.limit : 20))
   })
 
   register('ontology_get', '按类型和 ID 读取一个本体实例及其关系。', obj({ domain: sv('本体域 ID'), type: sv('对象类型'), id: sv('对象 ID') }, ['type', 'id']), async (args, exec) => {
     resolveScope(exec, args)
-    return ok(await ontology().get(String(args.domain ?? 'project-delivery'), String(args.type), String(args.id)))
+    return ok(await ontology().get(String(args.domain ?? defaultDomain()), String(args.type), String(args.id)))
   })
 
   register(
@@ -891,7 +895,10 @@ export function registerEaTools(deps: ToolDeps): void {
     async (args, exec) => {
       const scope = resolveScope(exec, args)
       const project = scope.projectId ? requireProject(scope, { allowWorkerPersonal: true }) : undefined
-      const domain = String(args.domain ?? project?.ontologyDomain ?? 'project-delivery')
+      const domain = String(args.domain ?? project?.ontologyDomain ?? defaultDomain())
+      const floor = scope.bot === undefined
+        ? undefined
+        : approvalFloor(scope.bot, deps.defaults?.get() ?? { approval: { minRiskForApproval: 'medium' } })
       const result = await ontology().execute({
         domainId: domain,
         action: String(args.action),
@@ -901,6 +908,7 @@ export function registerEaTools(deps: ToolDeps): void {
           botRole: scope.bot?.kind,
           projectId: project?.id,
         },
+        ...(floor === undefined ? {} : { approvalFloor: floor }),
       })
       if (result.approvalRequired) {
         const approval = deps.approvals.create({

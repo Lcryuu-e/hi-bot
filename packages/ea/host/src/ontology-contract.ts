@@ -17,6 +17,11 @@ export interface OntologyExecuteInput {
   params: Record<string, unknown>
   actor: OntologyActor
   approvalGranted?: boolean
+  /**
+   * Lowest risk that still needs human approval for this caller. A Bot's
+   * approval policy supplies it; deny rules and role invariants always win.
+   */
+  approvalFloor?: RiskLevel
 }
 
 export interface OntologyDecision {
@@ -42,6 +47,20 @@ export interface OntologyRuntimeLike {
   search(domainId: string, type: string, query: string, limit?: number): Promise<unknown[]>
   get(domainId: string, type: string, id: string): Promise<unknown | undefined>
   execute(input: OntologyExecuteInput): Promise<OntologyExecuteResult>
+  importInstances(domainId: string, records: readonly { type: string; id: string; data: Record<string, unknown> }[]): Promise<{
+    imported: number
+    updated: number
+    skipped: number
+    errors: string[]
+  }>
+  /** Publish packaged domains whose source schema differs from the snapshot. */
+  syncPublishedDomains?(): Promise<{ published: string[] }>
+}
+
+/** Optional extras the host uses when the runtime exposes them. */
+export interface OntologyRuntimeSync {
+  /** Publish packaged domains whose source schema differs from the snapshot. */
+  syncPublishedDomains(): Promise<{ published: string[] }>
 }
 
 export type OntologyAuditInput = Omit<AuditEvent, 'id' | 'at'> & { at?: string; id?: string }

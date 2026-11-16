@@ -19,6 +19,8 @@ import {
   TaskSchema,
   ApprovalSchema,
   TriggerSchema,
+  WorkspaceDefaultsSchema,
+  type WorkspaceDefaults,
   type Approval,
   type AuditEvent,
   type Bot,
@@ -50,6 +52,8 @@ export interface EnterprisePaths {
   projectsDir: string
   ontologyDir: string
   botWorkspacesDir: string
+  defaults: string
+  backups: string
 }
 
 export interface SessionLink {
@@ -98,6 +102,8 @@ export function enterprisePaths(root: string): EnterprisePaths {
     projectsDir: join(root, 'projects'),
     ontologyDir: join(root, 'ontology'),
     botWorkspacesDir: join(root, 'bots'),
+    defaults: join(root, 'defaults.json'),
+    backups: join(root, 'backups'),
   }
 }
 
@@ -154,7 +160,7 @@ function readJsonl<T>(path: string): T[] {
   }
 }
 
-function seedBots(at: string): Bot[] {
+function seedBots(at: string, defaults: WorkspaceDefaults): Bot[] {
   const base = {
     avatar: undefined,
     toolPolicy: { allow: '*' as const, deny: [] as string[] },
@@ -201,7 +207,7 @@ function seedBots(at: string): Bot[] {
         { id: 'lib_lead_speak', group: 'constraint', title: '不得对外直接发言', updatedAt: '2026-10-18T02:00:00.000Z', source: '后台配置', body: '对外沟通一律由用户确认后由用户发出。' },
         { id: 'lib_lead_budget', group: 'constraint', title: '月度预算上限 ¥2,000', updatedAt: '2026-10-12T02:00:00.000Z', source: '后台配置', body: '单月模型与外部服务支出不得超过该额度。' },
       ],
-      model: { provider: 'deepseek-official', model: 'deepseek-flash' },
+      model: { ...defaults.model },
       toolPolicy: { allow: '*', deny: [...LEAD_DENIED_TOOLS] },
       maxStepsPerTask: 40,
     }),
@@ -233,7 +239,7 @@ function seedBots(at: string): Bot[] {
         { id: 'lib_res_evidence', group: 'work', title: '证据标准', updatedAt: '2026-10-30T02:00:00.000Z', source: '后台配置', body: '事实与推测分开写；每条结论附来源。' },
         { id: 'lib_res_scope', group: 'constraint', title: '不越过项目边界', updatedAt: '2026-10-20T02:00:00.000Z', source: '后台配置', body: '不得读取其他项目的记忆与文件。' },
       ],
-      model: { provider: 'deepseek-official', model: 'deepseek-chat' },
+      model: { ...defaults.model },
       toolPolicy: { allow: '*', deny: [] },
       maxStepsPerTask: 60,
     }),
@@ -263,7 +269,7 @@ function seedBots(at: string): Bot[] {
         { id: 'lib_eng_quality', group: 'work', title: '交付前自检清单', updatedAt: '2026-10-29T02:00:00.000Z', source: '后台配置', body: '构建通过、产物落盘、附校验和。' },
         { id: 'lib_eng_write', group: 'constraint', title: '外部写操作先审批', updatedAt: '2026-10-19T02:00:00.000Z', source: '后台配置', body: '不得绕过审批直接修改外部系统。' },
       ],
-      model: { provider: 'deepseek-official', model: 'deepseek-chat' },
+      model: { ...defaults.model },
       toolPolicy: { allow: '*', deny: [] },
       maxStepsPerTask: 80,
     }),
@@ -273,6 +279,7 @@ function seedBots(at: string): Bot[] {
 export class EnterpriseStore {
   readonly paths: EnterprisePaths
   private bots: Bot[] = []
+  private defaults: WorkspaceDefaults = WorkspaceDefaultsSchema.parse({})
   private projects: Project[] = []
   private proposals = new Map<string, ProjectProposal>()
   private approvals: Approval[] = []
@@ -298,17 +305,26 @@ export class EnterpriseStore {
     ensureDir(this.paths.projectsDir)
     ensureDir(this.paths.botWorkspacesDir)
     ensureDir(this.paths.ontologyDir)
+    ensureDir(this.paths.backups)
+
+    // Defaults ship with the product: a missing file is written from the
+    // built-in baseline, and an older file is normalized to the current shape.
+    const storedDefaults = readJson<Partial<WorkspaceDefaults> | undefined>(this.paths.defaults, undefined)
+    this.defaults = WorkspaceDefaultsSchema.parse(storedDefaults ?? {})
+    if (storedDefaults === undefined || JSON.stringify(storedDefaults) !== JSON.stringify(this.defaults)) {
+      writeJsonAtomic(this.paths.defaults, this.defaults)
+    }
 
     this.bots = readJson<Bot[]>(this.paths.bots, [])
     if (this.bots.length === 0) {
-      this.bots = seedBots(nowIso())
+      this.bots = seedBots(nowIso(), this.defaults)
       this.saveBots()
     } else {
       // Bots written by an earlier build lack the profile fields the panels read.
       // Seeded identities inherit their current seed content; other Bots only get
       // schema defaults. Either way the file is rewritten so the next boot reads
       // the current shape.
-      const seeds = new Map(seedBots(nowIso()).map(bot => [bot.id, bot]))
+      const seeds = new Map(seedBots(nowIso(), this.defaults).map(bot => [bot.id, bot]))
       const normalized = this.bots.map((bot) => {
         const parsed = BotSchema.parse(bot)
         const seed = seeds.get(parsed.id)
@@ -342,6 +358,29 @@ export class EnterpriseStore {
       this.delegations.set(delegation.id, delegation)
     }
     this.initialized = true
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* workspace defaults                                                  */
+  /* ------------------------------------------------------------------ */
+
+  /** Read the workspace defaults (a defensive copy). */
+  getDefaults(): WorkspaceDefaults {
+    this.init()
+    return structuredClone(this.defaults)
+  }
+
+  /**
+   * Replace the workspace defaults.
+   * @param next - complete defaults document; the schema clamps every field.
+   * @returns the stored document.
+   */
+  setDefaults(next: WorkspaceDefaults): WorkspaceDefaults {
+    this.init()
+    const parsed = WorkspaceDefaultsSchema.parse(next)
+    writeJsonAtomic(this.paths.defaults, parsed)
+    this.defaults = parsed
+    return structuredClone(parsed)
   }
 
   /* ------------------------------------------------------------------ */
@@ -386,6 +425,26 @@ export class EnterpriseStore {
     this.bots[index] = next
     this.saveBots()
     return next
+  }
+
+  /**
+   * Upsert one Bot with its file identity preserved (config import).
+   * @param bot - complete Bot document from a config bundle.
+   * @returns the stored Bot.
+   */
+  importBot(bot: Bot): Bot {
+    this.init()
+    const parsed = BotSchema.parse(bot)
+    const index = this.bots.findIndex(item => item.id === parsed.id)
+    if (index >= 0) {
+      const merged = BotSchema.parse({ ...parsed, createdAt: this.bots[index]!.createdAt })
+      this.bots[index] = merged
+      this.saveBots()
+      return merged
+    }
+    this.bots.push(parsed)
+    this.saveBots()
+    return parsed
   }
 
   private saveBots(): void {
@@ -628,6 +687,26 @@ export class EnterpriseStore {
     this.triggers[index] = next
     writeJsonAtomic(this.paths.triggers, this.triggers)
     return next
+  }
+
+  /**
+   * Upsert one trigger with its file identity preserved (config import).
+   * @param trigger - complete trigger document from a config bundle.
+   * @returns the stored trigger.
+   */
+  importTrigger(trigger: Trigger): Trigger {
+    this.init()
+    const parsed = TriggerSchema.parse(trigger)
+    const index = this.triggers.findIndex(item => item.id === parsed.id)
+    if (index >= 0) {
+      const merged = TriggerSchema.parse({ ...parsed, createdAt: this.triggers[index]!.createdAt })
+      this.triggers[index] = merged
+      writeJsonAtomic(this.paths.triggers, this.triggers)
+      return merged
+    }
+    this.triggers.push(parsed)
+    writeJsonAtomic(this.paths.triggers, this.triggers)
+    return parsed
   }
 
   /* ------------------------------------------------------------------ */

@@ -26,7 +26,7 @@ import {
   type SourceFileName,
 } from './loader.ts'
 import { evaluatePolicy } from './policy.ts'
-import { buildActionParamsSchema, findActionDef, findObjectDef, formatZodErrorList, validateSchemaBundle } from './schema.ts'
+import { buildActionParamsSchema, findActionDef, findObjectDef, formatZodErrorList, riskRank, validateInstanceData, validateSchemaBundle } from './schema.ts'
 import {
   nextVersionNumber,
   readCurrentPointer,
@@ -57,6 +57,29 @@ function canonicalize(value: unknown): unknown {
     return sorted
   }
   return value
+}
+
+/**
+ * Stable identity of the authored behavior: objects, relations, actions,
+ * policies and glossary plus the descriptive manifest fields. Publish-bookkeeping
+ * (version, status, timestamps) is excluded, so re-syncing an unchanged source
+ * publishes nothing.
+ */
+function schemaHash(schema: OntologySchemaBundle): string {
+  const content = {
+    manifest: {
+      id: schema.manifest.id,
+      label: schema.manifest.label,
+      description: schema.manifest.description,
+      owner: schema.manifest.owner,
+    },
+    objects: schema.objects,
+    relations: schema.relations,
+    actions: schema.actions,
+    policies: schema.policies,
+    glossary: schema.glossary,
+  }
+  return createHash('sha256').update(JSON.stringify(content)).digest('hex')
 }
 
 export function hashParams(params: Record<string, unknown>): string {
@@ -101,9 +124,15 @@ export function createOntologyRuntime(options: CreateOntologyRuntimeOptions): On
     return store
   }
 
+  const seedChecked = new Set<string>()
   function ensureStore(domainId: string): OntologyInstanceStore {
     const store = getStore(domainId)
-    store.ensureSeeded()
+    if (!seedChecked.has(domainId)) {
+      // Packaged seed data ships with the product: a fresh store gets it, and an
+      // existing store receives only ids it does not already hold.
+      store.ensureSeedPresent()
+      seedChecked.add(domainId)
+    }
     return store
   }
 
@@ -237,6 +266,19 @@ export function createOntologyRuntime(options: CreateOntologyRuntimeOptions): On
       }
     },
 
+    async syncPublishedDomains(): Promise<{ published: string[] }> {
+      const published: string[] = []
+      for (const domainId of listSourceDomainIds(ontologyRoot)) {
+        const draft = loadDraftSchema(ontologyRoot, domainId)
+        if (!draft.ok || !draft.schema) continue
+        const current = loadPublishedSchema(dataDir, domainId)
+        if (current.ok && current.schema && schemaHash(current.schema) === schemaHash(draft.schema)) continue
+        const result = await this.publish(domainId)
+        if (result.ok) published.push(domainId)
+      }
+      return { published }
+    },
+
     async search(domainId: string, type: string, query: string, limit?: number): Promise<unknown[]> {
       const schema = loadSchemaOrThrow(domainId)
       const store = ensureStore(domainId)
@@ -256,6 +298,62 @@ export function createOntologyRuntime(options: CreateOntologyRuntimeOptions): On
       const store = ensureStore(domainId)
       const record = store.find(type, id)
       return record ? toInstanceView(record) : undefined
+    },
+
+    async importInstances(domainId: string, records: readonly { type: string; id: string; data: Record<string, unknown> }[]): Promise<{
+      imported: number
+      updated: number
+      skipped: number
+      errors: string[]
+    }> {
+      const schema = loadSchemaOrThrow(domainId)
+      const store = ensureStore(domainId)
+      const batch = new Set(records.map(record => `${record.type}:${record.id}`))
+      const result = { imported: 0, updated: 0, skipped: 0, errors: [] as string[] }
+      for (const record of records) {
+        const object = findObjectDef(schema, record.type)
+        if (!object) {
+          result.skipped += 1
+          result.errors.push(`${record.type}/${record.id}: 未知对象类型`)
+          continue
+        }
+        const problems = validateInstanceData(object, record.data)
+        const refProblems: string[] = []
+        for (const property of object.properties) {
+          if (property.type !== 'ref') continue
+          const target = record.data[property.name]
+          if (typeof target !== 'string' || target === '') continue
+          if (batch.has(`${property.ref}:${target}`)) continue
+          if (store.find(property.ref ?? '', target) === undefined) {
+            refProblems.push(`${property.name} 引用的 ${property.ref}「${target}」不存在`)
+          }
+        }
+        const allProblems = [...problems, ...refProblems]
+        if (allProblems.length > 0) {
+          result.skipped += 1
+          result.errors.push(`${record.type}/${record.id}: ${allProblems.join('；')}`)
+          continue
+        }
+        const existing = store.find(record.type, record.id)
+        const at = new Date().toISOString()
+        if (existing) {
+          store.update(record.type, record.id, record.data)
+          result.updated += 1
+        } else {
+          store.insert({ id: record.id, type: record.type, data: record.data, createdAt: at, updatedAt: at })
+          result.imported += 1
+        }
+        await emitAudit({
+          domainId,
+          actionId: 'import_instances',
+          actor: {},
+          decision: 'executed',
+          risk: 'low',
+          paramsHash: hashParams({ type: record.type, id: record.id }),
+          result: `${record.type}/${record.id}`,
+        })
+      }
+      return result
     },
 
     async execute(input: OntologyExecuteInput): Promise<OntologyExecuteResult> {
@@ -319,7 +417,27 @@ export function createOntologyRuntime(options: CreateOntologyRuntimeOptions): On
         return { ok: false, decision, error: policy.reason }
       }
 
-      if (policy.decision === 'require_approval' && input?.approvalGranted !== true) {
+      // A Bot's approval policy may lower the approval threshold for this call.
+      // It never lifts a deny rule or the built-in role invariants above.
+      const floor = input?.approvalFloor
+      const relaxedByFloor = policy.decision === 'require_approval'
+        && input?.approvalGranted !== true
+        && floor !== undefined
+        && riskRank(risk) < riskRank(floor)
+      if (relaxedByFloor) {
+        await emitAudit({
+          domainId,
+          actionId,
+          actor,
+          projectId: requestedProjectId,
+          decision: 'allow',
+          risk,
+          paramsHash,
+          result: `approval policy: risk ${risk} below floor ${floor}; ${policy.reason}`,
+        })
+      }
+
+      if (policy.decision === 'require_approval' && input?.approvalGranted !== true && !relaxedByFloor) {
         const decision: OntologyDecision = { decision: 'require_approval', risk, reason: policy.reason }
         await emitAudit({
           domainId,
@@ -336,7 +454,7 @@ export function createOntologyRuntime(options: CreateOntologyRuntimeOptions): On
 
       const decision: OntologyDecision =
         policy.decision === 'require_approval'
-          ? { decision: 'allow', risk, reason: `approval granted; ${policy.reason}` }
+          ? { decision: 'allow', risk, reason: relaxedByFloor ? `approval policy: risk ${risk} below floor ${floor}` : `approval granted; ${policy.reason}` }
           : { decision: 'allow', risk, reason: policy.reason }
       const projectId = action.projectScoped ? actor.projectId : undefined
 

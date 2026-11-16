@@ -559,6 +559,37 @@ export function buildActionParamsSchema(action: OntologyActionDef): z.ZodType<Re
   return z.object(shape).strict() as unknown as z.ZodType<Record<string, unknown>>
 }
 
+/**
+ * Validate one instance payload against its object definition.
+ * @param object - object definition from the runtime schema.
+ * @param data - instance properties supplied by an import.
+ * @returns human-readable problems; empty when the payload is valid.
+ */
+export function validateInstanceData(object: OntologyObjectDef, data: Record<string, unknown>): string[] {
+  const errors: string[] = []
+  for (const property of object.properties) {
+    const value = data[property.name]
+    if (value === undefined || value === null) {
+      if (property.required === true) errors.push(`${object.id}.${property.name} 必填`)
+      continue
+    }
+    if (property.type === 'string' && typeof value !== 'string') {
+      errors.push(`${object.id}.${property.name} 必须是字符串`)
+    } else if (property.type === 'number' && (typeof value !== 'number' || Number.isNaN(value))) {
+      errors.push(`${object.id}.${property.name} 必须是数字`)
+    } else if (property.type === 'boolean' && typeof value !== 'boolean') {
+      errors.push(`${object.id}.${property.name} 必须是布尔值`)
+    } else if (property.type === 'date' && (typeof value !== 'string' || Number.isNaN(Date.parse(value)))) {
+      errors.push(`${object.id}.${property.name} 必须是日期`)
+    } else if (property.type === 'enum' && (typeof value !== 'string' || !(property.enum ?? []).includes(value))) {
+      errors.push(`${object.id}.${property.name} 必须是 ${(property.enum ?? []).join('/')} 之一`)
+    } else if (property.type === 'ref' && (typeof value !== 'string' || value === '')) {
+      errors.push(`${object.id}.${property.name} 必须是引用 ID`)
+    }
+  }
+  return errors
+}
+
 export function formatZodErrorList(error: z.ZodError): string[] {
   return formatZodErrors(error)
 }

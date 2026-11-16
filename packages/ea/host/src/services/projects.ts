@@ -11,6 +11,7 @@ import type { CordisContextLike, WorkspaceRegistryLike } from '../dsh.ts'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
 import type { AgentOrchestrator } from './agents.ts'
 import type { AuditService, ProjectMemoryService } from './memory.ts'
+import type { DefaultsService } from './defaults.ts'
 
 export interface ProjectServiceOptions {
   ctx: CordisContextLike
@@ -18,6 +19,7 @@ export interface ProjectServiceOptions {
   orchestrator: AgentOrchestrator
   memory: ProjectMemoryService
   audit: AuditService
+  defaults?: DefaultsService
   log?: (...args: unknown[]) => void
 }
 
@@ -27,6 +29,7 @@ export class ProjectService {
   private readonly orchestrator: AgentOrchestrator
   private readonly memory: ProjectMemoryService
   private readonly audit: AuditService
+  private readonly defaults?: DefaultsService
   private readonly log: (...args: unknown[]) => void
 
   constructor(options: ProjectServiceOptions) {
@@ -35,6 +38,7 @@ export class ProjectService {
     this.orchestrator = options.orchestrator
     this.memory = options.memory
     this.audit = options.audit
+    this.defaults = options.defaults
     this.log = options.log ?? (() => {})
   }
 
@@ -74,7 +78,7 @@ export class ProjectService {
       leadBotId: lead.id,
       memberBotIds,
       workspacePath,
-      ontologyDomain: input.ontologyDomain ?? 'project-delivery',
+      ontologyDomain: input.ontologyDomain ?? this.defaults?.get().ontology.defaultDomain ?? 'project-delivery',
       createdBy: actor,
       createdAt: now,
       updatedAt: now,

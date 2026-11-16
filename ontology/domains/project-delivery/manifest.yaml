@@ -3,6 +3,6 @@
 id: project-delivery
 label: 项目交付
 description: 企业项目交付领域的核心对象、关系、动作、策略与术语表。
-version: 1
+version: 2
 status: draft
 owner: enterprise-agent

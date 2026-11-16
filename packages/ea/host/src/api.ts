@@ -17,6 +17,8 @@ import {
   TriggerCreateSchema,
   TriggerSchema,
   UserMessageCreateSchema,
+  WorkspaceDefaultsPatchSchema,
+  OntologyInstanceImportSchema,
   type Project,
   type Task,
   type Trigger,
@@ -35,6 +37,9 @@ import type { DelegationsService } from './services/delegations.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
+import type { DefaultsService } from './services/defaults.ts'
+import type { BackupService } from './services/backup.ts'
+import { ConfigBundleError, type ConfigBundleService } from './services/config-bundle.ts'
 
 export interface ApiDeps {
   ctx: CordisContextLike
@@ -52,6 +57,9 @@ export interface ApiDeps {
   audit: AuditService
   ontology?: OntologyRuntimeLike
   triggers?: TriggerService
+  defaults?: DefaultsService
+  backup?: BackupService
+  configBundle?: ConfigBundleService
   version: string
   startedAt: string
   log?: (...args: unknown[]) => void
@@ -559,6 +567,11 @@ async function route(
         sendJson(res, 200, await deps.ontology.publish(domain, body.schema as Record<string, unknown> | undefined))
         return
       }
+      if (segments.length === 5 && segments[3] === 'instances' && segments[4] === 'import' && method === 'POST') {
+        const input = parse(OntologyInstanceImportSchema, await readBody(req)) as { records: { type: string; id: string; data: Record<string, unknown> }[] }
+        sendJson(res, 200, await deps.ontology.importInstances(domain, input.records))
+        return
+      }
       if (segments.length === 4 && segments[3] === 'instances' && method === 'GET') {
         sendJson(res, 200, {
           items: await deps.ontology.search(
@@ -621,6 +634,46 @@ async function route(
     return
   }
 
+  /* workspace settings */
+  if (segments[0] === 'api' && segments[1] === 'settings') {
+    if (segments[2] === 'defaults' && method === 'GET') {
+      if (!deps.defaults) throw new HttpError(503, 'DEFAULTS_UNAVAILABLE', 'Defaults service is not loaded')
+      sendJson(res, 200, deps.defaults.get())
+      return
+    }
+    if (segments[2] === 'defaults' && (method === 'PATCH' || method === 'PUT')) {
+      if (!deps.defaults) throw new HttpError(503, 'DEFAULTS_UNAVAILABLE', 'Defaults service is not loaded')
+      const patch = parse(WorkspaceDefaultsPatchSchema, await readBody(req)) as never
+      sendJson(res, 200, deps.defaults.update(patch))
+      return
+    }
+    if (segments[2] === 'config' && segments.length === 3 && method === 'GET') {
+      if (!deps.configBundle) throw new HttpError(503, 'CONFIG_UNAVAILABLE', 'Config bundle service is not loaded')
+      sendJson(res, 200, deps.configBundle.exportBundle())
+      return
+    }
+    if (segments[2] === 'config' && segments[3] === 'import' && method === 'POST') {
+      if (!deps.configBundle) throw new HttpError(503, 'CONFIG_UNAVAILABLE', 'Config bundle service is not loaded')
+      try {
+        sendJson(res, 200, await deps.configBundle.importBundle(await readBody(req)))
+      } catch (error) {
+        if (error instanceof ConfigBundleError) throw new HttpError(400, error.code, error.message)
+        throw error
+      }
+      return
+    }
+    if (segments[2] === 'backup' && method === 'POST') {
+      if (!deps.backup) throw new HttpError(503, 'BACKUP_UNAVAILABLE', 'Backup service is not loaded')
+      sendJson(res, 200, await deps.backup.backupNow())
+      return
+    }
+    if (segments[2] === 'backup' && method === 'GET') {
+      if (!deps.backup) throw new HttpError(503, 'BACKUP_UNAVAILABLE', 'Backup service is not loaded')
+      sendJson(res, 200, { items: await deps.backup.listBackups() })
+      return
+    }
+  }
+
   /* audit */
   if (method === 'GET' && segments[0] === 'api' && segments[1] === 'audit') {
     sendJson(res, 200, { items: deps.audit.list(Number(query.get('limit') ?? 200)) })
@@ -649,11 +702,13 @@ async function runTrigger(deps: ApiDeps, trigger: Trigger): Promise<unknown> {
   }
   if (action.kind === 'run_action') {
     if (!deps.ontology) throw new HttpError(503, 'ONTOLOGY_UNAVAILABLE', 'Ontology runtime is not loaded')
+    const defaults = deps.defaults?.get()
     const result = await deps.ontology.execute({
-      domainId: action.ontologyAction?.split(':')[0] ?? 'project-delivery',
+      domainId: action.ontologyAction?.split(':')[0] ?? defaults?.ontology.defaultDomain ?? 'project-delivery',
       action: action.ontologyAction?.split(':').slice(1).join(':') ?? action.ontologyAction ?? '',
       params: action.params ?? {},
       actor: { botId: action.botId, projectId: trigger.projectId ?? action.projectId },
+      ...(defaults === undefined ? {} : { approvalFloor: defaults.approval.minRiskForApproval }),
     })
     return result
   }

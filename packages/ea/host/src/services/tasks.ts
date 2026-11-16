@@ -15,12 +15,14 @@ import { makeId, nowIso, type EnterpriseStore, type TaskEvent } from '../store.t
 import type { AgentOrchestrator } from './agents.ts'
 import type { FeedbackService } from './feedback.ts'
 import type { AuditService } from './memory.ts'
+import type { DefaultsService } from './defaults.ts'
 
 export interface TaskServiceOptions {
   store: EnterpriseStore
   orchestrator: AgentOrchestrator
   feedback: FeedbackService
   audit: AuditService
+  defaults?: DefaultsService
   onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   log?: (...args: unknown[]) => void
 }
@@ -48,6 +50,7 @@ export class TaskService {
   private readonly orchestrator: AgentOrchestrator
   private readonly feedback: FeedbackService
   private readonly audit: AuditService
+  private readonly defaults?: DefaultsService
   private readonly onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   private readonly log: (...args: unknown[]) => void
 
@@ -56,6 +59,7 @@ export class TaskService {
     this.orchestrator = options.orchestrator
     this.feedback = options.feedback
     this.audit = options.audit
+    this.defaults = options.defaults
     this.onEvent = options.onEvent
     this.log = options.log ?? (() => {})
   }
@@ -113,7 +117,7 @@ export class TaskService {
       artifacts: [],
       approvals: [],
       revisions: [],
-      maxRework: 3,
+      maxRework: this.defaults?.get().tasks.maxRework ?? 3,
       reworkCount: 0,
       createdBy: input.createdBy ?? actor,
       createdAt: now,

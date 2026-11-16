@@ -15,6 +15,7 @@ import type { AuditService } from './memory.ts'
 import type { ProjectService } from './projects.ts'
 import type { TaskService } from './tasks.ts'
 import type { OntologyRuntimeLike } from '../ontology-contract.ts'
+import type { DefaultsService } from './defaults.ts'
 
 export interface TriggerServiceOptions {
   store: EnterpriseStore
@@ -25,6 +26,7 @@ export interface TriggerServiceOptions {
   orchestrator: AgentOrchestrator
   audit: AuditService
   ontology?: OntologyRuntimeLike
+  defaults?: DefaultsService
   log?: (...args: unknown[]) => void
 }
 
@@ -192,11 +194,13 @@ export class TriggerService {
     if (action.kind === 'run_action') {
       if (!this.deps.ontology) throw new Error('Ontology runtime is not loaded')
       const [domain, ...rest] = (action.ontologyAction ?? '').split(':')
+      const defaults = this.deps.defaults?.get()
       const result = await this.deps.ontology.execute({
-        domainId: domain || 'project-delivery',
+        domainId: domain || defaults?.ontology.defaultDomain || 'project-delivery',
         action: rest.join(':') || action.ontologyAction || '',
         params: action.params ?? {},
         actor: { botId: action.botId, projectId },
+        ...(defaults === undefined ? {} : { approvalFloor: defaults.approval.minRiskForApproval }),
       })
       if (result.approvalRequired) {
         const approval = this.deps.approvals.create({

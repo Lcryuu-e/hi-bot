@@ -566,6 +566,22 @@ export const DEFAULT_LEAD_NAME = '项目主管'
 export const DEFAULT_RESEARCHER_NAME = '研究员'
 export const DEFAULT_ENGINEER_NAME = '执行工程师'
 
+/** Tools a worker Bot may never call (project-level authority stays with the lead). */
+export const WORKER_DENIED_TOOLS = [
+  'project_create',
+  'project_update',
+  'bot_dispatch',
+  'bot_delegation_cancel',
+  'task_create',
+  'task_assign',
+  'task_interrupt',
+  'task_steer',
+  'task_revise',
+  'task_reassign',
+  'project_feedback_read',
+  'project_feedback_ack',
+] as const
+
 export const LEAD_DENIED_TOOLS = [
   'subagent',
   'list_agents',
@@ -581,6 +597,128 @@ export const LEAD_DENIED_TOOLS = [
 ] as const
 
 export const ONTOLOGY_DOMAIN_PROJECT_DELIVERY = 'project-delivery'
+
+/* ------------------------------------------------------------------ */
+/* workspace defaults                                                  */
+/* ------------------------------------------------------------------ */
+
+/** Per-Bot memory caps; the host reads them on every write. */
+export const MemoryDefaultsSchema = z.object({
+  profileMaxBytes: z.number().int().positive().max(1_048_576).default(8 * 1024),
+  scratchMaxBytes: z.number().int().positive().max(1_048_576).default(2 * 1024),
+  logMaxBytes: z.number().int().positive().max(16 * 1024 * 1024).default(256 * 1024),
+  scratchTtlHours: z.number().positive().max(168).default(2),
+})
+export type MemoryDefaults = z.infer<typeof MemoryDefaultsSchema>
+
+/**
+ * Workspace-wide defaults every Bot and service falls back to. The file is
+ * owned by the host (`defaults.json`) and seeded from the constants below, so a
+ * fresh install already carries a usable baseline.
+ */
+export const WorkspaceDefaultsSchema = z.object({
+  version: z.literal(1).default(1),
+  /** Model a new Bot starts with; the seeded Bots keep their own. */
+  model: ModelConfig.default({ provider: 'deepseek-official', model: 'deepseek-flash' }),
+  approval: z.object({ minRiskForApproval: RiskLevel.default('medium') }).default({ minRiskForApproval: 'medium' }),
+  tasks: z.object({ maxRework: z.number().int().min(0).max(10).default(3) }).default({ maxRework: 3 }),
+  delegation: z.object({ maxActivePerParent: z.number().int().min(1).max(20).default(4) }).default({ maxActivePerParent: 4 }),
+  memory: MemoryDefaultsSchema.default({ profileMaxBytes: 8 * 1024, scratchMaxBytes: 2 * 1024, logMaxBytes: 256 * 1024, scratchTtlHours: 2 }),
+  ontology: z.object({ defaultDomain: z.string().min(1).max(120).default('project-delivery') }).default({ defaultDomain: 'project-delivery' }),
+})
+export type WorkspaceDefaults = z.infer<typeof WorkspaceDefaultsSchema>
+
+/** Package baseline: what a fresh workspace starts with. */
+export const WORKSPACE_DEFAULTS_BASELINE: WorkspaceDefaults = WorkspaceDefaultsSchema.parse({})
+
+/** Patch accepted by `PATCH /api/settings/defaults`: any subset, deep-merged. */
+export const WorkspaceDefaultsPatchSchema = z.object({
+  model: ModelConfig.partial().optional(),
+  approval: z.object({ minRiskForApproval: RiskLevel }).partial().optional(),
+  tasks: z.object({ maxRework: z.number().int().min(0).max(10) }).partial().optional(),
+  delegation: z.object({ maxActivePerParent: z.number().int().min(1).max(20) }).partial().optional(),
+  memory: MemoryDefaultsSchema.partial().optional(),
+  ontology: z.object({ defaultDomain: z.string().min(1).max(120) }).partial().optional(),
+})
+export type WorkspaceDefaultsPatch = z.infer<typeof WorkspaceDefaultsPatchSchema>
+
+/* ------------------------------------------------------------------ */
+/* config bundle (export / import)                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Portable configuration: Bots, defaults and triggers. Projects travel in the
+ * file for reference, but an import never creates them (the product owns
+ * project workspaces); the report lists them as skipped.
+ */
+export const ConfigBundleSchema = z.object({
+  kind: z.literal('ea-config'),
+  version: z.literal(1),
+  exportedAt: IsoDate,
+  appVersion: z.string().optional(),
+  defaults: WorkspaceDefaultsSchema.optional(),
+  bots: z.array(BotSchema).default([]),
+  projects: z.array(ProjectSchema).default([]),
+  triggers: z.array(TriggerSchema).default([]),
+  counts: z.record(z.string(), z.number()).optional(),
+})
+export type ConfigBundle = z.infer<typeof ConfigBundleSchema>
+
+export const ImportCountsSchema = z.object({
+  created: z.number().int().nonnegative().default(0),
+  updated: z.number().int().nonnegative().default(0),
+  skipped: z.number().int().nonnegative().default(0),
+})
+export type ImportCounts = z.infer<typeof ImportCountsSchema>
+
+export const ConfigImportReportSchema = z.object({
+  ok: z.boolean(),
+  bots: ImportCountsSchema,
+  projects: ImportCountsSchema,
+  triggers: ImportCountsSchema,
+  warnings: z.array(z.string()).default([]),
+  backupPath: z.string().optional(),
+})
+export type ConfigImportReport = z.infer<typeof ConfigImportReportSchema>
+
+/** One data-directory backup as the API reports it. */
+export const BackupInfoSchema = z.object({
+  /** Absolute backup directory. */
+  path: z.string().min(1),
+  createdAt: IsoDate,
+  bytes: z.number().int().nonnegative(),
+  counts: z.object({
+    bots: z.number().int().nonnegative(),
+    projects: z.number().int().nonnegative(),
+    triggers: z.number().int().nonnegative(),
+  }),
+})
+export type BackupInfo = z.infer<typeof BackupInfoSchema>
+
+/* ------------------------------------------------------------------ */
+/* ontology instance import                                            */
+/* ------------------------------------------------------------------ */
+
+/** One instance row accepted by the ontology import endpoint. */
+export const OntologyInstanceImportRecordSchema = z.object({
+  type: z.string().min(1).max(80),
+  id: Id,
+  data: z.record(z.string(), z.unknown()).default({}),
+})
+export type OntologyInstanceImportRecord = z.infer<typeof OntologyInstanceImportRecordSchema>
+
+export const OntologyInstanceImportSchema = z.object({
+  records: z.array(OntologyInstanceImportRecordSchema).min(1).max(2000),
+})
+export type OntologyInstanceImport = z.infer<typeof OntologyInstanceImportSchema>
+
+export const OntologyInstanceImportResultSchema = z.object({
+  imported: z.number().int().nonnegative(),
+  updated: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  errors: z.array(z.string()).default([]),
+})
+export type OntologyInstanceImportResult = z.infer<typeof OntologyInstanceImportResultSchema>
 
 /** Public tool names owned by @ea/host. Keep in sync with the host registry. */
 export const EA_TOOL_NAMES = [

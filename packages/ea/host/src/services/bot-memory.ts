@@ -31,6 +31,13 @@ const DEFAULT_LOG_MAX = 256 * 1024
 /** Default scratch lifetime. */
 const DEFAULT_SCRATCH_TTL = 2 * 60 * 60 * 1000
 
+/** Resolve a fixed or workspace-default limit at use time. */
+function resolveLimit(value: number | (() => number) | undefined, fallback: number): () => number {
+  if (typeof value === 'function') return value
+  const fixed = value ?? fallback
+  return () => fixed
+}
+
 /** Failure with a stable code the tool layer can return. */
 export class BotMemoryError extends Error {
   constructor(readonly code: string, message: string) {
@@ -69,10 +76,10 @@ export interface BotMemoryHit {
 export interface BotMemoryOptions {
   /** Root that holds one directory per Bot (the EA bot workspaces root). */
   botsDir: string
-  profileMaxBytes?: number
-  scratchMaxBytes?: number
-  logMaxBytes?: number
-  scratchTtlMs?: number
+  profileMaxBytes?: number | (() => number)
+  scratchMaxBytes?: number | (() => number)
+  logMaxBytes?: number | (() => number)
+  scratchTtlMs?: number | (() => number)
   now?: () => number
   log?: (...args: unknown[]) => void
 }
@@ -123,20 +130,20 @@ export function appendBotMemoryRecord(session: MemorySession, payload: EaBotMemo
  */
 export class BotMemoryService {
   private readonly botsDir: string
-  private readonly profileMax: number
-  private readonly scratchMax: number
-  private readonly logMax: number
-  private readonly scratchTtl: number
+  private readonly profileMax: () => number
+  private readonly scratchMax: () => number
+  private readonly logMax: () => number
+  private readonly scratchTtl: () => number
   private readonly now: () => number
   private readonly log: (...args: unknown[]) => void
   private readonly queues = new Map<string, Promise<unknown>>()
 
   constructor(options: BotMemoryOptions) {
     this.botsDir = options.botsDir
-    this.profileMax = options.profileMaxBytes ?? DEFAULT_PROFILE_MAX
-    this.scratchMax = options.scratchMaxBytes ?? DEFAULT_SCRATCH_MAX
-    this.logMax = options.logMaxBytes ?? DEFAULT_LOG_MAX
-    this.scratchTtl = options.scratchTtlMs ?? DEFAULT_SCRATCH_TTL
+    this.profileMax = resolveLimit(options.profileMaxBytes, DEFAULT_PROFILE_MAX)
+    this.scratchMax = resolveLimit(options.scratchMaxBytes, DEFAULT_SCRATCH_MAX)
+    this.logMax = resolveLimit(options.logMaxBytes, DEFAULT_LOG_MAX)
+    this.scratchTtl = resolveLimit(options.scratchTtlMs, DEFAULT_SCRATCH_TTL)
     this.now = options.now ?? (() => Date.now())
     this.log = options.log ?? (() => {})
   }
@@ -268,12 +275,12 @@ export class BotMemoryService {
     const snapshot = this.snapshot(botId)
     const scratchFresh = snapshot.scratch.trim() !== ''
       && snapshot.scratchUpdatedAt !== undefined
-      && this.now() - Date.parse(snapshot.scratchUpdatedAt) <= this.scratchTtl
+      && this.now() - Date.parse(snapshot.scratchUpdatedAt) <= this.scratchTtl()
     const profile = snapshot.profile.trim()
     if (profile === '' && !scratchFresh) return undefined
     const lines = [
       `## 你的长期记忆（${botName}）`,
-      profile === '' ? '（profile 尚未写入）' : this.truncate(profile, this.profileMax),
+      profile === '' ? '（profile 尚未写入）' : this.truncate(profile, this.profileMax()),
       '',
       '### 历史日志',
       '按日期存放在 memory/logs/，需要回忆过去细节时用 bot_memory_search 检索；不要把整段日志粘回对话。',
@@ -281,7 +288,7 @@ export class BotMemoryService {
       '任务结束追加一条带日期的日志；只有长期有效的规则或状态变化才更新 profile；临时信息写 scratch（2 小时内有效）。',
     ]
     if (scratchFresh) {
-      lines.push('', '### 临时便签', this.truncate(snapshot.scratch.trim(), this.scratchMax))
+      lines.push('', '### 临时便签', this.truncate(snapshot.scratch.trim(), this.scratchMax()))
     }
     const text = lines.join('\n')
     const hash = createHash('sha256').update(text).digest('hex')
@@ -324,7 +331,7 @@ export class BotMemoryService {
       return this.finishWrite(botId, state, 'logs', `logs/${file}`, path)
     }
     const path = join(dir, `${input.layer}.md`)
-    const max = input.layer === 'profile' ? this.profileMax : this.scratchMax
+    const max = input.layer === 'profile' ? this.profileMax() : this.scratchMax()
     const next = mode === 'append' ? this.appendText(path, content) : content
     const bytes = Buffer.byteLength(next, 'utf8')
     if (bytes > max) {
@@ -361,7 +368,7 @@ export class BotMemoryService {
       const name = index === 0 ? `${month}.md` : `${month}-${index + 1}.md`
       const path = join(dir, name)
       const size = existsSync(path) ? statSync(path).size : 0
-      if (size + incomingBytes <= this.logMax) return name
+      if (size + incomingBytes <= this.logMax()) return name
       index += 1
     }
   }

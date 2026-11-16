@@ -169,6 +169,7 @@ export class AgentOrchestrator {
         '## 分派规则',
         '- 单人即可完成、不需要验收跟踪的小事，直接调用 bot_dispatch 交给合适的 Bot，不要建项目。',
         '- 判断为项目级工作时，先调用 project_propose 把立项建议说给用户；用户同意后，再带 proposalId 调 project_create。',
+        '- 用户要做项目且涉及固定流程或交付规范时，先调用 flow_list 选业务流，再在 project_create 带 flowId；节点任务的执行者由你按 Bot 能力分配。',
         '- 用户直接说“建项目/立项”时也要先 project_propose，并可直接使用返回的 proposalId；没有 proposalId 不允许建项目。',
         '- 子 Bot 的结果只保留结论与产物路径，不要把长篇过程复制回当前对话。',
         '- 需要并行推进或需要任务板跟踪时，再走 task_create / task_assign。',

@@ -17,6 +17,7 @@ import { nowIso, type EnterpriseStore } from '../store.ts'
 import type { AuditService } from './memory.ts'
 import type { BackupService } from './backup.ts'
 import type { DefaultsService } from './defaults.ts'
+import type { FlowService } from './flows.ts'
 
 /** Failure raised when an uploaded bundle cannot be applied. */
 export class ConfigBundleError extends Error {
@@ -32,6 +33,7 @@ export interface ConfigBundleServiceOptions {
   defaults: DefaultsService
   backup: BackupService
   audit: AuditService
+  flows?: FlowService
   appVersion: string
   log?: (...args: unknown[]) => void
 }
@@ -55,6 +57,7 @@ export class ConfigBundleService {
   private readonly defaults: DefaultsService
   private readonly backup: BackupService
   private readonly audit: AuditService
+  private readonly flows?: FlowService
   private readonly appVersion: string
   private readonly log: (...args: unknown[]) => void
 
@@ -63,6 +66,7 @@ export class ConfigBundleService {
     this.defaults = options.defaults
     this.backup = options.backup
     this.audit = options.audit
+    this.flows = options.flows
     this.appVersion = options.appVersion
     this.log = options.log ?? (() => {})
   }
@@ -72,6 +76,7 @@ export class ConfigBundleService {
     const bots = this.store.allBots()
     const projects = this.store.listProjects()
     const triggers = this.store.listTriggers()
+    const flows = this.store.listFlows()
     return ConfigBundleSchema.parse({
       kind: 'ea-config',
       version: 1,
@@ -82,7 +87,8 @@ export class ConfigBundleService {
       bots: bots.map(bot => withoutKeys(bot, ['activity'])),
       projects: projects.map(project => withoutKeys(project, ['summaries'])),
       triggers: triggers.map(trigger => withoutKeys(trigger, ['lastRunAt', 'lastResult'])),
-      counts: { bots: bots.length, projects: projects.length, triggers: triggers.length },
+      flows,
+      counts: { bots: bots.length, projects: projects.length, triggers: triggers.length, flows: flows.length },
     })
   }
 
@@ -103,6 +109,7 @@ export class ConfigBundleService {
       bots: counts(),
       projects: counts(),
       triggers: counts(),
+      flows: counts(),
       warnings: [],
       backupPath: backup.path,
     }
@@ -142,11 +149,22 @@ export class ConfigBundleService {
       else report.triggers.created += 1
     }
 
+    for (const flow of bundle.flows) {
+      const existed = this.store.getFlow(flow.id) !== undefined
+      if (this.flows === undefined) {
+        this.store.importFlow(flow)
+      } else {
+        this.flows.importFlow(flow)
+      }
+      if (existed) report.flows.updated += 1
+      else report.flows.created += 1
+    }
+
     this.audit.append({
       actorType: 'user',
       action: 'settings.config.import',
       decision: 'executed',
-      result: JSON.stringify({ bots: report.bots, projects: report.projects, triggers: report.triggers }).slice(0, 1000),
+      result: JSON.stringify({ bots: report.bots, projects: report.projects, triggers: report.triggers, flows: report.flows }).slice(0, 1000),
     })
     this.log('config bundle imported', JSON.stringify(report.bots), JSON.stringify(report.triggers))
     return report

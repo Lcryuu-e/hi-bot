@@ -29,6 +29,203 @@ export const EntityMeta = {
 }
 
 /* ------------------------------------------------------------------ */
+/* business flows                                                      */
+/* ------------------------------------------------------------------ */
+
+/** One document a flow node must produce. */
+export const FlowOutputSchema = z.object({
+  id: Id,
+  title: z.string().min(1).max(120),
+  /** Expected format label, e.g. markdown / docx / xlsx. */
+  format: z.string().max(40).default('markdown'),
+  required: z.boolean().default(true),
+  /** Structure and content requirements. */
+  spec: z.string().max(4000).default(''),
+})
+export type FlowOutput = z.infer<typeof FlowOutputSchema>
+
+/** One step of a flow: what to do, what to deliver, how it is accepted. */
+export const FlowNodeSchema = z.object({
+  id: Id,
+  title: z.string().min(1).max(120),
+  brief: z.string().max(4000).default(''),
+  outputs: z.array(FlowOutputSchema).default([]),
+  acceptance: z.array(z.string()).default([]),
+  /** Whether completing this step needs human approval. */
+  approval: z.boolean().default(false),
+  position: z.object({ x: z.number(), y: z.number() }),
+})
+export type FlowNode = z.infer<typeof FlowNodeSchema>
+
+export const FlowEdgeSchema = z.object({
+  id: Id,
+  from: Id,
+  to: Id,
+})
+export type FlowEdge = z.infer<typeof FlowEdgeSchema>
+
+export const FlowGraphSchema = z.object({
+  nodes: z.array(FlowNodeSchema).default([]),
+  edges: z.array(FlowEdgeSchema).default([]),
+  viewport: z.object({ x: z.number(), y: z.number(), zoom: z.number() }).optional(),
+})
+export type FlowGraph = z.infer<typeof FlowGraphSchema>
+
+/** The graph copy a project keeps so later preset edits cannot rewrite it. */
+export const ProjectFlowSnapshotSchema = z.object({
+  id: Id,
+  name: z.string().min(1).max(120),
+  nodes: z.array(z.object({
+    id: Id,
+    title: z.string().min(1).max(120),
+    position: z.object({ x: z.number(), y: z.number() }),
+    outputCount: z.number().int().nonnegative().default(0),
+    acceptanceCount: z.number().int().nonnegative().default(0),
+    approval: z.boolean().default(false),
+  })).default([]),
+  edges: z.array(z.object({ from: Id, to: Id })).default([]),
+})
+export type ProjectFlowSnapshot = z.infer<typeof ProjectFlowSnapshotSchema>
+
+/** A reusable business flow: project defaults plus a graph of nodes. */
+export const BusinessFlowSchema = z.object({
+  ...EntityMeta,
+  name: z.string().min(1).max(120),
+  description: z.string().max(2000).default(''),
+  enabled: z.boolean().default(true),
+  ontologyDomain: z.string().min(1).max(120).default('project-delivery'),
+  project: z.object({
+    goal: z.string().default(''),
+    scope: z.string().default(''),
+    successCriteria: z.array(z.string()).default([]),
+  }).default({ goal: '', scope: '', successCriteria: [] }),
+  /** Workspace-wide document rules applied to every node. */
+  docPolicy: z.string().max(4000).default(''),
+  graph: FlowGraphSchema.default({ nodes: [], edges: [] }),
+  /** Optimistic-concurrency counter for the editor. */
+  version: z.number().int().positive().default(1),
+})
+export type BusinessFlow = z.infer<typeof BusinessFlowSchema>
+
+export const BusinessFlowCreateSchema = BusinessFlowSchema.omit({ id: true, createdAt: true, updatedAt: true }).partial({
+  description: true,
+  enabled: true,
+  ontologyDomain: true,
+  project: true,
+  docPolicy: true,
+  graph: true,
+  version: true,
+})
+export type BusinessFlowCreate = z.infer<typeof BusinessFlowCreateSchema>
+
+export const BusinessFlowUpdateSchema = z.object({
+  name: z.string().min(1).max(120).optional(),
+  description: z.string().max(2000).optional(),
+  enabled: z.boolean().optional(),
+  ontologyDomain: z.string().min(1).max(120).optional(),
+  project: z.object({
+    goal: z.string().optional(),
+    scope: z.string().optional(),
+    successCriteria: z.array(z.string()).optional(),
+  }).optional(),
+  docPolicy: z.string().max(4000).optional(),
+  graph: FlowGraphSchema.optional(),
+  /** Version the editor loaded; a mismatch is a conflict. */
+  version: z.number().int().positive(),
+})
+export type BusinessFlowUpdate = z.infer<typeof BusinessFlowUpdateSchema>
+
+/**
+ * Order flow nodes so every dependency is created before its dependents.
+ * @param graph - flow graph; a cycle is reported instead of thrown.
+ * @returns the ordered nodes and whether the remaining nodes form a cycle.
+ */
+export function analyzeFlowGraph(graph: FlowGraph): { order: FlowNode[]; cycle: boolean } {
+  const byId = new Map(graph.nodes.map(node => [node.id, node]))
+  const pending = new Map<string, number>()
+  const dependents = new Map<string, string[]>()
+  for (const node of graph.nodes) pending.set(node.id, 0)
+  for (const edge of graph.edges) {
+    if (!byId.has(edge.from) || !byId.has(edge.to)) continue
+    pending.set(edge.to, (pending.get(edge.to) ?? 0) + 1)
+    const list = dependents.get(edge.from) ?? []
+    list.push(edge.to)
+    dependents.set(edge.from, list)
+  }
+  const queue = graph.nodes.filter(node => (pending.get(node.id) ?? 0) === 0).map(node => node.id)
+  const order: FlowNode[] = []
+  while (queue.length > 0) {
+    const id = queue.shift()!
+    const node = byId.get(id)
+    if (node !== undefined) order.push(node)
+    for (const next of dependents.get(id) ?? []) {
+      const count = (pending.get(next) ?? 0) - 1
+      pending.set(next, count)
+      if (count === 0) queue.push(next)
+    }
+  }
+  return { order, cycle: order.length !== graph.nodes.length }
+}
+
+/**
+ * Validate a flow graph before it is saved or instantiated.
+ * @param graph - candidate graph.
+ * @returns human-readable problems; empty when the graph is usable.
+ */
+export function validateFlowGraph(graph: FlowGraph): string[] {
+  const errors: string[] = []
+  if (graph.nodes.length === 0) errors.push('流程至少需要一个节点')
+  if (graph.nodes.length > 50) errors.push('节点不能超过 50 个')
+  if (graph.edges.length > 100) errors.push('连线不能超过 100 条')
+  const ids = new Set<string>()
+  for (const node of graph.nodes) {
+    if (node.id.trim() === '') errors.push('节点缺少 ID')
+    else if (ids.has(node.id)) errors.push(`节点 ID 重复：${node.id}`)
+    ids.add(node.id)
+    if (node.title.trim() === '') errors.push(`节点「${node.id}」缺少标题`)
+  }
+  const pairs = new Set<string>()
+  const edgeIds = new Set<string>()
+  for (const edge of graph.edges) {
+    if (edgeIds.has(edge.id)) errors.push(`连线 ID 重复：${edge.id}`)
+    edgeIds.add(edge.id)
+    if (!ids.has(edge.from) || !ids.has(edge.to)) errors.push(`连线指向不存在的节点：${edge.from} → ${edge.to}`)
+    if (edge.from === edge.to) errors.push('节点不能连向自己')
+    const pair = `${edge.from}:${edge.to}`
+    if (pairs.has(pair)) errors.push(`重复连线：${pair}`)
+    pairs.add(pair)
+  }
+  if (analyzeFlowGraph(graph).cycle) errors.push('流程存在循环依赖，请断开一条箭头')
+  return errors
+}
+
+/**
+ * Compose the task brief a flow node produces: the node text, the workspace
+ * document policy, and the required output documents.
+ * @param flow - flow supplying the document policy.
+ * @param node - node being instantiated.
+ * @returns markdown-ish task brief.
+ */
+export function buildFlowTaskBrief(flow: Pick<BusinessFlow, 'docPolicy'>, node: FlowNode): string {
+  const lines: string[] = []
+  if (node.brief.trim() !== '') lines.push(node.brief.trim(), '')
+  if (flow.docPolicy.trim() !== '') lines.push('## 文档通用规范', flow.docPolicy.trim(), '')
+  if (node.outputs.length > 0) {
+    lines.push('## 本节点必须交付的文档')
+    for (const output of node.outputs) {
+      const required = output.required ? '必须' : '可选'
+      const spec = output.spec.trim() === '' ? '' : `：${output.spec.trim()}`
+      lines.push(`- ${output.title}（${output.format}，${required}）${spec}`)
+    }
+    lines.push('')
+  }
+  if (node.acceptance.length > 0) {
+    lines.push('## 验收标准', ...node.acceptance.map(item => `- ${item}`))
+  }
+  return lines.join('\n').trim() === '' ? node.title : lines.join('\n').trim()
+}
+
+/* ------------------------------------------------------------------ */
 /* bots                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -138,6 +335,10 @@ export const ProjectSchema = z.object({
   memberBotIds: z.array(Id).default([]),
   workspacePath: z.string().min(1),
   ontologyDomain: z.string().default('project-delivery'),
+  /** Flow the project was created from (absent for ad-hoc projects). */
+  flowId: Id.optional(),
+  /** Frozen graph copy used by the project's read-only flow view. */
+  flow: ProjectFlowSnapshotSchema.optional(),
   createdBy: z.enum(['user', 'lead']).default('lead'),
   summaries: z
     .object({
@@ -157,6 +358,8 @@ export const ProjectCreateSchema = z.object({
   successCriteria: z.array(z.string()).optional(),
   memberBotIds: z.array(Id).optional(),
   ontologyDomain: z.string().optional(),
+  /** Seed the project from this business flow. */
+  flowId: Id.optional(),
   createdBy: z.enum(['user', 'lead']).optional(),
 })
 export type ProjectCreate = z.infer<typeof ProjectCreateSchema>
@@ -236,6 +439,8 @@ export const TaskSchema = z.object({
   status: TaskStatus.default('todo'),
   priority: TaskPriority.default('normal'),
   dependsOn: z.array(Id).default([]),
+  /** Flow node this task instantiates, for the project's flow view. */
+  flowNodeId: Id.optional(),
   sessionId: z.string().optional(),
   result: TaskResultSchema.optional(),
   artifacts: z.array(z.string()).default([]),
@@ -254,6 +459,7 @@ export const TaskCreateSchema = z.object({
   assigneeBotId: Id.optional(),
   priority: TaskPriority.optional(),
   dependsOn: z.array(Id).optional(),
+  flowNodeId: Id.optional(),
   createdBy: z.enum(['user', 'lead']).optional(),
 })
 export type TaskCreate = z.infer<typeof TaskCreateSchema>
@@ -660,6 +866,8 @@ export const ConfigBundleSchema = z.object({
   bots: z.array(BotSchema).default([]),
   projects: z.array(ProjectSchema).default([]),
   triggers: z.array(TriggerSchema).default([]),
+  /** Reusable business flows (canvas presets). */
+  flows: z.array(BusinessFlowSchema).default([]),
   counts: z.record(z.string(), z.number()).optional(),
 })
 export type ConfigBundle = z.infer<typeof ConfigBundleSchema>
@@ -676,6 +884,7 @@ export const ConfigImportReportSchema = z.object({
   bots: ImportCountsSchema,
   projects: ImportCountsSchema,
   triggers: ImportCountsSchema,
+  flows: ImportCountsSchema,
   warnings: z.array(z.string()).default([]),
   backupPath: z.string().optional(),
 })
@@ -722,6 +931,7 @@ export type OntologyInstanceImportResult = z.infer<typeof OntologyInstanceImport
 
 /** Public tool names owned by @ea/host. Keep in sync with the host registry. */
 export const EA_TOOL_NAMES = [
+  'flow_list',
   'project_propose',
   'project_create',
   'project_list',

@@ -27,6 +27,7 @@ import { TriggerService } from './services/triggers.ts'
 import { DefaultsService } from './services/defaults.ts'
 import { BackupService } from './services/backup.ts'
 import { ConfigBundleService } from './services/config-bundle.ts'
+import { FlowService } from './services/flows.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { createOntologyRuntime, resolveOntologyRoot } from './ontology/index.ts'
 
@@ -60,11 +61,13 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   const audit = new AuditService(store)
   const defaults = new DefaultsService({ store, audit, log: (...args) => logger.warn(...args) })
   const backup = new BackupService({ store, appVersion: version, log: (...args) => logger.warn(...args) })
+  const flows = new FlowService({ store, audit, log: (...args) => logger.warn(...args) })
   const configBundle = new ConfigBundleService({
     store,
     defaults,
     backup,
     audit,
+    flows,
     appVersion: version,
     log: (...args) => logger.warn(...args),
   })
@@ -120,6 +123,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     memory,
     audit,
     defaults,
+    getTasks: () => tasksRef,
     log: (...args) => logger.warn(...args),
   })
   const tasks = new TaskService({
@@ -226,6 +230,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     delegations,
     audit,
     defaults,
+    flows,
     get ontology() {
       return ontology
     },
@@ -249,6 +254,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     defaults,
     backup,
     configBundle,
+    flows,
     get ontology() {
       return ontology
     },

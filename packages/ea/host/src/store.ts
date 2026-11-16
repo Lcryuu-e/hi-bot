@@ -9,6 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { seedFlows } from './seed-flows.ts'
 import {
   BotSchema,
   DEFAULT_ENGINEER_NAME,
@@ -20,6 +21,8 @@ import {
   ApprovalSchema,
   TriggerSchema,
   WorkspaceDefaultsSchema,
+  BusinessFlowSchema,
+  type BusinessFlow,
   type WorkspaceDefaults,
   type Approval,
   type AuditEvent,
@@ -54,6 +57,7 @@ export interface EnterprisePaths {
   botWorkspacesDir: string
   defaults: string
   backups: string
+  flows: string
 }
 
 export interface SessionLink {
@@ -104,6 +108,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     botWorkspacesDir: join(root, 'bots'),
     defaults: join(root, 'defaults.json'),
     backups: join(root, 'backups'),
+    flows: join(root, 'flows.json'),
   }
 }
 
@@ -284,6 +289,7 @@ export class EnterpriseStore {
   private proposals = new Map<string, ProjectProposal>()
   private approvals: Approval[] = []
   private triggers: Trigger[] = []
+  private flows: BusinessFlow[] = []
   private sessionLinks = new Map<string, SessionLink>()
   private tasks = new Map<string, Task[]>()
   private feed = new Map<string, Array<StoredMessage | StoredFeedback>>()
@@ -350,6 +356,14 @@ export class EnterpriseStore {
     for (const [id, proposal] of Object.entries(proposals)) this.proposals.set(id, { ...proposal, id: proposal.id ?? id })
     this.approvals = readJson<Approval[]>(this.paths.approvals, [])
     this.triggers = readJson<Trigger[]>(this.paths.triggers, [])
+    if (existsSync(this.paths.flows)) {
+      this.flows = readJson<BusinessFlow[]>(this.paths.flows, []).map(flow => BusinessFlowSchema.parse(flow))
+    } else {
+      // Built-in flows ship with the product; the file is only seeded once so
+      // edits and deletions survive restarts.
+      this.flows = seedFlows(nowIso())
+      this.saveFlows()
+    }
     this.receipts = readJsonl<MessageReceipt>(this.paths.receipts)
     const sessions = readJson<Record<string, SessionLink>>(this.paths.sessions, {})
     for (const [id, link] of Object.entries(sessions)) this.sessionLinks.set(id, { ...link, sessionId: link.sessionId ?? id })
@@ -358,6 +372,92 @@ export class EnterpriseStore {
       this.delegations.set(delegation.id, delegation)
     }
     this.initialized = true
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* business flows                                                      */
+  /* ------------------------------------------------------------------ */
+
+  /** @returns every stored flow. */
+  listFlows(): BusinessFlow[] {
+    this.init()
+    return [...this.flows]
+  }
+
+  /**
+   * Read one flow.
+   * @param id - flow identity.
+   * @returns the flow, or undefined.
+   */
+  getFlow(id: string): BusinessFlow | undefined {
+    this.init()
+    return this.flows.find(flow => flow.id === id)
+  }
+
+  /**
+   * Insert one flow.
+   * @param flow - complete flow document.
+   * @returns the stored flow.
+   */
+  createFlow(flow: BusinessFlow): BusinessFlow {
+    this.init()
+    const parsed = BusinessFlowSchema.parse(flow)
+    this.flows.push(parsed)
+    this.saveFlows()
+    return parsed
+  }
+
+  /**
+   * Replace one flow.
+   * @param flow - complete flow document carrying the same id.
+   * @returns the stored flow, or undefined when the id is unknown.
+   */
+  updateFlow(flow: BusinessFlow): BusinessFlow | undefined {
+    this.init()
+    const parsed = BusinessFlowSchema.parse(flow)
+    const index = this.flows.findIndex(item => item.id === parsed.id)
+    if (index < 0) return undefined
+    this.flows[index] = parsed
+    this.saveFlows()
+    return parsed
+  }
+
+  /**
+   * Remove one flow.
+   * @param id - flow identity.
+   * @returns whether a flow was removed.
+   */
+  deleteFlow(id: string): boolean {
+    this.init()
+    const index = this.flows.findIndex(flow => flow.id === id)
+    if (index < 0) return false
+    this.flows.splice(index, 1)
+    this.saveFlows()
+    return true
+  }
+
+  /**
+   * Upsert a flow with its file identity preserved (config import).
+   * @param flow - complete flow document.
+   * @returns the stored flow.
+   */
+  importFlow(flow: BusinessFlow): BusinessFlow {
+    this.init()
+    const parsed = BusinessFlowSchema.parse(flow)
+    const index = this.flows.findIndex(item => item.id === parsed.id)
+    if (index >= 0) {
+      const merged = BusinessFlowSchema.parse({ ...parsed, createdAt: this.flows[index]!.createdAt })
+      this.flows[index] = merged
+      this.saveFlows()
+      return merged
+    }
+    this.flows.push(parsed)
+    this.saveFlows()
+    return parsed
+  }
+
+  private saveFlows(): void {
+    writeJsonAtomic(this.paths.flows, this.flows)
   }
 
   /* ------------------------------------------------------------------ */

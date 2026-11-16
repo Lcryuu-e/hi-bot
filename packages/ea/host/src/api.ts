@@ -5,6 +5,8 @@
 import {
   ApprovalDecisionSchema,
   BotCreateSchema,
+  BusinessFlowCreateSchema,
+  BusinessFlowUpdateSchema,
   BotPatchSchema,
   MemoryCreateSchema,
   ProjectCreateSchema,
@@ -40,6 +42,7 @@ import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import type { DefaultsService } from './services/defaults.ts'
 import type { BackupService } from './services/backup.ts'
 import { ConfigBundleError, type ConfigBundleService } from './services/config-bundle.ts'
+import { FlowError, type FlowService } from './services/flows.ts'
 
 export interface ApiDeps {
   ctx: CordisContextLike
@@ -60,6 +63,7 @@ export interface ApiDeps {
   defaults?: DefaultsService
   backup?: BackupService
   configBundle?: ConfigBundleService
+  flows?: FlowService
   version: string
   startedAt: string
   log?: (...args: unknown[]) => void
@@ -632,6 +636,45 @@ async function route(
     const project = findProject(deps, receipt.projectId)
     sendJson(res, 200, await deps.conversation.retryReceipt(project, receipt))
     return
+  }
+
+  /* business flow presets */
+  if (segments[0] === 'api' && segments[1] === 'flows') {
+    if (!deps.flows) throw new HttpError(503, 'FLOWS_UNAVAILABLE', 'Flow service is not loaded')
+    try {
+      if (segments.length === 2 && method === 'GET') {
+        sendJson(res, 200, { items: deps.flows.list() })
+        return
+      }
+      if (segments.length === 2 && method === 'POST') {
+        const input = parse(BusinessFlowCreateSchema, await readBody(req)) as never
+        sendJson(res, 200, deps.flows.create(input))
+        return
+      }
+      if (segments.length === 3 && segments[2]) {
+        const flow = deps.flows.get(segments[2])
+        if (!flow) throw new HttpError(404, 'FLOW_NOT_FOUND', 'Unknown business flow')
+        if (method === 'GET') {
+          sendJson(res, 200, flow)
+          return
+        }
+        if (method === 'PUT') {
+          const input = parse(BusinessFlowUpdateSchema, await readBody(req)) as never
+          sendJson(res, 200, deps.flows.update(segments[2], input))
+          return
+        }
+        if (method === 'DELETE') {
+          deps.flows.remove(segments[2])
+          sendJson(res, 200, { ok: true })
+          return
+        }
+      }
+    } catch (error) {
+      if (error instanceof FlowError) {
+        throw new HttpError(error.code === 'FLOW_CONFLICT' ? 409 : 400, error.code, error.message)
+      }
+      throw error
+    }
   }
 
   /* workspace settings */

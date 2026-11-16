@@ -3,13 +3,16 @@ import { join } from 'node:path'
 import {
   ProjectSchema,
   type Bot,
+  type BusinessFlow,
   type Project,
   type ProjectCreate,
+  type ProjectFlowSnapshot,
   type ProjectPatch,
 } from '@ea/shared'
 import type { CordisContextLike, WorkspaceRegistryLike } from '../dsh.ts'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
 import type { AgentOrchestrator } from './agents.ts'
+import type { TaskService } from './tasks.ts'
 import type { AuditService, ProjectMemoryService } from './memory.ts'
 import type { DefaultsService } from './defaults.ts'
 
@@ -20,6 +23,8 @@ export interface ProjectServiceOptions {
   memory: ProjectMemoryService
   audit: AuditService
   defaults?: DefaultsService
+  /** Late-bound task service: flows are instantiated after the project exists. */
+  getTasks?: () => TaskService | undefined
   log?: (...args: unknown[]) => void
 }
 
@@ -30,6 +35,7 @@ export class ProjectService {
   private readonly memory: ProjectMemoryService
   private readonly audit: AuditService
   private readonly defaults?: DefaultsService
+  private readonly getTasks?: () => TaskService | undefined
   private readonly log: (...args: unknown[]) => void
 
   constructor(options: ProjectServiceOptions) {
@@ -39,6 +45,7 @@ export class ProjectService {
     this.memory = options.memory
     this.audit = options.audit
     this.defaults = options.defaults
+    this.getTasks = options.getTasks
     this.log = options.log ?? (() => {})
   }
 
@@ -68,6 +75,21 @@ export class ProjectService {
       botId => botId !== lead.id && Boolean(this.store.getBot(botId)),
     )
     const now = nowIso()
+    const flow = input.flowId === undefined ? undefined : this.store.getFlow(input.flowId)
+    if (input.flowId !== undefined && flow === undefined) throw new Error(`Unknown business flow: ${input.flowId}`)
+    const snapshot: ProjectFlowSnapshot | undefined = flow === undefined ? undefined : {
+      id: flow.id,
+      name: flow.name,
+      nodes: flow.graph.nodes.map(node => ({
+        id: node.id,
+        title: node.title,
+        position: node.position,
+        outputCount: node.outputs.filter(output => output.required).length,
+        acceptanceCount: node.acceptance.length,
+        approval: node.approval,
+      })),
+      edges: flow.graph.edges.map(edge => ({ from: edge.from, to: edge.to })),
+    }
     const project = ProjectSchema.parse({
       id,
       name: input.name,
@@ -78,7 +100,8 @@ export class ProjectService {
       leadBotId: lead.id,
       memberBotIds,
       workspacePath,
-      ontologyDomain: input.ontologyDomain ?? this.defaults?.get().ontology.defaultDomain ?? 'project-delivery',
+      ontologyDomain: input.ontologyDomain ?? flow?.ontologyDomain ?? this.defaults?.get().ontology.defaultDomain ?? 'project-delivery',
+      ...(flow === undefined ? {} : { flowId: flow.id, flow: snapshot }),
       createdBy: actor,
       createdAt: now,
       updatedAt: now,
@@ -119,6 +142,8 @@ export class ProjectService {
       })
     }
 
+    if (flow !== undefined) await this.applyFlow(this.store.getProject(project.id) ?? project, flow)
+
     this.audit.append({
       actorType: actor === 'user' ? 'user' : 'bot',
       actorId: actor === 'user' ? undefined : lead.id,
@@ -128,6 +153,50 @@ export class ProjectService {
       result: project.name,
     })
     return this.store.getProject(project.id) ?? project
+  }
+
+  /**
+   * Turn a flow into tasks and let the lead Bot drive the first step.
+   * @param project - already-created project.
+   * @param flow - flow selected at creation.
+   */
+  private async applyFlow(project: Project, flow: BusinessFlow): Promise<void> {
+    const tasks = this.getTasks?.()
+    if (tasks === undefined) {
+      this.log('flow skipped: task service is unavailable', project.id)
+      return
+    }
+    try {
+      const created = tasks.instantiateFlow(project, flow)
+      const now = nowIso()
+      this.store.appendMessage({
+        id: makeId('msg'),
+        projectId: project.id,
+        authorType: 'system',
+        content: [
+          `项目已套用业务流「${flow.name}」（${created.length} 个节点任务）：`,
+          ...flow.graph.nodes.map((node, index) => `- ${index + 1}. ${node.title}${node.outputs.length > 0 ? `（文档：${node.outputs.map(item => item.title).join('、')}）` : ''}`),
+        ].join('\n'),
+        createdAt: now,
+        updatedAt: now,
+      })
+      await this.orchestrator.wakeLeadWithInstruction(project, [
+        `项目已按业务流「${flow.name}」创建，共 ${created.length} 个节点。`,
+        '请按节点顺序派活：每个节点交付前必须产出指定文档并满足验收标准；缺文档或标准不满足就退回返工。执行者由你根据 Bot 能力选择。',
+        ...flow.graph.nodes.map((node, index) => `${index + 1}. ${node.title}${node.outputs.length > 0 ? ` — 必须交付：${node.outputs.map(item => item.title).join('、')}` : ''}`),
+      ].join('\n'))
+    } catch (error) {
+      this.log('flow instantiation failed', project.id, error)
+      const now = nowIso()
+      this.store.appendMessage({
+        id: makeId('msg'),
+        projectId: project.id,
+        authorType: 'system',
+        content: `业务流「${flow.name}」套用失败：${error instanceof Error ? error.message : String(error)}。任务可稍后手动创建。`,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
   }
 
   async update(project: Project, patch: ProjectPatch): Promise<Project> {

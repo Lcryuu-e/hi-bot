@@ -1,5 +1,8 @@
 import {
   TaskSchema,
+  analyzeFlowGraph,
+  buildFlowTaskBrief,
+  type BusinessFlow,
   type Feedback,
   type Project,
   type Task,
@@ -114,6 +117,7 @@ export class TaskService {
       status: dependsOn.length > 0 ? 'todo' : 'ready',
       priority: input.priority ?? 'normal',
       dependsOn,
+      ...(input.flowNodeId === undefined ? {} : { flowNodeId: input.flowNodeId }),
       artifacts: [],
       approvals: [],
       revisions: [],
@@ -419,6 +423,36 @@ export class TaskService {
   }
 
   /** Called when a worker settles without task_complete; never lose the turn. */
+  /**
+   * Instantiate a flow into tasks, dependencies included.
+   * @param project - project created from the flow.
+   * @param flow - stored flow; its graph must be a DAG.
+   * @returns the created tasks in execution order.
+   */
+  instantiateFlow(project: Project, flow: BusinessFlow): Task[] {
+    const analysis = analyzeFlowGraph(flow.graph)
+    if (analysis.cycle) throw new Error(`业务流存在循环依赖：${flow.name}`)
+    const created = new Map<string, string>()
+    const tasks: Task[] = []
+    for (const node of analysis.order) {
+      const dependsOn = flow.graph.edges
+        .filter(edge => edge.to === node.id)
+        .map(edge => created.get(edge.from))
+        .filter((id): id is string => id !== undefined)
+      const task = this.create(project, {
+        title: node.title,
+        brief: buildFlowTaskBrief(flow, node),
+        acceptance: node.acceptance,
+        dependsOn,
+        flowNodeId: node.id,
+        createdBy: 'lead',
+      }, 'lead')
+      created.set(node.id, task.id)
+      tasks.push(task)
+    }
+    return tasks
+  }
+
   async onWorkerIdle(project: Project, task: Task): Promise<void> {
     const next = this.store.updateTask(project.id, task.id, { status: 'review' })
     if (!next) return

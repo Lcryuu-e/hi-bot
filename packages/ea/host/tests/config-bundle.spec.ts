@@ -38,19 +38,25 @@ describe('config bundle', () => {
     expect(bundle.kind).toBe('ea-config')
     expect(bundle.bots.length).toBe(store.allBots().length)
     expect(bundle.bots.every(bot => bot.activity === undefined)).toBe(true)
+    expect(bundle.flows.length).toBeGreaterThanOrEqual(3)
     expect(bundle.projects.every(project => project.summaries === undefined)).toBe(true)
   })
 
   it('merges a bundle into a fresh workspace and backs up first', async () => {
     const source = bench()
     const bundle = source.service.exportBundle()
+    const extraFlow = { ...bundle.flows[0]!, id: 'flow_imported', name: '导入流程' }
+    const incoming = { ...bundle, flows: [...bundle.flows, extraFlow] }
     const target = bench()
-    const report = await target.service.importBundle(bundle)
+    const report = await target.service.importBundle(incoming)
     expect(report.ok).toBe(true)
     expect(report.backupPath !== undefined && existsSync(report.backupPath)).toBe(true)
     expect(report.projects.skipped).toBe(bundle.projects.length)
     expect(target.store.allBots().length).toBe(bundle.bots.length)
     expect(target.store.listTriggers().length).toBe(bundle.triggers.length)
+    expect(report.flows.created).toBe(1)
+    expect(target.store.getFlow('flow_imported')?.name).toBe('导入流程')
+    expect(target.store.listFlows().length).toBeGreaterThanOrEqual(incoming.flows.length)
   })
 
   it('is idempotent: a second import updates in place', async () => {
@@ -68,6 +74,7 @@ describe('config bundle', () => {
     expect(first.bots.created).toBe(1)
     const second = await target.service.importBundle(withExtra)
     expect(second.bots.updated).toBe(withExtra.bots.length)
+    expect(second.flows.updated).toBe(withExtra.flows.length)
     expect(target.store.allBots().length).toBe(withExtra.bots.length)
   })
 

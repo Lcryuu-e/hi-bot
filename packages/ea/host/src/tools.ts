@@ -28,6 +28,7 @@ import { ProjectProposalError, type ProjectProposalService } from './services/pr
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { approvalFloor } from './services/policy.ts'
 import type { DefaultsService } from './services/defaults.ts'
+import type { FlowService } from './services/flows.ts'
 
 export interface ToolDeps {
   ctx: CordisContextLike
@@ -44,6 +45,7 @@ export interface ToolDeps {
   proposals: ProjectProposalService
   audit: AuditService
   defaults?: DefaultsService
+  flows?: FlowService
   ontology?: OntologyRuntimeLike
   log?: (...args: unknown[]) => void
 }
@@ -210,12 +212,34 @@ export function registerEaTools(deps: ToolDeps): void {
   )
 
   register(
+    'flow_list',
+    '列出可用的业务流预设（节点、交付文档与验收标准）。用户要做项目且涉及固定流程或交付规范时，先查这里再带 flowId 建项目。',
+    obj({}),
+    async (_args, exec) => {
+      resolveScope(exec, _args)
+      return ok((deps.flows?.list() ?? []).map(flow => ({
+        id: flow.id,
+        name: flow.name,
+        description: flow.description,
+        enabled: flow.enabled,
+        nodes: flow.graph.nodes.map(node => ({
+          title: node.title,
+          outputs: node.outputs.map(output => ({ title: output.title, format: output.format, required: output.required })),
+          acceptance: node.acceptance,
+          approval: node.approval,
+        })),
+      })))
+    },
+  )
+
+  register(
     'project_create',
-    '把已经和用户确认过的立项建议落成项目。必须带 project_propose 返回的 proposalId；项目有独立目录、共享记忆和任务板，项目内用户消息随后只由主 Bot 承接。',
+    '把已经和用户确认过的立项建议落成项目。必须带 project_propose 返回的 proposalId；可带 flowId 套用业务流（自动建节点任务）。项目有独立目录、共享记忆和任务板，项目内用户消息随后只由主 Bot 承接。',
     obj(
       {
         proposalId: sv('project_propose 返回的立项建议 ID'),
         ontologyDomain: sv('本体域，默认 project-delivery，可选'),
+        flowId: sv('业务流预设 ID；来自 flow_list，可选'),
       },
       ['proposalId'],
     ),
@@ -237,6 +261,7 @@ export function registerEaTools(deps: ToolDeps): void {
           successCriteria: [...proposal.successCriteria],
           memberBotIds: proposal.memberBotIds.length === 0 ? undefined : [...proposal.memberBotIds],
           ontologyDomain: args.ontologyDomain ? String(args.ontologyDomain) : undefined,
+          ...(args.flowId ? { flowId: String(args.flowId) } : {}),
         },
         'lead',
       )

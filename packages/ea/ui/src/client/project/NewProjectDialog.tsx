@@ -2,16 +2,15 @@
  * Create a project from the left column.
  *
  * A project is the only thing that opens a Workspace, so the product asks for
- * the two facts the Host requires — name and goal — and lets the Host mirror
- * the Workspace that the native browser then lists.
+ * the facts the Host requires, optionally prefilled by a business flow preset.
  * @module @deepseek-ai/dsh-ea-ui/client/project/NewProjectDialog
  */
 
 import { useState, type ReactNode } from 'react'
-import type { Project } from '@ea/shared'
-import { projectsApi } from '../api.ts'
-import { Field, Modal, TextArea, TextInput } from '../components.tsx'
-import { invalidate } from '../data.ts'
+import type { BusinessFlow, Project } from '@ea/shared'
+import { flowsApi, projectsApi } from '../api.ts'
+import { Field, Modal, Select, TextArea, TextInput } from '../components.tsx'
+import { invalidate, useApiData } from '../data.ts'
 
 /** Props of the create-project dialog. */
 export interface NewProjectDialogProps {
@@ -29,22 +28,38 @@ export interface NewProjectDialogProps {
  * @returns the dialog element.
  */
 export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogProps): ReactNode {
+  const flowsRes = useApiData<BusinessFlow[]>('ea:flows', flowsApi.list, { cacheMs: 10_000 })
   const [name, setName] = useState('')
   const [goal, setGoal] = useState('')
   const [scope, setScope] = useState('')
+  const [criteria, setCriteria] = useState('')
+  const [flowId, setFlowId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
+
+  const flows = (flowsRes.data ?? []).filter(flow => flow.enabled)
+  const selectedFlow = flows.find(flow => flow.id === flowId)
 
   const reset = (): void => {
     setName('')
     setGoal('')
     setScope('')
+    setCriteria('')
+    setFlowId('')
     setError(undefined)
   }
   const close = (): void => {
     if (busy) return
     reset()
     onClose()
+  }
+  const chooseFlow = (id: string): void => {
+    setFlowId(id)
+    const flow = flows.find(item => item.id === id)
+    if (flow === undefined) return
+    setGoal(flow.project.goal)
+    setScope(flow.project.scope)
+    setCriteria(flow.project.successCriteria.join('\n'))
   }
   const submit = (): void => {
     if (busy) return
@@ -56,12 +71,16 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
     }
     setBusy(true)
     setError(undefined)
+    const successCriteria = criteria.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
     void projectsApi.create({
       name: trimmedName,
       goal: trimmedGoal,
       ...(scope.trim() === '' ? {} : { scope: scope.trim() }),
+      ...(successCriteria.length === 0 ? {} : { successCriteria }),
+      ...(flowId === '' ? {} : { flowId }),
     }).then((project) => {
       invalidate('ea:projects')
+      invalidate(/^project:/)
       reset()
       onCreated(project)
     }).catch((cause: unknown) => {
@@ -73,7 +92,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
     <Modal
       open={open}
       title="新建项目"
-      subtitle="项目会拥有独立工作区与会话，主 Bot 负责拆步与指派"
+      subtitle="可选择业务流预填流程与文档要求；主 Bot 负责派活与推进"
       onClose={close}
       footer={(
         <>
@@ -84,6 +103,28 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
         </>
       )}
     >
+      <Field label="业务流" hint={selectedFlow === undefined ? '可选：选择后自动预填目标、范围与成功标准，并生成流程任务' : `已套用「${selectedFlow.name}」：${selectedFlow.graph.nodes.length} 个节点`}>
+        <Select
+          value={flowId}
+          onChange={chooseFlow}
+          options={[{ value: '', label: '不使用业务流' }, ...flows.map(flow => ({ value: flow.id, label: `${flow.name}（${flow.graph.nodes.length} 节点）` }))]}
+        />
+      </Field>
+      {selectedFlow !== undefined ? (
+        <div className="ea-flow-preview">
+          {selectedFlow.graph.nodes.map((node, index) => (
+            <div className="ea-flow-preview-row" key={node.id}>
+              <span className="ea-flow-preview-index">{index + 1}</span>
+              <span className="ea-flow-preview-title">{node.title}</span>
+              <span className="ea-flow-preview-meta">
+                {node.outputs.length > 0 ? `📄 ${node.outputs.map(output => output.title).join('、')}` : '无文档要求'}
+                {node.acceptance.length > 0 ? ` · ✅ ${node.acceptance.length}` : ''}
+                {node.approval ? ' · ⚠ 审批' : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <Field label="项目名称" required>
         <TextInput value={name} onChange={setName} placeholder="例如：Nova 上市筹备" onEnter={submit} />
       </Field>
@@ -92,6 +133,9 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
       </Field>
       <Field label="范围" hint="可选：不做什么">
         <TextInput value={scope} onChange={setScope} placeholder="可选" onEnter={submit} />
+      </Field>
+      <Field label="成功标准（每行一条）" hint="可选；主 Bot 验收时参考">
+        <TextArea value={criteria} onChange={setCriteria} rows={3} placeholder="例如：客户书面确认验收" />
       </Field>
       {error !== undefined ? <p className="ea-form-error">{error}</p> : null}
     </Modal>

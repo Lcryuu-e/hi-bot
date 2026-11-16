@@ -34,10 +34,12 @@ import { ProjectTimeline } from './project-timeline.ts'
 import { ProjectTasks } from './project-tasks.ts'
 import { ProjectMemory } from './project-memory.ts'
 import { ProjectOntology } from './project-ontology.ts'
+import { ProjectFlow } from './project-flow.tsx'
 
 const TABS = [
   { key: 'timeline', label: '项目对话' },
   { key: 'tasks', label: '任务' },
+  { key: 'flow', label: '流程' },
   { key: 'memory', label: '记忆' },
   { key: 'deliverables', label: '交付物' },
   { key: 'ontology', label: '本体' },
@@ -230,6 +232,7 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
             onRefresh={refreshAll}
           />
         ) : null}
+        {tab === 'flow' ? <ProjectFlow project={project} tasks={tasks} onNavigate={setTab} /> : null}
         {tab === 'memory' ? <ProjectMemory project={project} /> : null}
         {tab === 'deliverables' ? <DeliverablesTab project={project} tasks={tasks} /> : null}
         {tab === 'ontology' ? <ProjectOntology project={project} /> : null}

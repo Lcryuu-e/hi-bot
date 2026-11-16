@@ -20,6 +20,9 @@ import type {
   MemoryEntry,
   MessageReceipt,
   BackupInfo,
+  BusinessFlow,
+  BusinessFlowCreate,
+  BusinessFlowUpdate,
   ConfigBundle,
   ConfigImportReport,
   OntologyDomainSummary,
@@ -329,6 +332,18 @@ export const ontologyApi = {
     normalizeList(await get<ListResponse<unknown>>(`/api/ontology/${enc(domain)}/instances`, { query })),
   importInstances: (domain: string, records: OntologyInstanceImportRecord[]) =>
     post<OntologyInstanceImportResult>(`/api/ontology/${enc(domain)}/instances/import`, { records }),
+}
+
+/* ------------------------------------------------------------------ */
+/* business flows                                                      */
+/* ------------------------------------------------------------------ */
+
+export const flowsApi = {
+  list: async () => normalizeList(await get<ListResponse<BusinessFlow>>('/api/flows')),
+  get: (id: string) => get<BusinessFlow>(`/api/flows/${enc(id)}`),
+  create: (input: BusinessFlowCreate) => post<BusinessFlow>('/api/flows', input),
+  update: (id: string, input: BusinessFlowUpdate) => request<BusinessFlow>('PUT', `/api/flows/${enc(id)}`, input),
+  remove: (id: string) => del<{ ok: true }>(`/api/flows/${enc(id)}`),
 }
 
 /* ------------------------------------------------------------------ */

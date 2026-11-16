@@ -47,7 +47,9 @@ import {
 } from './project/ProjectSessionHeader.tsx'
 import { ApprovalsPanel } from './pages/approvals.tsx'
 import { BoardPanel } from './pages/board.tsx'
-import { EnterpriseSettings } from './settings/EnterpriseSettings.tsx'
+import { OntologySettings } from './settings/OntologySettings.tsx'
+import { DataPanel } from './settings/DataPanel.tsx'
+import { GeneralDefaults } from './settings/GeneralDefaults.tsx'
 import { DshProvider, invalidate, useApiData } from './data.tsx'
 import { ToastProvider } from './toast.tsx'
 import { ErrorBoundary } from './components.tsx'
@@ -469,9 +471,17 @@ function SessionSync({ sessionId, shell, links }: {
 /** The enterprise settings page inside the native Settings dialog. */
 function installSettings(ctx: ClientContext): void {
   ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register(
-    { name: 'settings.section', id: 'enterprise', order: 20, label: () => '企业' },
-    EnterpriseSettings as never,
-  )), 'ea-ui: enterprise settings')
+    { name: 'settings.section', id: 'ontology', order: 20, label: () => '本体' },
+    OntologySettings as never,
+  )), 'ea-ui: ontology settings')
+  ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register(
+    { name: 'settings.section', id: 'data', order: 30, label: () => '数据与备份' },
+    (() => <div className="ea-settings-page"><DataPanel /></div>) as never,
+  )), 'ea-ui: data settings')
+  ctx.effect(() => ctx.slots.inject('settings.general.item', () => ctx.slots.register(
+    { name: 'settings.general.item', id: 'ea-defaults', order: 60 },
+    GeneralDefaults as never,
+  )), 'ea-ui: workspace defaults row')
 }
 
 /** Client plugin body. */

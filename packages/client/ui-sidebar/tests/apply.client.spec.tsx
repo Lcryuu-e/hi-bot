@@ -33,7 +33,7 @@ async function bench(declare = true) {
   await owner.await()
   if (ctx === undefined) throw new Error('the sidebar fixture owner did not activate')
   await ctx.plugin(SlotRegistry).await()
-  const layout = { toggleSidebar: vi.fn(), selectPanel: vi.fn() }
+  const layout = { toggleSidebar: vi.fn(), selectPanel: vi.fn(), setSidebarRail: vi.fn() }
   const uiWorkspace = { startSession: vi.fn() }
   ctx.provide('shortcuts', { catalog: createSnapshotStore([]) } as never)
   ctx.provide('layout', layout)
@@ -180,6 +180,15 @@ describe('ui-sidebar apply', () => {
       await panel.dispose()
       await sidebar.dispose()
     }
+  })
+
+  it('reports no rail width while the seat is unclaimed', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    // The claimed width itself is covered by the shell's own specs and the
+    // product smoke, which read the real custom property from the document.
+    expect(b.layout.setSidebarRail).toHaveBeenCalled()
+    expect(b.layout.setSidebarRail.mock.calls.every(call => call[0] === 0)).toBe(true)
   })
 
   it('removes the entry and child declaration on teardown', async () => {

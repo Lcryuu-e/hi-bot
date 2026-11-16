@@ -40,6 +40,24 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** Dictionary namespace owned by this plugin. */
 const NS = 'sidebar'
 
+/** Fallback rail width when the deployment does not name one. */
+const DEFAULT_NAV_RAIL_WIDTH = 64
+
+/**
+ * Rail width the deployment draws, as published through the documented
+ * custom property.
+ * @param doc - document whose root carries the property.
+ * @returns the rounded width, clamped to a sane range.
+ */
+function navRailWidth(): number {
+  // Headless profiles instantiate client registrations without a document.
+  if (typeof document === 'undefined') return DEFAULT_NAV_RAIL_WIDTH
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--dsh-sidebar-nav-width').trim()
+  const parsed = Number.parseFloat(raw)
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_NAV_RAIL_WIDTH
+  return Math.min(160, Math.max(0, Math.round(parsed)))
+}
+
 interface WorkspaceNavigation {
   startSession(workspaceId?: Parameters<SidebarRootInjected['startSession']>[0]): void
 }
@@ -91,6 +109,19 @@ export function apply(ctx: ClientContext): void {
     trackEntryClick: (attributes) => { ctx.get('productAnalytics')?.track('sidebar_menu_click', attributes) },
     hooks: { panels, shortcuts: ctx.shortcuts.catalog, entryPins: panelPins.unpinned, entryActions, nav: navSeat },
   })
+  // A claimed rail widens the column: report it so the frame reserves the room
+  // and the content keeps the width its own preference names.
+  ctx.effect(() => {
+    const sync = (): void => {
+      ctx.layout.setSidebarRail(navSeat.getSnapshot() ? navRailWidth() : 0)
+    }
+    const stop = navSeat.subscribe(sync)
+    sync()
+    return () => {
+      stop()
+      ctx.layout.setSidebarRail(0)
+    }
+  }, 'ui-sidebar: navigation rail width')
   ctx.slots.inject('sidebar', function* () {
     yield ctx.slots.registerFactory({
       name: 'sidebar.panel.icon', scope: 'root',

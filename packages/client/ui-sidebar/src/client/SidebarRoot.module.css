@@ -48,11 +48,12 @@
   padding: 8px 0 10px;
 }
 
-/* Clearance for the macOS traffic lights and the Windows caption row; the
-   strip is the column's window-drag surface while the rail is claimed. */
+/* Top air above the rail's first entry, plus clearance for the macOS traffic
+   lights; the strip is the column's window-drag surface while the rail is
+   claimed. */
 .navTop {
   flex: none;
-  height: 0;
+  height: 56px;
 }
 
 :global([data-platform='darwin']) .navTop {
@@ -96,9 +97,10 @@
 }
 
 /* Without a rail the root keeps the column's padding; with one the root pads
-   nothing and this content column takes the padding over. */
+   nothing and this content column takes the padding over. The top inset keeps
+   the first row off the window edge. */
 .root.withNav .column {
-  padding: 6px var(--dsh-sidebar-inline-padding);
+  padding: 12px var(--dsh-sidebar-inline-padding) 8px;
 }
 
 .root.withNav.collapsed {

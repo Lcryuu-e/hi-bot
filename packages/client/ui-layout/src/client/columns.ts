@@ -29,6 +29,21 @@ export const RIGHTBAR_MIN = 300
 export const RIGHTBAR_MAX_RATIO = 0.7
 /** First-open right panel preference as a fraction of the frame. */
 export const RIGHTBAR_DEFAULT_RATIO = 0.45
+/**
+ * Ceiling for that first-open preference. A wide frame would otherwise hand the
+ * panel half its width and push the conversation into a narrow strip; a drag
+ * still widens it up to the resize ceiling.
+ */
+export const RIGHTBAR_DEFAULT_MAX = 420
+
+/**
+ * Width the right panel opens at the first time in a frame.
+ * @param viewport - available frame width in px.
+ * @returns the ratio preference, capped and floored at the contract minimum.
+ */
+export function defaultRightbarWidth(viewport: number): number {
+  return Math.max(RIGHTBAR_MIN, Math.min(RIGHTBAR_DEFAULT_MAX, Math.round(viewport * RIGHTBAR_DEFAULT_RATIO)))
+}
 
 /**
  * Clamp a panel width into its contract range.
@@ -49,13 +64,19 @@ export function clampWidth(px: number, min: number, max: number): number {
  * @param collapsedWidth - track width of the closed sidebar; the default keeps
  *   the icon rail, 0 hides the column entirely (macOS desktop).
  * @param centeredSidebar - place an expanded sidebar's edge at the frame midpoint.
+ * @param railWidth - fixed rail the sidebar occupant draws beside its content;
+ *   it adds to the expanded track (so the content keeps the preferred width)
+ *   and becomes the closed track on its own.
  * @returns actual widths after shrinking or removing the right track; only
  *   without that track may the center fall below its minimum, down to zero.
  */
 export function computeColumns(
   viewport: number, sidebar: number, rightbar: number, collapsedWidth = SIDEBAR_COLLAPSED, centeredSidebar = false,
+  railWidth = 0,
 ): Columns {
-  const s = sidebar === 0 ? collapsedWidth : centeredSidebar ? viewport / 2 : clampWidth(sidebar, SIDEBAR_MIN, SIDEBAR_MAX)
+  const s = sidebar === 0
+    ? (railWidth > 0 ? railWidth : collapsedWidth)
+    : (centeredSidebar ? viewport / 2 - railWidth : clampWidth(sidebar, SIDEBAR_MIN, SIDEBAR_MAX)) + railWidth
   const available = viewport - s - CENTER_MIN
   const r = rightbar === 0 || available < RIGHTBAR_MIN
     ? 0

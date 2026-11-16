@@ -42,6 +42,13 @@ export interface ILayout {
   /** Toggle the sidebar panel (closed ⟷ contract default width). */
   toggleSidebar(): void
   /**
+   * Report the fixed leading rail the sidebar occupant draws beside its
+   * content. The frame adds it to the sidebar track, so the content keeps the
+   * width its own preference names, and uses it as the closed track.
+   * @param px - rail width in pixels; 0 removes it.
+   */
+  setSidebarRail(px: number): void
+  /**
    * Report the right panel's presentation without changing its expanded state.
    * @param track - whether the normal panel width reserves a grid track,
    *   including beneath a fullscreen overlay.
@@ -92,6 +99,11 @@ export class LayoutController implements ILayout {
   /** Toggle the sidebar panel (closed ⟷ contract default width). */
   toggleSidebar(): void {
     this.panels.toggleSidebar()
+  }
+
+  /** Report the sidebar's fixed leading rail width. */
+  setSidebarRail(px: number): void {
+    this.panels.setSidebarRail(px)
   }
 
   /** Report the right panel's track and fullscreen presentation. */

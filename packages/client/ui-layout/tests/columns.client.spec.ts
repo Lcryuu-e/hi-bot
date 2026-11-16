@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampWidth, computeColumns } from '../src/client/columns.ts'
+import { clampWidth, computeColumns, defaultRightbarWidth } from '../src/client/columns.ts'
 
 describe('clampWidth', () => {
   it('clamps into the range and rounds', () => {
@@ -49,6 +49,21 @@ describe('computeColumns', () => {
   it('restores a still-open preference when the frame widens', () => {
     expect(computeColumns(1100, 280, 864).rightbar).toBe(420)
     expect(computeColumns(1920, 280, 864).rightbar).toBe(864)
+  })
+
+  it('reserves a fixed rail beside the sidebar preference and as the closed track', () => {
+    // The rail never joins the preference: 280 stays the content width.
+    expect(computeColumns(1920, 280, 0, 56, false, 62)).toEqual({ sidebar: 342, center: 1578, rightbar: 0 })
+    // A closed column leaves the rail alone, even where the platform hides it.
+    expect(computeColumns(1920, 0, 0, 0, false, 62)).toEqual({ sidebar: 62, center: 1858, rightbar: 0 })
+    // The fold centers the whole track, rail included.
+    expect(computeColumns(951, 280, 0, 56, true, 62)).toEqual({ sidebar: 475.5, center: 475.5, rightbar: 0 })
+  })
+
+  it('caps the first-open right panel so a wide frame keeps its conversation', () => {
+    expect(defaultRightbarWidth(1920)).toBe(420)
+    expect(defaultRightbarWidth(1000)).toBe(420)
+    expect(defaultRightbarWidth(600)).toBe(300)
   })
 
   it('leaves a closed right track closed when the frame widens', () => {

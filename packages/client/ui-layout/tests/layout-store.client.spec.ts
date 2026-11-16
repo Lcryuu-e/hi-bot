@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLayoutStore } from '../src/client/stores.ts'
+import { RIGHTBAR_DEFAULT_MAX } from '../src/client/columns.ts'
 import type { MainPanelId } from '../src/client/service.ts'
 
 beforeEach(() => { vi.stubGlobal('innerWidth', 1920) })
@@ -14,6 +15,7 @@ describe('createLayoutStore', () => {
       panelInfo: { activePanelId: null },
       layoutInfo: {
         sidebar: 280,
+        sidebarRail: 0,
         viewportWidth: 1920,
         narrowExpanded: false,
         rightbar: null,
@@ -139,19 +141,31 @@ describe('main panel selection', () => {
   )
 })
 
+describe('sidebar rail', () => {
+  it('records the reported rail and clears it on request', () => {
+    const { store, actions } = createLayoutStore().create()
+    expect(store.getSnapshot().layoutInfo.sidebarRail).toBe(0)
+    actions.setSidebarRail(62)
+    expect(store.getSnapshot().layoutInfo.sidebarRail).toBe(62)
+    actions.setSidebarRail(-5)
+    expect(store.getSnapshot().layoutInfo.sidebarRail).toBe(0)
+  })
+})
+
 describe('right panel', () => {
-  it('initializes at 45% of the latest frame only on first opening', () => {
+  it('initializes at the capped ratio of the latest frame only on first opening', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setViewportWidth(1000)
     expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
     actions.openRightbar(true, false)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(450)
+    // 45% of 1000 would be 450; the contract ceiling keeps the panel narrower.
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(RIGHTBAR_DEFAULT_MAX)
     actions.setViewportWidth(2000)
     actions.openRightbar(true, true)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(450)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(RIGHTBAR_DEFAULT_MAX)
     actions.closeRightbar()
     actions.openRightbar(true, false)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(450)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(RIGHTBAR_DEFAULT_MAX)
   })
 
   it('keeps track and fullscreen reports independent and clears both on close', () => {

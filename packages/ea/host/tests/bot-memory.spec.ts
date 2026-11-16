@@ -83,7 +83,10 @@ describe('bot memory injection', () => {
   })
 
   it('includes scratch only while fresh', async () => {
-    let now = Date.parse('2026-11-13T10:00:00Z')
+    // The freshness window also consults the scratch file's mtime, which is the
+    // real clock; start the simulated clock at "now" so advancing it stays
+    // ahead of that mtime on every run.
+    let now = Date.now()
     const { memory } = service({ now: () => now, scratchTtlMs: 2 * 60 * 60 * 1000 })
     await memory.write('bot_e', { layer: 'profile', content: '长期规则' })
     await memory.write('bot_e', { layer: 'scratch', content: '临时：今天先处理 A 客户' })

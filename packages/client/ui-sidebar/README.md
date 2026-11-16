@@ -11,7 +11,7 @@ Desktop product events use the optional [product analytics service](../product-a
 
 ## Summary
 
-The dsh web client sidebar lets users recognize the active build, start a new session, collapse navigation to a 56px rail, browse Workspaces and Sessions, and open Settings. It preserves a bottom-pinned Settings entry and hides idle scrollbars without moving browser rows. New Session uses an explicitly selected Workspace, then the current Session's Workspace, then the most recently active Workspace; if none exists, it opens a blank New Session page. Deployments can replace the brand mark or name while retaining the navigation controls and rail geometry.
+The dsh web client sidebar lets users recognize the active build, start a new session, collapse navigation to a 56px rail (a deployment may lead the column with its own navigation rail instead), browse Workspaces and Sessions, and open Settings. It preserves a bottom-pinned Settings entry and hides idle scrollbars without moving browser rows. New Session uses an explicitly selected Workspace, then the current Session's Workspace, then the most recently active Workspace; if none exists, it opens a blank New Session page. Deployments can replace the brand mark or name while retaining the navigation controls and rail geometry.
 
 ## Table of Contents
 
@@ -28,6 +28,8 @@ The dsh web client sidebar lets users recognize the active build, start a new se
 ## Use this package
 
 The sidebar is the navigation shell: users see the brand, start new sessions, collapse the rail, and reach Settings. Feature plugins fill its seats — `sidebar.header` carries the New Session capsule until a deployment replaces it with its own primary action, ui-workspace fills `sidebar.workspaces`, ui-settings registers the trigger row and settings panel at `sidebar.settings`.
+
+A deployment may claim `sidebar.nav` to lead the column with its own navigation rail. The rail is a full-height strip at the column's left edge whose width comes from `--dsh-sidebar-nav-width` (64px when unset). Claiming it moves the shell's chrome into the strip: the brand row and the content column's footer stop rendering, the collapse control renders at the rail's bottom, and `sidebar.footer.action` and `sidebar.settings` render there with `wide: false` in that order. The strip keeps a top clearance for the macOS traffic lights and the Windows caption row and is the column's window-drag surface. A collapsed column renders the rail alone at its full width, and the rail stays visible while the wide content crossfades out. Without an occupant the column is exactly the shell described here.
 
 Below 768px, without a native Windows caption, the sidebar keeps its expanded content mounted inside the frame's drawer. The drawer initially focuses its collapse toggle, traps keyboard focus, closes with Escape or a mask press, and restores the invoking control unless a foreground dialog remains open. When an open drawer becomes a collapsed rail, focus remaining in its wide content transfers to the rail toggle before that content unmounts. When a collapsed rail becomes a hidden drawer, the sidebar transfers its own focus to its header opener, preserving focus elsewhere and in foreground dialogs. This includes focus in a global menu identified by the original sidebar control's `aria-controls`. Returning from a closed drawer renders the compact rail immediately, without a crossfade. Its toggle tooltip renders outside the drawer. Opening it does not resize the conversation.
 

@@ -9,8 +9,8 @@ import { allowAllAccess, makeTranslate } from '@deepseek-ai/dsh-client-test-runt
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import type {
-  SidebarFooterActionOwnerProps, SidebarHeaderOwnerProps, SidebarPanelMetadata, SidebarRootComponentProps, SidebarSectionHookContext,
-  SidebarSectionOwnerProps, SidebarSettingsOwnerProps,
+  SidebarFooterActionOwnerProps, SidebarHeaderOwnerProps, SidebarNavOwnerProps, SidebarPanelMetadata, SidebarRootComponentProps,
+  SidebarSectionHookContext, SidebarSectionOwnerProps, SidebarSettingsOwnerProps,
 } from '../src/client/contract/slots.ts'
 import { HeaderLeadingControls, type HeaderLeadingControlsProps } from '../src/client/HeaderLeadingControls.tsx'
 import { SidebarRoot } from '../src/client/SidebarRoot.tsx'
@@ -45,12 +45,13 @@ function makeHeaderProps(): HeaderLeadingControlsProps {
     usePanelInfo, useResource, useWorkspaces: neverHook, ...allowAllAccess,
     usePanels: selector => selector([]), useShortcuts: selector => selector([]),
     useEntryPins: selector => selector([]), useEntryActions: selector => selector(false),
+    useNav: selector => selector(false),
     selectPanel: vi.fn(), setPinned: vi.fn(), toggleSidebar: vi.fn(),
     startSession: vi.fn(), trackEntryClick: vi.fn(), t,
   }
 }
 
-function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts = [], panels = [], content, header }: {
+function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts = [], panels = [], content, header, nav }: {
   collapsed?: boolean
   width?: number
   drawer?: boolean
@@ -58,6 +59,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
   panels?: readonly SidebarPanelMetadata[]
   content?: ReactNode
   header?: ReactNode
+  nav?: ReactNode
 } = {}) {
   const startSession = vi.fn()
   const toggleSidebar = vi.fn()
@@ -67,6 +69,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
   let settingsOwner: SidebarSettingsOwnerProps | undefined
   let footerActionOwner: SidebarFooterActionOwnerProps | undefined
   let headerOwner: SidebarHeaderOwnerProps | undefined
+  let navOwner: SidebarNavOwnerProps | undefined
   const brandMark = <span data-testid="custom-brand-mark">M</span>
   const brandName = <span data-testid="custom-brand-name">Custom Brand</span>
   let current = { collapsed, width, drawer }
@@ -76,7 +79,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
       collapsed={current.collapsed} width={current.width}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector(panels)} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
+      useEntryActions={selector => selector(false)} useNav={selector => selector(nav !== undefined)} setPinned={vi.fn()}
       useShortcuts={selector => selector(shortcuts)}
       useContextMenu={contextMenuHook()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
@@ -94,6 +97,10 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
         if (key === 'sidebar.header') {
           headerOwner = owner as SidebarHeaderOwnerProps
           return header ?? opts?.fallback ?? null
+        }
+        if (key === 'sidebar.nav') {
+          navOwner = owner as SidebarNavOwnerProps
+          return nav ?? null
         }
         if (key === 'sidebar.settings') {
           settingsOwner = owner
@@ -133,6 +140,10 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
     headerOwner: () => {
       if (headerOwner === undefined) throw new Error('header owner not rendered')
       return headerOwner
+    },
+    navOwner: () => {
+      if (navOwner === undefined) throw new Error('navigation rail owner not rendered')
+      return navOwner
     },
     rerender(next: Partial<typeof current>) {
       current = { ...current, ...next }
@@ -188,7 +199,8 @@ describe('SidebarRoot shell', () => {
       useSessionRetainInfo={neverHook} useContextMenu={contextMenuHook()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       usePanels={select => select([])} useEntryPins={select => select([])}
-      useEntryActions={select => select(false)} setPinned={vi.fn()} useShortcuts={select => select([shortcut])} />)
+      useEntryActions={select => select(false)} useNav={select => select(false)} setPinned={vi.fn()}
+      useShortcuts={select => select([shortcut])} />)
     const button = screen.getByRole('button', { name: 'New session' })
     expect(screen.getByRole('button', { name: 'Open sidebar' }).hasAttribute('data-sidebar-opener')).toBe(true)
     expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+N')
@@ -225,6 +237,36 @@ describe('SidebarRoot shell', () => {
     expect(screen.getAllByRole('button', { name: 'New session' })).toHaveLength(1)
   })
 
+  it('composes a claimed navigation rail and moves the shell chrome into it', () => {
+    const shell = mountShell({ nav: <div data-testid="rail" /> })
+    expect(screen.getByTestId('rail')).toBeTruthy()
+    expect(shell.navOwner()).toMatchObject({ wide: true, collapsed: false })
+    // The rail owns the column's chrome: no brand row, no content footer.
+    expect(screen.queryByTestId('custom-brand-mark')).toBeNull()
+    expect(screen.queryByTestId('custom-brand-name')).toBeNull()
+    // The footer seats render inside the rail as compact content.
+    expect(shell.settingsOwner().wide).toBe(false)
+    expect(shell.footerActionOwner().wide).toBe(false)
+    const rail = screen.getByTestId('rail').parentElement!.parentElement!
+    expect(rail.contains(screen.getByTestId('settings-seat'))).toBe(true)
+    expect(rail.contains(screen.getByTestId('footer-action-seat'))).toBe(true)
+    // The collapse control moves with them and still reports its click.
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+    expect(shell.toggleSidebar).toHaveBeenCalledOnce()
+  })
+
+  it('fills the collapsed column with the rail alone', () => {
+    vi.useFakeTimers()
+    const shell = mountShell({ nav: <div data-testid="rail" /> })
+    shell.rerender({ collapsed: true })
+    vi.advanceTimersByTime(200)
+    shell.rerender({})
+    expect(shell.navOwner()).toMatchObject({ wide: false, collapsed: true })
+    expect(screen.getByTestId('rail')).toBeTruthy()
+    // The rail keeps an expand control in the collapsed column.
+    expect(screen.getByRole('button', { name: 'Open sidebar' })).toBeTruthy()
+  })
+
   it('falls back to the shell capsule and reports the column state to the seat', () => {
     vi.useFakeTimers()
     const shell = mountShell()
@@ -251,7 +293,7 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300} drawer={false}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
+      useEntryActions={selector => selector(false)} useNav={selector => selector(false)} setPinned={vi.fn()}
       useShortcuts={selector => selector([])}
       useContextMenu={contextMenuHook()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
@@ -284,7 +326,7 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
+      useEntryActions={selector => selector(false)} useNav={selector => selector(false)} setPinned={vi.fn()}
       useShortcuts={selector => selector([])}
       useContextMenu={contextMenuHook()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
@@ -309,7 +351,7 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
+      useEntryActions={selector => selector(false)} useNav={selector => selector(false)} setPinned={vi.fn()}
       useShortcuts={selector => selector([])}
       useContextMenu={contextMenuHook()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
@@ -338,7 +380,7 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300} drawer={false}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
+      useEntryActions={selector => selector(false)} useNav={selector => selector(false)} setPinned={vi.fn()}
       useShortcuts={selector => selector([])}
       useContextMenu={contextMenuHook()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
@@ -390,7 +432,7 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
+      useEntryActions={selector => selector(false)} useNav={selector => selector(false)} setPinned={vi.fn()}
       useShortcuts={selector => selector([])}
       useContextMenu={contextMenuHook()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
@@ -455,7 +497,7 @@ describe('SidebarRoot shell', () => {
       collapsed width={56}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
+      useEntryActions={selector => selector(false)} useNav={selector => selector(false)} setPinned={vi.fn()}
       useShortcuts={selector => selector([])}
       useContextMenu={contextMenuHook()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}

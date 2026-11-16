@@ -29,6 +29,95 @@
   transition: width var(--ds-transition-duration-slow) var(--ds-ease-in-out);
 }
 
+/* A claimed `sidebar.nav` composes the column as [navigation rail][content].
+   The rail owns its width through `--dsh-sidebar-nav-width`, fills the whole
+   collapsed column, and carries the collapse control plus the footer seats; the
+   content column keeps the shell's original padding and layout. */
+.root.withNav {
+  flex-direction: row;
+  padding: 0;
+}
+
+.nav {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--dsh-sidebar-nav-width, 64px);
+  min-height: 0;
+  padding: 8px 0 10px;
+}
+
+/* Clearance for the macOS traffic lights and the Windows caption row; the
+   strip is the column's window-drag surface while the rail is claimed. */
+.navTop {
+  flex: none;
+  height: 0;
+}
+
+:global([data-platform='darwin']) .navTop {
+  height: 52px;
+}
+
+:global([data-windows-titlebar]) .navTop {
+  height: var(--dsh-windows-titlebar-height);
+}
+
+.navSeat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.navChrome {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.navFooterActions,
+.navSettings {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.column {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Without a rail the root keeps the column's padding; with one the root pads
+   nothing and this content column takes the padding over. */
+.root.withNav .column {
+  padding: 6px var(--dsh-sidebar-inline-padding);
+}
+
+.root.withNav.collapsed {
+  padding: 0;
+}
+
+.root.withNav.collapsed .column {
+  display: none;
+}
+
+.collapsed.withNav .nav {
+  width: 100%;
+}
+
+/* The rail stays put while the wide content crossfades out. */
+.fading > .nav {
+  opacity: 1;
+}
+
 /* macOS desktop: the AppFrame column owns the translucent sidebar tint; an
    opaque fill here would sit on top of it and block the window vibrancy. */
 :global([data-platform='darwin']) .root {

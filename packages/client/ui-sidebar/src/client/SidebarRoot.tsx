@@ -163,6 +163,7 @@ export function SidebarRoot({
   usePanels,
   useEntryPins,
   useEntryActions,
+  useNav,
   useShortcuts,
   usePanelInfo,
   t,
@@ -173,6 +174,7 @@ export function SidebarRoot({
   const unpinned = useEntryPins(ids => ids)
   const activePanelId = usePanelInfo(info => info.activePanelId)
   const hasEntryActions = useEntryActions(registered => registered)
+  const hasNav = useNav(occupied => occupied)
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'sidebar.left.toggle'))
   const newShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
   // A page whose access snapshot excludes starting a Session offers no New Session affordance.
@@ -316,7 +318,7 @@ export function SidebarRoot({
       aria-label={drawer ? t('navigation.label') : undefined}
       tabIndex={drawer ? -1 : undefined}
       className={clsx(
-        css.root, !wide && css.collapsed, !wide && animateRail.current && css.railIn,
+        css.root, hasNav && css.withNav, !wide && css.collapsed, !wide && animateRail.current && css.railIn,
         !drawer && collapsed && wide && css.fading, !pointerInside && css.quietBars,
       )}
       style={wide ? { width: !drawer && collapsed ? lastWideWidth.current : width } : undefined}
@@ -326,154 +328,183 @@ export function SidebarRoot({
       }}
       onPointerLeave={() => { armLinger() }}
     >
-      {/* macOS hiddenInset titlebar: the strip shares the row with the
-          traffic lights and keeps the toggle at the sidebar's top-right. */}
-      {darwinDesktop && <div className={css.topStrip} data-window-drag>{toggle}</div>}
-      <div className={css.logoRow} data-window-drag>
-        {/* Expanded, the brand doubles as a New Session shortcut while the
-            access snapshot allows `session/create` — except on
-            macOS, where it stays part of the logo row's window-drag surface
-            (the drag-row controls rule would subtract a button);
-            the collapsed rail's logo is the expand toggle below instead.
-            Mouse clicks on the local-build fallbacks copy the version instead. */}
-        {wide && (() => {
-          const identity = (
-            <span className={css.brandIdentity} aria-hidden="true">
-              <span className={css.brandMark}>
-                {renderSlot('sidebar.brand.mark', { size: 24 }, {
-                  fallback: buildVersion === undefined
-                    ? <FishLogo size={24} />
-                    : <span className={css.copyVersion} data-copy-version onClick={copyVersion(buildVersion)}><FishLogo size={24} /></span>,
-                })}
-              </span>
-              <span className={css.brandName}>
-                {renderSlot('sidebar.brand.name', {}, {
-                  fallback: buildVersion === undefined
-                    ? <span className={css.fallbackBrandName}>{t('brand.localBuild')}</span>
-                    : (
-                      <span className={clsx(css.localBuildBrand, css.copyVersion)} data-copy-version onClick={copyVersion(buildVersion)}>
-                        <span className={css.localBuildTitle}>{t('brand.localBuild')}</span>
-                        <span className={css.buildVersion}>{buildVersion}</span>
-                      </span>
-                    ),
-                })}
-              </span>
-            </span>
-          )
-          return darwinDesktop || !canStartSession
-            ? <span className={clsx(css.brand, css.wide)}>{identity}</span>
-            : (
-              <button
-                type="button"
-                className={clsx(css.brand, css.wide)}
-                aria-label={t('session.new.label')}
-                aria-keyshortcuts={newShortcut?.aria}
-                onClick={(event) => {
-                  if ((event.target as Element).closest('[data-copy-version]') !== null) return
-                  openNewSession()
-                }}
-              >
-                {identity}
-              </button>
-            )
-        })()}
-        {!darwinDesktop && toggle}
-      </div>
-
-      {/* The primary action row. The shell's capsule is the fallback: a
-          deployment that claims `sidebar.header` owns this row instead, so it
-          can put its own primary action where New Session sits. */}
-      {renderSlot('sidebar.header', { wide, collapsed, canStartSession }, {
-        fallback: canStartSession
-          ? (
-            <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys} delayMs={500} side={captionTooltipSide} disabled={wide}>
-              <button
-                type="button"
-                className={css.newSession}
-                aria-label={t('session.new.label')}
-                aria-keyshortcuts={newShortcut?.aria}
-                onClick={openNewSession}
-              >
-                <span className={css.newSessionLabelMask}><span className={css.newSessionContent}>
-                  {wide
-                    ? <IconNewChatOutlineMedium size={14} />
-                    : <IconNewChatOutlineRegular size={windowsTitlebar ? 16 : 18} />}
-                  {wide && <span className={clsx(css.newSessionLabel, css.wide)}>{t('session.new')}</span>}
-                </span></span>
-                {wide && newShortcut !== undefined && newShortcut.keys.length > 0 && <span className={css.newSessionShortcut} aria-hidden="true">
-                  <ShortcutKeys keys={newShortcut.keys} />
-                </span>}
-              </button>
-            </Tooltip>
-          )
-          : null,
-      })}
-
-      <div className={css.scrollRegion}>
-        <div
-          ref={scrollHandoff.bindViewportRef}
-          className={css.scrollArea}
-          data-sidebar-scrollport={wide ? '' : undefined}
-        >
-          {panels.length > 0 && (
-            <nav className={css.panelList} aria-label={t('panels.label')}>
-              {panels.filter(({ id }) => id === FIXED_PANEL_ID || !hasEntryActions || !unpinned.includes(id)).map(({ id, label }) => (
-                <PanelRow
-                  key={id}
-                  id={id}
-                  label={label}
-                  wide={wide}
-                  unpinLabel={t('panels.unpin', { name: label })}
-                  unpinTooltip={t('panels.unpinTooltip')}
-                  canUnpin={hasEntryActions && id !== FIXED_PANEL_ID}
-                  setPinned={setPinned}
-                  usePanelInfo={usePanelInfo}
-                  selectPanel={selectPanel}
-                  trackEntryClick={trackEntryClick}
-                  renderFactorySlot={renderFactorySlot}
-                />
-              ))}
-              {hasEntryActions && (
-                <PanelMoreMenu
-                  wide={wide}
-                  label={t('panels.more')}
-                  entries={panels.filter(({ id }) => id !== FIXED_PANEL_ID)
-                    .map(({ id, label }) => ({ id, label, pinned: !unpinned.includes(id), active: id === activePanelId }))}
-                  onOpen={(id) => {
-                    const entry = officialEntry(id)
-                    if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar_more' })
-                    const panel = panels.find(candidate => candidate.id === id)
-                    if (panel !== undefined) selectPanel(panel.id)
-                  }}
-                  onPinnedChange={setPinned}
-                  trackEntryClick={trackEntryClick}
-                  renderSlot={renderSlot}
-                />
-              )}
-            </nav>
-          )}
-          <div className={css.regionArea}>
-            {renderSlot('sidebar.workspaces', {
-              wide,
-              expandSidebar: () => { if (collapsed) toggleSidebar() },
-            }, { hookContext: sectionHookContext })}
+      {/* A claimed navigation rail: full-height strip at the column's left
+          edge. It keeps the collapse control and the footer seats, so the
+          column's own brand row and footer do not render. */}
+      {hasNav && (
+        <div className={css.nav}>
+          <div className={css.navTop} data-window-drag />
+          <div className={css.navSeat}>
+            {renderSlot('sidebar.nav', { wide, collapsed, toggleSidebar })}
+          </div>
+          <div className={css.navChrome}>
+            {toggle}
+            <div className={css.navFooterActions}>
+              {renderSlot('sidebar.footer.action', { wide: false })}
+            </div>
+            <div className={css.navSettings}>
+              {renderSlot('sidebar.settings', { wide: false })}
+            </div>
           </div>
         </div>
-        <span className={css.scrollFade} aria-hidden="true" />
-      </div>
-
-      {copiedToast !== null && (
-        <Toast key={copiedToast} tone="success" text={t('version.copied')} onDone={() => { setCopiedToast(null) }} />
       )}
+      <div className={css.column}>
+        {/* macOS hiddenInset titlebar: the strip shares the row with the
+            traffic lights and keeps the toggle at the sidebar's top-right. */}
+        {darwinDesktop && !hasNav && <div className={css.topStrip} data-window-drag>{toggle}</div>}
+        {!hasNav && <div className={css.logoRow} data-window-drag>
+          {/* Expanded, the brand doubles as a New Session shortcut while the
+              access snapshot allows `session/create` — except on
+              macOS, where it stays part of the logo row's window-drag surface
+              (the drag-row controls rule would subtract a button);
+              the collapsed rail's logo is the expand toggle below instead.
+              Mouse clicks on the local-build fallbacks copy the version instead. */}
+          {wide && (() => {
+            const identity = (
+              <span className={css.brandIdentity} aria-hidden="true">
+                <span className={css.brandMark}>
+                  {renderSlot('sidebar.brand.mark', { size: 24 }, {
+                    fallback: buildVersion === undefined
+                      ? <FishLogo size={24} />
+                      : (
+                        <span className={css.copyVersion} data-copy-version onClick={copyVersion(buildVersion)}>
+                          <FishLogo size={24} />
+                        </span>
+                      ),
+                  })}
+                </span>
+                <span className={css.brandName}>
+                  {renderSlot('sidebar.brand.name', {}, {
+                    fallback: buildVersion === undefined
+                      ? <span className={css.fallbackBrandName}>{t('brand.localBuild')}</span>
+                      : (
+                        <span className={clsx(css.localBuildBrand, css.copyVersion)} data-copy-version onClick={copyVersion(buildVersion)}>
+                          <span className={css.localBuildTitle}>{t('brand.localBuild')}</span>
+                          <span className={css.buildVersion}>{buildVersion}</span>
+                        </span>
+                      ),
+                  })}
+                </span>
+              </span>
+            )
+            return darwinDesktop || !canStartSession
+              ? <span className={clsx(css.brand, css.wide)}>{identity}</span>
+              : (
+                <button
+                  type="button"
+                  className={clsx(css.brand, css.wide)}
+                  aria-label={t('session.new.label')}
+                  aria-keyshortcuts={newShortcut?.aria}
+                  onClick={(event) => {
+                    if ((event.target as Element).closest('[data-copy-version]') !== null) return
+                    openNewSession()
+                  }}
+                >
+                  {identity}
+                </button>
+              )
+          })()}
+          {!darwinDesktop && toggle}
+        </div>}
 
-      {/* Footer actions stack above Settings in both sidebar widths. */}
-      <div className={css.footArea}>
-        <div className={css.footerActions}>
-          {renderSlot('sidebar.footer.action', { wide })}
+        {/* The primary action row. The shell's capsule is the fallback: a
+            deployment that claims `sidebar.header` owns this row instead, so it
+            can put its own primary action where New Session sits. */}
+        {renderSlot('sidebar.header', { wide, collapsed, canStartSession }, {
+          fallback: canStartSession
+            ? (
+              <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys} delayMs={500} side={captionTooltipSide} disabled={wide}>
+                <button
+                  type="button"
+                  className={css.newSession}
+                  aria-label={t('session.new.label')}
+                  aria-keyshortcuts={newShortcut?.aria}
+                  onClick={openNewSession}
+                >
+                  <span className={css.newSessionLabelMask}><span className={css.newSessionContent}>
+                    {wide
+                      ? <IconNewChatOutlineMedium size={14} />
+                      : <IconNewChatOutlineRegular size={windowsTitlebar ? 16 : 18} />}
+                    {wide && <span className={clsx(css.newSessionLabel, css.wide)}>{t('session.new')}</span>}
+                  </span></span>
+                  {wide && newShortcut !== undefined && newShortcut.keys.length > 0 && <span className={css.newSessionShortcut} aria-hidden="true">
+                    <ShortcutKeys keys={newShortcut.keys} />
+                  </span>}
+                </button>
+              </Tooltip>
+            )
+            : null,
+        })}
+
+        <div className={css.scrollRegion}>
+          <div
+            ref={scrollHandoff.bindViewportRef}
+            className={css.scrollArea}
+            data-sidebar-scrollport={wide ? '' : undefined}
+          >
+            {panels.length > 0 && (
+              <nav className={css.panelList} aria-label={t('panels.label')}>
+                {panels.filter(({ id }) => id === FIXED_PANEL_ID || !hasEntryActions || !unpinned.includes(id)).map(({ id, label }) => (
+                  <PanelRow
+                    key={id}
+                    id={id}
+                    label={label}
+                    wide={wide}
+                    unpinLabel={t('panels.unpin', { name: label })}
+                    unpinTooltip={t('panels.unpinTooltip')}
+                    canUnpin={hasEntryActions && id !== FIXED_PANEL_ID}
+                    setPinned={setPinned}
+                    usePanelInfo={usePanelInfo}
+                    selectPanel={selectPanel}
+                    trackEntryClick={trackEntryClick}
+                    renderFactorySlot={renderFactorySlot}
+                  />
+                ))}
+                {hasEntryActions && (
+                  <PanelMoreMenu
+                    wide={wide}
+                    label={t('panels.more')}
+                    entries={panels.filter(({ id }) => id !== FIXED_PANEL_ID)
+                      .map(({ id, label }) => ({ id, label, pinned: !unpinned.includes(id), active: id === activePanelId }))}
+                    onOpen={(id) => {
+                      const entry = officialEntry(id)
+                      if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar_more' })
+                      const panel = panels.find(candidate => candidate.id === id)
+                      if (panel !== undefined) selectPanel(panel.id)
+                    }}
+                    onPinnedChange={setPinned}
+                    trackEntryClick={trackEntryClick}
+                    renderSlot={renderSlot}
+                  />
+                )}
+              </nav>
+            )}
+            <div className={css.regionArea}>
+              {renderSlot('sidebar.workspaces', {
+                wide,
+                expandSidebar: () => { if (collapsed) toggleSidebar() },
+              }, { hookContext: sectionHookContext })}
+            </div>
+          </div>
+          <span className={css.scrollFade} aria-hidden="true" />
         </div>
-        <div className={css.settingsArea}>
-          {renderSlot('sidebar.settings', { wide })}
-        </div>
+
+        {copiedToast !== null && (
+          <Toast key={copiedToast} tone="success" text={t('version.copied')} onDone={() => { setCopiedToast(null) }} />
+        )}
+
+        {/* Footer actions stack above Settings in both sidebar widths; a claimed
+            rail already drew them in its own strip. */}
+        {!hasNav && (
+          <div className={css.footArea}>
+            <div className={css.footerActions}>
+              {renderSlot('sidebar.footer.action', { wide })}
+            </div>
+            <div className={css.settingsArea}>
+              {renderSlot('sidebar.settings', { wide })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

@@ -2,8 +2,9 @@
  * Sidebar slot contract: the registrant-side props composition for the
  * layout-owned `sidebar` slot, plus the holes this shell declares. The shell
  * owns column geometry, the brand row, the primary action row, and global panel
- * rows; the primary action row is `sidebar.header`, which carries the New
- * Session capsule until a deployment claims it. Everything between the
+ * rows; `sidebar.nav` is the optional full-height navigation rail at the
+ * column's left edge, and the primary action row is `sidebar.header`, which
+ * carries the New Session capsule until a deployment claims it. Everything between the
  * workspace section header and the list bottom is the `sidebar.workspaces`
  * registrant's (ui-workspace), and the foot is the `sidebar.settings`
  * registrant's (ui-settings), followed by optional footer actions in
@@ -64,6 +65,21 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       hookContext: SidebarSectionHookContext
       inject: SidebarSectionInjected
     }
+    /**
+     * The deployment's app-level navigation rail, drawn as a full-height strip
+     * at the column's left edge. Declared by this package's 'sidebar' entry;
+     * without an occupant the shell draws no rail and the column reads as it
+     * always has.
+     *
+     * Claiming this seat moves the shell's own chrome into the rail: the brand
+     * row and the content column's footer are not rendered, the collapse
+     * control lives at the rail's bottom above the footer seats, and
+     * `sidebar.settings` / `sidebar.footer.action` render there with
+     * `wide: false`. The rail keeps its width from
+     * `--dsh-sidebar-nav-width` (default 64px) and fills the whole collapsed
+     * column, so a collapsed column reads as the rail alone.
+     */
+    'sidebar.nav': { kind: 'single'; scope: 'root'; owner: SidebarNavOwnerProps }
     /**
      * The column's primary action row, between the brand row and the browsing
      * region. Declared by this package's 'sidebar' entry; the shell fills it
@@ -185,6 +201,19 @@ export interface SidebarSectionInjected {
 }
 
 /**
+ * Owner share of the navigation rail. The occupant draws only the navigation;
+ * the shell keeps the collapse control and the footer seats in the same strip.
+ */
+export interface SidebarNavOwnerProps {
+  /** Whether the column renders wide content (false = 56px rail). */
+  wide: boolean
+  /** Whether the column is collapsed, including the crossfade window. */
+  collapsed: boolean
+  /** Toggle the column through the layout service. */
+  toggleSidebar: () => void
+}
+
+/**
  * Owner share of the primary action row. The occupant renders its own
  * controls; the shell only reports the column state it is drawn in.
  */
@@ -243,6 +272,8 @@ export type SidebarRootInjected = {
     entryPins: ObservableSnapshot<readonly string[]>
     /** Whether `sidebar.panellist.actions` has registrations. */
     entryActions: ObservableSnapshot<boolean>
+    /** Whether `sidebar.nav` has an occupant, which composes the rail. */
+    nav: ObservableSnapshot<boolean>
   }
 }
 
@@ -258,6 +289,7 @@ export type SidebarRootComponentProps =
     | 'sidebar.brand.name'
     | 'sidebar.toggle.badge'
     | 'sidebar.panellist.actions'
+    | 'sidebar.nav'
     | 'sidebar.header'
     | 'sidebar.workspaces'
     | 'sidebar.settings'

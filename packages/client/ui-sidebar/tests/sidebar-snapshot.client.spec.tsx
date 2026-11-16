@@ -54,6 +54,18 @@ async function bench(options: { locale?: 'en' } = {}) {
 }
 
 describe('sidebar shell snapshots', () => {
+  it('renders the column as a navigation rail plus content when the rail is claimed', async () => {
+    const { runtime } = await bench()
+    // A deployment claims the rail: the shell keeps the collapse control and
+    // the footer seats in the strip and drops its brand row from the content.
+    runtime.ctx.effect(() => runtime.ctx.slots.register(
+      { name: 'sidebar.nav' },
+      () => <nav aria-label="rail"><button type="button">Bot</button></nav>,
+    ), 'spec: rail occupant')
+    const slot = runtime.renderSlot('sidebar', { collapsed: false, width: 300, drawer: false })
+    expect(slot.container).toMatchSnapshot('rail composed')
+  })
+
   it('renders the expanded column in the default locale (zh, no setLocale)', async () => {
     const { runtime } = await bench()
     const slot = runtime.renderSlot('sidebar', { collapsed: false, width: 300, drawer: false })

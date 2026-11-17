@@ -13,6 +13,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Bot, Project, Task } from '@ea/shared'
+import { libraryPromptSection, routinePromptSection } from './bot-context.ts'
 import type {
   AgentHandleLike,
   AgentLike,
@@ -154,6 +155,8 @@ export class AgentOrchestrator {
       `岗位：${bot.role}`,
       '',
       bot.persona,
+      libraryPromptSection(bot),
+      routinePromptSection(bot),
       '',
       '## 运行规则',
       '- 不要伪造工具结果、文件内容或外部系统回执。',

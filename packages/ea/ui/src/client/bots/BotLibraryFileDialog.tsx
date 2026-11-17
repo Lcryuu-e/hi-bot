@@ -83,7 +83,7 @@ export function BotLibraryFileDialog({
     <Modal
       open={open}
       title={file === undefined ? '新增资料' : '编辑资料'}
-      subtitle="修改会立即保存到当前 Bot。"
+      subtitle="保存后对新会话生效。"
       onClose={onClose}
       width={560}
       footer={(

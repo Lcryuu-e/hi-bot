@@ -232,7 +232,7 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
               {grouped[group].length === 0 ? <div className="ea-bot-muted">暂无</div> : null}
             </div>
           ))}
-          <p className="ea-bot-footnote">资料库文档可编辑，保存后同步到当前 Bot。</p>
+          <p className="ea-bot-footnote">资料库文档可编辑，保存后对新会话生效。</p>
         </div>
       )}
     </div>

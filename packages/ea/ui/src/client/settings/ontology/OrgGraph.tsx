@@ -220,6 +220,8 @@ export function OrgGraph({ domain }: { domain: string }): ReactNode {
       teams.refresh()
       employees.refresh()
       setMode(undefined)
+      setEditingDept(undefined)
+      setEditingEmployee(undefined)
     }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => setBusy(false))
   }
@@ -326,9 +328,10 @@ function DepartmentDialog({ open, initial, busy, teams, employees, onClose, onSa
       id: editing ? String(initial.id) : makeId('dept'),
       data: {
         name: name.trim(),
-        ...(parentId === '' ? {} : { parentId }),
-        ...(leadId === '' ? {} : { leadId }),
-        ...(focus.trim() === '' ? {} : { focus: focus.trim() }),
+        // Empty refs become null so clearing a select on edit removes the link.
+        parentId: parentId === '' ? null : parentId,
+        leadId: leadId === '' ? null : leadId,
+        focus: focus.trim(),
       },
     })
   }
@@ -371,11 +374,11 @@ function EmployeeDialog({ open, initial, busy, teams, employees, onClose, onSave
       id: editing ? String(initial.id) : makeId('emp'),
       data: {
         name: name.trim(),
-        ...(title.trim() === '' ? {} : { title: title.trim() }),
-        ...(responsibilities.trim() === '' ? {} : { responsibilities: responsibilities.trim() }),
-        ...(email.trim() === '' ? {} : { email: email.trim() }),
-        ...(teamId === '' ? {} : { teamId }),
-        ...(managerId === '' ? {} : { managerId }),
+        title: title.trim(),
+        responsibilities: responsibilities.trim(),
+        email: email.trim(),
+        teamId: teamId === '' ? null : teamId,
+        managerId: managerId === '' ? null : managerId,
         status: active ? 'active' : 'left',
       },
     })

@@ -182,18 +182,22 @@ objects:
           - left
         description: 在职状态。
   - id: Team
-    label: 团队
-    description: 按职能组织的成员集合。
+    label: 部门
+    description: 按职能组织的部门；可通过 parentId 形成层级。
     projectScoped: false
     properties:
       - name: name
         type: string
         required: true
-        description: 团队名称。
+        description: 部门名称。
       - name: leadId
         type: ref
         ref: Employee
-        description: 团队负责人。
+        description: 部门负责人。
+      - name: parentId
+        type: ref
+        ref: Team
+        description: 上级部门。
       - name: focus
         type: string
-        description: 团队职责范围。
+        description: 部门职责范围。

@@ -33,6 +33,12 @@ relations:
     to: Approval
     cardinality: one-to-many
     inverseField: deliverableId
+  - id: department_parent
+    label: 上级部门
+    from: Team
+    to: Team
+    cardinality: many-to-one
+    field: parentId
   - id: team_members
     label: 团队成员
     from: Team

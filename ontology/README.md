@@ -54,5 +54,8 @@ ontology/domains/<domain>/
 
 - `Project` / `Task` / `Deliverable` / `Approval` 只作为示例对象，EA 的项目数据不会
   写入本体（避免双写）；需要项目事实时查询项目 API。
+- 组织架构：`Team`（界面上显示为**部门**）通过 `parentId` 形成层级，员工用 `teamId` 归属部门、
+  `managerId` 指向直属上级。设置 › 本体 › 数据 里以关系图展示部门/员工，并提供「＋部门」「＋员工」
+  快速录入与「下载导入模板」；模板用同样的 `type/id/data` 结构，可直接走实例导入接口。
 - 多用户权限、跨项目关系图不在本轮范围；`policies.yaml` 的 deny 规则仍然优先，
   Bot 的审批策略只能调整"需要审批的风险下限"。

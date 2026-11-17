@@ -7,6 +7,7 @@ import type { OntologyInstanceImportRecord, OntologyInstanceImportResult } from 
 import { ontologyApi } from '../api.ts'
 import { ErrorBanner, Field, Section, Select } from '../components.tsx'
 import { invalidate, useApiData } from '../data.ts'
+import { OrgGraph } from './ontology/OrgGraph.tsx'
 
 interface SchemaObject {
   id?: string
@@ -75,7 +76,9 @@ export function OntologyData({ domain }: { domain: string }): ReactNode {
 
   return (
     <div className="ea-settings-section">
-      <Section title="对象类型">
+      <OrgGraph domain={domain} />
+
+      <Section title="其他对象">
         <div className="ea-form-grid">
           <Field label="类型">
             <Select value={activeType} onChange={setType} options={types} disabled={types.length === 0} />
@@ -91,8 +94,13 @@ export function OntologyData({ domain }: { domain: string }): ReactNode {
             </thead>
             <tbody>
               {(instances.data ?? []).map((row, index) => {
-                const record = row as { id?: string; type?: string; data?: Record<string, unknown> }
-                const flat = record.data ?? {}
+                const record = row as { id?: string; type?: string; data?: Record<string, unknown>; [key: string]: unknown }
+                const flat: Record<string, unknown> = {}
+                for (const [key, value] of Object.entries(record)) {
+                  if (key === 'id' || key === 'type' || key === 'projectId' || key === 'createdAt' || key === 'updatedAt' || key === 'deleted' || key === 'data') continue
+                  flat[key] = value
+                }
+                Object.assign(flat, record.data ?? {})
                 const name = String(flat.name ?? flat.title ?? '—')
                 const detail = Object.entries(flat).filter(([key]) => key !== 'name' && key !== 'title').slice(0, 4).map(([key, value]) => `${key}: ${String(value)}`).join(' · ')
                 return (

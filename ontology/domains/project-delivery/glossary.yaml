@@ -32,9 +32,9 @@ terms:
       - 同事
     definition: 公司成员，可关联团队、上级与负责的客户。
     object: Employee
-  - term: 团队
+  - term: 部门
     aliases:
       - Team
-      - 部门
-    definition: 按职能组织的成员集合，有明确的负责人。
+      - 团队
+    definition: 按职能组织的部门，可有上级部门与负责人；员工通过 teamId 归属。
     object: Team

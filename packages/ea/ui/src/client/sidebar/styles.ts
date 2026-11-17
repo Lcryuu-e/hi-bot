@@ -157,32 +157,40 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
 }
 .ea-tile-active .ea-tile-label { color: var(--dsw-alias-label-primary, #14181d); }
 
-/* Flat Bot mark: middle card square, the others circular. The eyes rest
-   toward the upper right and turn to face the viewer on hover/focus. */
-.ea-bot-avatar { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; }
+/* Shaded Bot volume: middle card square, the others spheres. The eyes sit on
+   the surface and follow the pointer; they rest up-right when idle. */
+.ea-bot-avatar {
+  position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden;
+  background:
+    radial-gradient(circle at 30% 23%, rgb(255 255 255 / 0.38), transparent 42%),
+    radial-gradient(circle at 34% 28%,
+      color-mix(in srgb, var(--ea-avatar-color) 84%, white),
+      var(--ea-avatar-color) 54%,
+      color-mix(in srgb, var(--ea-avatar-color) 72%, black));
+  box-shadow: inset -7px -9px 16px rgb(0 0 0 / 0.24), inset 7px 9px 16px rgb(255 255 255 / 0.1);
+}
 .ea-bot-avatar-circle { border-radius: 50%; corner-shape: round; }
 .ea-bot-avatar-square { border-radius: 26%; }
 .ea-bot-avatar-eyes {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 13%;
-  transform: translate(14%, -14%);
-  transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform: translate(var(--gaze-x, 16%), var(--gaze-y, -15%));
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
 }
 .ea-bot-avatar-eye {
-  width: 10%; height: 28%; border-radius: 999px; background: rgb(8 18 32 / 0.58);
-  transform: rotate(18deg);
-  transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  width: 11%; height: 30%; border-radius: 999px; background: rgb(8 18 32 / 0.6);
+  box-shadow: inset 0 -1px 1px rgb(255 255 255 / 0.14);
+  transform: rotate(var(--eye-tilt, 20deg)) scaleY(var(--eye-scale, 1));
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.ea-bot-avatar-eye:nth-child(2) { transform: rotate(16deg) scale(0.86); }
-.ea-tile:hover .ea-bot-avatar-eyes, .ea-tile:focus-visible .ea-bot-avatar-eyes { transform: translate(0, 0); }
-.ea-tile:hover .ea-bot-avatar-eye, .ea-tile:focus-visible .ea-bot-avatar-eye { transform: rotate(0deg) scale(1); }
+.ea-bot-avatar-eye:nth-child(2) {
+  transform: rotate(calc(var(--eye-tilt, 20deg) - 2deg)) scale(calc(var(--eye-scale, 1) * 0.86));
+}
 
 .ea-side-row { padding: 8px; }
 .ea-side-row-title { font-size: 13.5px; }
 
 @media (prefers-reduced-motion: reduce) {
   .ea-bot-avatar-eyes, .ea-bot-avatar-eye, .ea-tile { transition: none; }
-  .ea-tile:hover .ea-bot-avatar-eyes, .ea-tile:focus-visible .ea-bot-avatar-eyes { transform: translate(14%, -14%); }
-  .ea-tile:hover .ea-bot-avatar-eye, .ea-tile:focus-visible .ea-bot-avatar-eye { transform: rotate(18deg); }
-  .ea-tile:hover .ea-bot-avatar-eye:nth-child(2), .ea-tile:focus-visible .ea-bot-avatar-eye:nth-child(2) { transform: rotate(16deg) scale(0.86); }
 }
 `

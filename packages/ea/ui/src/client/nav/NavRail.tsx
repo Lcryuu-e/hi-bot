@@ -1,15 +1,18 @@
 /**
  * The product's app-level navigation rail.
  *
- * The left column leads with this strip: Bot, projects, and the board. It is
- * the entry for every top-level surface, so the project pane no longer needs a
- * back control and the Bot pane does not spend a row on a project launcher.
- * The shell keeps the collapse control and the account/settings seats in the
- * same strip; this occupant draws only the navigation.
+ * The left column leads with this strip: brand mark, Bot, projects, and the
+ * board. It is the entry for every top-level surface, so the project pane no
+ * longer needs a back control and the Bot pane does not spend a row on a
+ * project launcher. The shell keeps the collapse control and the account/
+ * settings seats in the same strip; this occupant draws the brand and the
+ * navigation. Labels stay visible in the collapsed rail to match the product
+ * design.
  * @module @deepseek-ai/dsh-ea-ui/client/nav/NavRail
  */
 
 import type { ReactNode } from 'react'
+import { FishLogo } from '@deepseek-ai/dsh-client-ui-primitives'
 import { BoardIcon, BotsIcon, ProjectsIcon } from '../icons.tsx'
 
 /** Owner share the sidebar shell passes to the rail. */
@@ -34,12 +37,11 @@ export interface EaNavRailInjected {
   readonly onBoard: () => void
 }
 
-/** One rail entry: a glyph over its label when wide, the glyph alone when collapsed. */
-function NavItem({ label, icon, active, wide, onClick }: {
+/** One rail entry: a glyph over its label. */
+function NavItem({ label, icon, active, onClick }: {
   label: string
   icon: ReactNode
   active: boolean
-  wide: boolean
   onClick: () => void
 }): ReactNode {
   return (
@@ -47,12 +49,10 @@ function NavItem({ label, icon, active, wide, onClick }: {
       type="button"
       className={active ? 'ea-nav-item ea-nav-item-active' : 'ea-nav-item'}
       aria-current={active ? 'page' : undefined}
-      aria-label={wide ? undefined : label}
-      title={wide ? undefined : label}
       onClick={onClick}
     >
       {icon}
-      {wide ? <span className="ea-nav-label">{label}</span> : null}
+      <span className="ea-nav-label">{label}</span>
     </button>
   )
 }
@@ -63,31 +63,30 @@ function NavItem({ label, icon, active, wide, onClick }: {
  * @returns the rail element.
  */
 export function NavRail(props: EaNavRailOwnerProps & EaNavRailInjected): ReactNode {
-  const { wide } = props
-  const iconSize = wide ? 22 : 20
+  const iconSize = 21
   return (
-    <nav className={wide ? 'ea-nav' : 'ea-nav ea-nav-compact'} aria-label="主导航">
-      <NavItem
-        label="Bot"
-        icon={<BotsIcon size={iconSize} />}
-        active={props.mode === 'home'}
-        wide={wide}
-        onClick={props.onHome}
-      />
-      <NavItem
-        label="项目"
-        icon={<ProjectsIcon size={iconSize} />}
-        active={props.mode === 'projects'}
-        wide={wide}
-        onClick={props.onProjects}
-      />
-      <NavItem
-        label="看板"
-        icon={<BoardIcon size={iconSize} />}
-        active={props.mode === 'board'}
-        wide={wide}
-        onClick={props.onBoard}
-      />
-    </nav>
+    <div className={props.wide ? 'ea-nav-rail' : 'ea-nav-rail ea-nav-rail-compact'}>
+      <span className="ea-rail-brand" aria-hidden="true"><FishLogo size={18} /></span>
+      <nav className="ea-nav" aria-label="主导航">
+        <NavItem
+          label="Bot"
+          icon={<BotsIcon size={iconSize} />}
+          active={props.mode === 'home'}
+          onClick={props.onHome}
+        />
+        <NavItem
+          label="项目"
+          icon={<ProjectsIcon size={iconSize} />}
+          active={props.mode === 'projects'}
+          onClick={props.onProjects}
+        />
+        <NavItem
+          label="看板"
+          icon={<BoardIcon size={iconSize} />}
+          active={props.mode === 'board'}
+          onClick={props.onBoard}
+        />
+      </nav>
+    </div>
   )
 }

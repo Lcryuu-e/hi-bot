@@ -46,6 +46,9 @@
   width: var(--dsh-sidebar-nav-width, 64px);
   min-height: 0;
   padding: 8px 0 10px;
+  /* Product rail tint; the wide content keeps the column fill. Transparent by
+     default so the native shell is unchanged without an occupant override. */
+  background: var(--dsh-sidebar-rail-fill, transparent);
 }
 
 /* Top air above the rail's first entry, plus clearance for the macOS traffic

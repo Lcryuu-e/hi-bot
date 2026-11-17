@@ -12,7 +12,8 @@
  * - the `ea-handoff` Chat node inside the native flow,
  * - the Session-header status, Bot stack, composer hint and header menu rows.
  */
-import React, { useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import React, { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import type { Bot, WorkspaceDefaults } from '@ea/shared'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 // Declares `ctx.contextMenus` on the client Context (the context-menu plugin owns the service).
@@ -53,7 +54,8 @@ import { GeneralDefaults } from './settings/GeneralDefaults.tsx'
 import { DshProvider, invalidate, useApiData } from './data.tsx'
 import { ToastProvider } from './toast.tsx'
 import { ErrorBoundary } from './components.tsx'
-import { approvalsApi, botsApi, projectsApi } from './api.ts'
+import { approvalsApi, botsApi, projectsApi, settingsApi } from './api.ts'
+import { BotCreateDialog } from './bots/BotCreateDialog.tsx'
 import { openSession } from './dsh-client.ts'
 import { createShellStore, type ShellStore } from './state.ts'
 import { createLinkIndex, type LinkIndex } from './session/links.ts'
@@ -281,24 +283,42 @@ function installSidebar(ctx: ClientContext, shell: ShellStore, links: LinkIndex)
 /** The primary action row, bound to the shell selection. */
 function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
   shell: ShellStore
+  openBot: (botId: string) => void
   onOpenApprovals: () => void
   onProjectCreated: () => void
 }): ReactNode {
   const state = useSyncExternalStore(props.shell.subscribe, props.shell.getSnapshot, props.shell.getSnapshot)
+  const [createOpen, setCreateOpen] = useState(false)
   const approvals = useApiData('ea:approvals:pending', () => approvalsApi.list({ status: 'pending' }), {
     cacheMs: 5_000,
     pollMs: 20_000,
   })
+  const bots = useApiData<Bot[]>('ea:bots', botsApi.list, { cacheMs: 8_000, pollMs: 20_000 })
+  const defaults = useApiData<WorkspaceDefaults>('ea:settings:defaults', settingsApi.defaults, { cacheMs: 30_000 })
   return (
-    <SidebarHeader
-      wide={props.wide}
-      collapsed={props.collapsed}
-      canStartSession={props.canStartSession}
-      mode={state.mode}
-      inboxCount={approvals.data?.length ?? 0}
-      onOpenApprovals={props.onOpenApprovals}
-      onProjectCreated={() => { props.onProjectCreated() }}
-    />
+    <>
+      <SidebarHeader
+        wide={props.wide}
+        collapsed={props.collapsed}
+        canStartSession={props.canStartSession}
+        mode={state.mode}
+        inboxCount={approvals.data?.length ?? 0}
+        onOpenApprovals={props.onOpenApprovals}
+        onCreateBot={() => { setCreateOpen(true) }}
+        onProjectCreated={() => { props.onProjectCreated() }}
+      />
+      <BotCreateDialog
+        open={createOpen}
+        bots={bots.data ?? []}
+        defaults={defaults.data}
+        onClose={() => { setCreateOpen(false) }}
+        onCreated={(bot) => {
+          setCreateOpen(false)
+          invalidate('ea:bots')
+          props.openBot(bot.id)
+        }}
+      />
+    </>
   )
 }
 
@@ -310,6 +330,7 @@ function installHeader(ctx: ClientContext, shell: ShellStore): void {
       <HeaderSeat
         {...props}
         shell={shell}
+        openBot={makeBotOpener(ctx, shell)}
         onOpenApprovals={() => { ctx.layout.selectPanel(APPROVALS_PANEL as never) }}
         onProjectCreated={() => { invalidate('ea:projects') }}
       />
@@ -366,10 +387,12 @@ function installNav(ctx: ClientContext, shell: ShellStore): void {
  * Clicking the chrome avatar shows the Bot, clicking it again collapses the
  * panel; any other tab keeps the panel, exactly as the native tabs behave.
  */
-function makeBotDetailToggle(ctx: ClientContext, links: LinkIndex): (botId: string) => void {
-  return (botId) => {
+function makeBotDetailToggle(ctx: ClientContext, links: LinkIndex): (botId: string, sessionId: string) => void {
+  return (botId, sessionId) => {
     const rightbar = ctx.sidebarRight
-    const showing = rightbar.isExpanded() && rightbar.active()?.kind === BOT_TAB_KIND
+    const showing = rightbar.isExpanded()
+      && rightbar.active()?.kind === BOT_TAB_KIND
+      && rightbar.mounted.getSnapshot() === sessionId
     if (showing) {
       rightbar.toggleExpanded()
       return
@@ -381,67 +404,36 @@ function makeBotDetailToggle(ctx: ClientContext, links: LinkIndex): (botId: stri
 }
 
 /**
- * Give the right panel a visible default on Bot conversations.
- *
- * The product design shows the panel open beside a Bot conversation, and the
- * Bot avatar lives in that panel's chrome. This expands the panel once per
- * Session per page load and never touches the active tab, so the native tabs
- * keep their own behavior and a user who collapses the panel is not fought.
+ * The Bot entry in the conversation header's leading seat, pinned to the same
+ * top-right row as the native right-panel toggle. It renders on blank Session
+ * headers too, so a Bot without a conversation still has its detail one click
+ * away. The panel's own chrome no longer carries this entry.
  */
-function installBotPanelPresence(ctx: ClientContext, links: LinkIndex): void {
-  ctx.effect(() => {
-    // The Session is on screen before the panel seat mints its store, so the
-    // first request can arrive too early; retry inside a bounded window.
-    const CLOSE_ATTEMPTS = 20
-    const RETRY_MS = 150
-    const seen = new Set<string>()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let attempts = 0
-    const expand = (sessionId: string): void => {
-      if (seen.has(sessionId)) return
-      try {
-        if (!ctx.sidebarRight.isExpanded()) ctx.sidebarRight.toggleExpanded()
-        seen.add(sessionId)
-      } catch {
-        if (attempts >= CLOSE_ATTEMPTS) {
-          seen.add(sessionId)
-          return
-        }
-        attempts += 1
-        timer = setTimeout(() => { expand(sessionId) }, RETRY_MS)
-      }
-    }
-    const sync = (): void => {
-      const sessionId = ctx.sidebarRight.mounted.getSnapshot()
-      if (sessionId === undefined || seen.has(sessionId)) return
-      if (links.find(sessionId) === undefined) return
-      if (timer !== undefined) clearTimeout(timer)
-      timer = undefined
-      attempts = 0
-      expand(sessionId)
-    }
-    const stopMounted = ctx.sidebarRight.mounted.subscribe(sync)
-    const stopLinks = links.subscribe(sync)
-    sync()
-    return () => {
-      if (timer !== undefined) clearTimeout(timer)
-      stopMounted()
-      stopLinks()
-    }
-  }, 'ea-ui: right panel presence')
+function HeaderBotEntry({ shell, links, onToggle }: {
+  shell: ShellStore
+  links: LinkIndex
+  onToggle: (botId: string, sessionId: string) => void
+}): ReactNode {
+  const state = useSyncExternalStore(shell.subscribe, shell.getSnapshot, shell.getSnapshot)
+  const rows = useSyncExternalStore(links.subscribe, links.getSnapshot, links.getSnapshot)
+  const sessionId = state.sessionId
+  if (sessionId === undefined) return null
+  const row = rows.find(candidate => candidate.sessionId === sessionId)
+  if (row === undefined || row.kind !== 'personal') return null
+  const botId = row.botId
+  return (
+    <span className="ea-header-bot-slot">
+      <BotChromeButton sessionId={sessionId} onToggle={onToggle} />
+    </span>
+  )
 }
 
-/** Register the Bot avatar that leads the right panel's chrome strip. */
-function installBotChrome(ctx: ClientContext, links: LinkIndex): void {
+function installBotHeaderEntry(ctx: ClientContext, shell: ShellStore, links: LinkIndex): void {
   const toggle = makeBotDetailToggle(ctx, links)
-  ctx.effect(() => ctx.slots.inject('sidebar.right.chrome', () => ctx.slots.register(
-    { name: 'sidebar.right.chrome', id: 'ea-bot-avatar' },
-    (props: { sessionId?: string }) => (
-      props.sessionId === undefined
-        ? null
-        : <BotChromeButton sessionId={props.sessionId} onToggle={toggle} />
-    ),
-  )), 'ea-ui: bot chrome entry')
+  ctx.effect(() => ctx.slots.inject('conversation.header.leading', () => ctx.slots.register(
+    { name: 'conversation.header.leading' },
+    () => <HeaderBotEntry shell={shell} links={links} onToggle={toggle} />,
+  )), 'ea-ui: bot header entry')
 }
 
 /**
@@ -457,6 +449,11 @@ function SessionSync({ sessionId, shell, links }: {
   links: LinkIndex
 }): null {
   const rows = useSyncExternalStore(links.subscribe, links.getSnapshot, links.getSnapshot)
+  useEffect(() => {
+    // A Session opened for a Bot that was not in the index yet must resolve its
+    // header entry without waiting for the 20s poll.
+    links.refresh()
+  }, [sessionId, links])
   useEffect(() => {
     const projectId = rows.find(row => row.sessionId === sessionId)?.projectId ?? undefined
     shell.setSession(sessionId)
@@ -495,8 +492,7 @@ export function apply(ctx: ClientContext): void {
   installSidebar(ctx, shell, links)
   installHeader(ctx, shell)
   installNav(ctx, shell)
-  installBotChrome(ctx, links)
-  installBotPanelPresence(ctx, links)
+  installBotHeaderEntry(ctx, shell, links)
   installHomeEntry(ctx, shell)
   installSettings(ctx)
   ctx.effect(() => {

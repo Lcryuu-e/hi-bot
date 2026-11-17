@@ -1,14 +1,22 @@
 /** Bot profile panel styles: theme-token driven for light and dark shells. */
 
 export const botPanelStyles = String.raw`
-/* The Bot avatar entry in the right panel's chrome strip. */
-.ea-chrome-bot {
+/* Fixed entry in the conversation header's leading seat: same top row as the
+   native right-panel toggle, and only while that panel is collapsed. */
+.ea-header-bot-slot {
+  position: fixed; top: calc(var(--dsh-frame-chrome-top, 0px) + 11px); right: 76px; z-index: 40;
+  display: none; align-items: center; justify-content: center;
+}
+[data-rightbar-collapsed] .ea-header-bot-slot { display: inline-flex; }
+
+/* The Bot avatar entry in the Session header, beside the right-panel toggle. */
+.ea-header-bot {
   display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; padding: 0; border: none; border-radius: 50%; corner-shape: round;
   background: transparent; cursor: pointer;
 }
-.ea-chrome-bot:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.14)); }
-.ea-chrome-bot:focus-visible {
+.ea-header-bot:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.14)); }
+.ea-header-bot:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #2ee59d));
   outline-offset: -2px;
 }

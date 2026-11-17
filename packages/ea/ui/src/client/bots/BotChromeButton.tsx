@@ -1,10 +1,9 @@
 /**
- * The Bot avatar in the right panel's chrome.
+ * The Bot avatar in the Session header's utilities.
  *
- * The native right Sidebar keeps its own tabs and behavior; the Bot detail is
- * reachable from this strip, one click away, without ever taking the panel over
- * on its own. Clicking the avatar shows the Bot detail tab (or hides it again
- * when it is already the visible tab).
+ * It sits beside the native right-panel toggle and stays visible while that
+ * panel is closed. Clicking the avatar shows the Bot detail tab (or hides the
+ * panel again when the Bot tab is already visible).
  * @module @deepseek-ai/dsh-ea-ui/client/bots/BotChromeButton
  */
 
@@ -26,8 +25,8 @@ interface SessionLink {
 export interface BotChromeButtonProps {
   /** On-screen Session whose Bot the avatar names. */
   readonly sessionId: string
-  /** Show or hide the Bot detail tab for that Session. */
-  readonly onToggle: (botId: string) => void
+  /** Show/hide the Bot detail tab for the Session on screen. */
+  readonly onToggle: (botId: string, sessionId: string) => void
 }
 
 /** Fallback fill for a Bot without its own color. */
@@ -51,10 +50,10 @@ export function BotChromeButton({ sessionId, onToggle }: BotChromeButtonProps): 
   return (
     <button
       type="button"
-      className="ea-chrome-bot"
+      className="ea-header-bot"
       aria-label={`${name} 详情`}
       title={bot === undefined ? name : `${name} · ${bot.role}`}
-      onClick={() => { onToggle(botId) }}
+      onClick={() => { onToggle(botId, sessionId) }}
     >
       <BotGlyph color={bot?.avatarColor ?? DEFAULT_COLOR} size={22} />
     </button>

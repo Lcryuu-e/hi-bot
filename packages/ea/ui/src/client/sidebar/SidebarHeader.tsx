@@ -31,6 +31,8 @@ export interface EaSidebarHeaderInjected {
   readonly inboxCount: number
   /** Show pending approvals. */
   readonly onOpenApprovals: () => void
+  /** Open the new-Bot dialog. */
+  readonly onCreateBot: () => void
   /** Called once a new project exists, so the caller can refresh what it lists. */
   readonly onProjectCreated: (project: Project) => void
 }
@@ -55,8 +57,17 @@ export function SidebarHeader(props: EaSidebarHeaderOwnerProps & EaSidebarHeader
           aria-label="收件箱"
           title="收件箱"
         >
-          <InboxIcon size={16} />
+          <InboxIcon size={18} />
           {props.inboxCount > 0 ? <span className="ea-head-badge">{props.inboxCount}</span> : null}
+        </button>
+        <button
+          type="button"
+          className="ea-head-icon"
+          onClick={props.onCreateBot}
+          aria-label="新建 Bot"
+          title="新建 Bot"
+        >
+          <PlusIcon size={18} />
         </button>
       </div>
     )

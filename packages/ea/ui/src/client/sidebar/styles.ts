@@ -157,52 +157,14 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
 }
 .ea-tile-active .ea-tile-label { color: var(--dsw-alias-label-primary, #14181d); }
 
-/* Flat Bot surface: the middle card is a tilted squircle, the sides spheres.
-   The eye layer sits on the surface and follows the pointer in perspective. */
-.ea-bot-avatar {
-  position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden;
-  background:
-    radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.16), transparent 44%),
-    var(--ea-avatar-color);
-  box-shadow: inset 0 -8px 14px rgb(0 0 0 / 0.1);
-  perspective: 240px;
-}
-.ea-bot-avatar-circle { border-radius: 50%; corner-shape: round; }
-.ea-bot-avatar-square {
-  border-radius: 26%;
-  transform: rotate(-10deg);
-  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.ea-tile:hover .ea-bot-avatar-square, .ea-tile:focus-visible .ea-bot-avatar-square { transform: rotate(0deg); }
-.ea-bot-avatar-eyes {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12%;
-  transform-style: preserve-3d;
-  transform:
-    translate3d(var(--gaze-x, 18%), var(--gaze-y, -16%), var(--gaze-z, 0px))
-    rotateY(var(--gaze-ry, 0deg)) rotateX(var(--gaze-rx, 0deg))
-    rotate(var(--eye-frame-rotate, 0deg));
-  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
-}
-.ea-bot-avatar-eye {
-  width: calc(var(--ea-avatar-size, 60px) * 0.135);
-  height: calc(var(--ea-avatar-size, 60px) * 0.29);
-  flex: none; border-radius: 50%;
-  background: rgb(8 18 32 / 0.62);
-  box-shadow: inset 0 -2px 3px rgb(255 255 255 / 0.12), inset 0 1px 2px rgb(0 0 0 / 0.18);
-  transform: rotate(var(--eye-tilt, 35deg)) scaleY(var(--eye-scale, 1));
-  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-/* Sphere foreshortening: the eye nearer the rim reads narrower, same length. */
-.ea-bot-avatar-circle .ea-bot-avatar-eye:nth-child(2) {
-  transform: rotate(var(--eye-tilt, 35deg)) scaleX(0.66) scaleY(var(--eye-scale, 1));
-}
+/* Grok Bot mark: a solid SVG silhouette with the eyes cut out as holes.
+   The middle card is the same rounded square, turned -10 degrees. */
+.ea-bot-avatar { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; }
+.ea-bot-avatar svg { display: block; overflow: visible; }
+.ea-bot-avatar-square { transform: rotate(-10deg); }
 
 .ea-side-row { padding: 8px; }
 .ea-side-row-title { font-size: 13.5px; }
 
-@media (prefers-reduced-motion: reduce) {
-  .ea-bot-avatar-square, .ea-bot-avatar-eyes, .ea-bot-avatar-eye, .ea-tile { transition: none; }
-  .ea-tile:hover .ea-bot-avatar-square, .ea-tile:focus-visible .ea-bot-avatar-square { transform: rotate(-10deg); }
-}
+
 `

@@ -9,12 +9,12 @@
  * @module @deepseek-ai/dsh-ea-ui/client/sidebar/EaSidebar
  */
 
-import { useMemo, useState, type PointerEvent, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import type { Bot } from '@ea/shared'
 import { useApiData } from '../data.ts'
 import { botsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
-import { BotAvatar, type BotAvatarGaze } from '../components/BotAvatar.tsx'
+import { BotAvatar } from '../components/BotAvatar.tsx'
 
 /** Owner share passed by the sidebar shell. */
 export interface EaSidebarOwnerProps {
@@ -52,37 +52,22 @@ function botRow(bot: Bot, active: boolean, onOpen: () => void): ReactNode {
   )
 }
 
-/** Resting gaze: up and to the right, matching the card art. */
-const RESTING_GAZE: BotAvatarGaze = { x: 1, y: -1, active: false }
-
-/** One large shortcut card whose eyes follow the pointer across the card. */
+/** One large shortcut card. */
 function BotTile({ bot, active, shape, onOpen }: {
   bot: Bot
   active: boolean
   shape: 'circle' | 'square'
   onOpen: () => void
 }): ReactNode {
-  const [gaze, setGaze] = useState<BotAvatarGaze>(RESTING_GAZE)
-  const track = (event: PointerEvent<HTMLButtonElement>): void => {
-    const avatar = event.currentTarget.querySelector('.ea-bot-avatar')
-    if (avatar === null) return
-    const rect = avatar.getBoundingClientRect()
-    const x = Math.max(-1, Math.min(1, (event.clientX - (rect.x + rect.width / 2)) / (rect.width / 2)))
-    const y = Math.max(-1, Math.min(1, (event.clientY - (rect.y + rect.height / 2)) / (rect.height / 2)))
-    setGaze({ x, y, active: true })
-  }
   return (
     <button
       type="button"
       className={active ? 'ea-tile ea-tile-active' : 'ea-tile'}
       onClick={onOpen}
-      onPointerEnter={track}
-      onPointerMove={track}
-      onPointerLeave={() => { setGaze(RESTING_GAZE) }}
       title={bot.role}
     >
       <span className="ea-tile-face">
-        <BotAvatar color={bot.avatarColor ?? DEFAULT_COLOR} size={60} shape={shape} gaze={gaze} />
+        <BotAvatar color={bot.avatarColor ?? DEFAULT_COLOR} size={60} shape={shape} />
       </span>
       <span className="ea-tile-label">{bot.name}</span>
     </button>

@@ -1,70 +1,58 @@
 /**
- * Large Bot mark for the shortcut cards.
- *
- * The color is flat, and the volume comes from the eye layer moving on a
- * perspective plane: eyes rest at the upper right (or upright on the tilted
- * square), then follow the pointer with foreshortening near the edges.
+ * Bot mark copied from the Grok Bot construction: a solid silhouette with the
+ * eyes cut out as capsule holes. Circles and the rounded square share the same
+ * marking; the square is turned -10 degrees as in the reference composition.
  * @module @deepseek-ai/dsh-ea-ui/client/components/BotAvatar
  */
-import type { CSSProperties, ReactNode } from 'react'
-
-/** Pointer gaze in normalized card coordinates (-1..1). */
-export interface BotAvatarGaze {
-  /** -1 left, 1 right. */
-  readonly x: number
-  /** -1 top, 1 bottom. */
-  readonly y: number
-  /** Whether the pointer is currently over the card. */
-  readonly active: boolean
-}
+import { useId, type ReactNode } from 'react'
 
 /** Props of one large Bot mark. */
 export interface BotAvatarProps {
-  /** Flat front color. */
+  /** Solid silhouette color. */
   readonly color: string
-  /** Square edge in pixels. */
+  /** Rendered wrapper edge in pixels. */
   readonly size: number
   /** Card shape: the middle shortcut is square, the others are circles. */
   readonly shape: 'circle' | 'square'
-  /** Current pointer gaze. */
-  readonly gaze: BotAvatarGaze
   /** Extra class for placement. */
   readonly className?: string
 }
 
+/** SVG source box matching the Grok Bot mark. */
+const VIEWBOX = 192
+
 /**
  * Draw the large Bot mark.
- * @param props - color, size, shape, gaze and placement class.
- * @returns the flat mark with its surface eyes.
+ * @param props - color, size, shape and placement class.
+ * @returns the masked SVG silhouette.
  */
-export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProps): ReactNode {
-  const active = gaze.active
-  const distance = Math.min(1, Math.hypot(gaze.x, gaze.y))
-  const restTilt = shape === 'square' ? 27 : 135
-  const style = {
-    width: size,
-    height: size,
-    '--ea-avatar-color': color,
-    '--ea-avatar-size': `${size}px`,
-    '--gaze-x': `${(gaze.x * 17).toFixed(2)}%`,
-    '--gaze-y': `${(gaze.y * 22).toFixed(2)}%`,
-    '--gaze-z': `${(active ? -distance * distance * size * 0.18 : 0).toFixed(2)}px`,
-    '--gaze-ry': `${active ? gaze.x * 24 : 0}deg`,
-    '--gaze-rx': `${active ? -gaze.y * 16 : 0}deg`,
-    '--eye-tilt': `${(restTilt + (active ? gaze.x * 6 : 0)).toFixed(1)}deg`,
-    '--eye-frame-rotate': `${shape === 'square' && !active ? 10 : 0}deg`,
-    '--eye-scale': '1',
-  } as CSSProperties
+export function BotAvatar({ color, size, shape, className }: BotAvatarProps): ReactNode {
+  const rawId = useId()
+  const maskId = `ea-bot-mask-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`
+  // The Grok mark fills 60% of its 192 box; render the box larger so the body
+  // matches the 60px shortcut size.
+  const box = Math.round(size * 1.533)
+  const eyeRotation = shape === 'square' ? -17 : -35
   return (
     <span
       className={className === undefined ? `ea-bot-avatar ea-bot-avatar-${shape}` : `ea-bot-avatar ea-bot-avatar-${shape} ${className}`}
-      style={style}
+      style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      <span className="ea-bot-avatar-eyes">
-        <span className="ea-bot-avatar-eye" />
-        <span className="ea-bot-avatar-eye" />
-      </span>
+      <svg width={box} height={box} viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`} focusable="false">
+        <defs>
+          <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={VIEWBOX} height={VIEWBOX}>
+            <rect width={VIEWBOX} height={VIEWBOX} fill="#fff" />
+            <g transform={`translate(116 72) rotate(${eyeRotation})`}>
+              <rect x="-23" y="-17" width="16" height="34" rx="8" fill="#000" />
+              <rect x="7" y="-17" width="16" height="34" rx="8" fill="#000" />
+            </g>
+          </mask>
+        </defs>
+        {shape === 'circle'
+          ? <circle cx="96" cy="96" r="58" fill={color} mask={`url(#${maskId})`} />
+          : <rect x="38" y="38" width="116" height="116" rx="30" fill={color} mask={`url(#${maskId})`} />}
+      </svg>
     </span>
   )
 }

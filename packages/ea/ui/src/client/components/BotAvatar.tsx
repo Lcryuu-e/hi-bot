@@ -44,6 +44,7 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
     width: size,
     height: size,
     '--ea-avatar-color': color,
+    '--ea-avatar-size': `${size}px`,
     '--gaze-x': `${(gaze.x * 18).toFixed(2)}%`,
     '--gaze-y': `${(gaze.y * 16).toFixed(2)}%`,
     '--gaze-z': `${(active ? -distance * distance * size * 0.22 : 0).toFixed(2)}px`,

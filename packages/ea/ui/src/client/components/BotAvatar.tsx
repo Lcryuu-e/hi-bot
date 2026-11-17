@@ -47,46 +47,49 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
   const box = Math.round(size * 1.533)
   const eyeRotation = shape === 'square' ? -17 : -35
   const eyeRef = useRef<SVGGElement>(null)
-  const current = useRef({ x: 0, y: 0, scale: 1 })
-  const target = useRef({ x: 0, y: 0, scale: 1 })
+  const current = useRef({ x: EYE_CENTER.x, y: EYE_CENTER.y, rotation: shape === 'square' ? -17 : -35, scale: 1 })
+  const target = useRef({ x: EYE_CENTER.x, y: EYE_CENTER.y, rotation: shape === 'square' ? -17 : -35, scale: 1 })
   const frame = useRef(0)
   const previous = useRef(0)
-  const distance = Math.min(1, Math.hypot(gaze?.x ?? 0, gaze?.y ?? 0))
-  let offsetX = (gaze?.x ?? 0) * 14
-  let offsetY = (gaze?.y ?? 0) * 12
-  const centerX = EYE_CENTER.x + offsetX - 96
-  const centerY = EYE_CENTER.y + offsetY - 96
-  const centerDistance = Math.hypot(centerX, centerY)
-  // Keep the capsule pair inside the 58r silhouette: clamp the pair center to
-  // 30.5r, leaving room for the 18.8r hole corner and its edge easing.
-  if (centerDistance > 31) {
-    const k = 31 / centerDistance
-    offsetX = 96 + centerX * k - EYE_CENTER.x
-    offsetY = 96 + centerY * k - EYE_CENTER.y
-  }
-  target.current = {
-    x: offsetX,
-    y: offsetY,
-    scale: 1 - distance * 0.12,
-  }
+  const active = gaze !== undefined
+  const gx = gaze?.x ?? 0
+  const gy = gaze?.y ?? 0
+  const distance = Math.min(1, Math.hypot(gx, gy))
+  // Idle: the mark rests up-right at its natural angle. Pointer: slide to the
+  // front (body center) and turn upright, then drift on the sphere with the
+  // pointer; the eased path supplies the in-between frames.
+  target.current = active
+    ? {
+      x: 96 + (gx * 16),
+      y: 96 + (gy * 14),
+      rotation: gx * 10,
+      scale: 1 - distance * 0.18,
+    }
+    : {
+      x: EYE_CENTER.x,
+      y: EYE_CENTER.y,
+      rotation: shape === 'square' ? -17 : -35,
+      scale: 1,
+    }
   useEffect(() => {
     const apply = (): void => {
       const eye = eyeRef.current
       if (eye === null) return
-      const { x, y, scale } = current.current
-      eye.setAttribute('transform', `translate(${EYE_CENTER.x + x} ${EYE_CENTER.y + y}) rotate(${eyeRotation}) scale(${scale})`)
+      const { x, y, rotation, scale } = current.current
+      eye.setAttribute('transform', `translate(${x} ${y}) rotate(${rotation}) scale(${scale})`)
     }
     const tick = (now: number): void => {
       const delta = Math.min(64, now - previous.current)
       previous.current = now
-      const k = 1 - Math.exp(-delta / 85)
+      const k = 1 - Math.exp(-delta / 130)
       const c = current.current
       const goal = target.current
       c.x += (goal.x - c.x) * k
       c.y += (goal.y - c.y) * k
+      c.rotation += (goal.rotation - c.rotation) * k
       c.scale += (goal.scale - c.scale) * k
       apply()
-      if (Math.abs(goal.x - c.x) + Math.abs(goal.y - c.y) + Math.abs(goal.scale - c.scale) > 0.002) {
+      if (Math.abs(goal.x - c.x) + Math.abs(goal.y - c.y) + Math.abs(goal.rotation - c.rotation) + Math.abs(goal.scale - c.scale) > 0.002) {
         frame.current = requestAnimationFrame(tick)
       } else {
         frame.current = 0
@@ -101,7 +104,7 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
       cancelAnimationFrame(frame.current)
       frame.current = 0
     }
-  }, [gaze?.x, gaze?.y, eyeRotation])
+  }, [gaze?.x, gaze?.y, active, eyeRotation, shape])
   return (
     <span
       className={className === undefined ? `ea-bot-avatar ea-bot-avatar-${shape}` : `ea-bot-avatar ea-bot-avatar-${shape} ${className}`}

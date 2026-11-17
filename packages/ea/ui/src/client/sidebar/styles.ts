@@ -108,7 +108,7 @@ export const sidebarStyles = String.raw`
    Windows draws its own 40px caption row above the frame, so the content only
    needs the ordinary inset below it. */
 :root { --ea-head-top: 16px; --dsh-sidebar-rail-fill: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent); }
-html[data-platform='darwin'] { --ea-head-top: 44px; }
+html[data-platform='darwin'] { --ea-head-top: 4px; --dsh-sidebar-nav-width: 84px; }
 html[data-windows-titlebar] { --ea-head-top: 16px; }
 body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%, transparent); }
 .ea-head { margin-top: var(--ea-head-top); min-height: 48px; gap: 10px; }

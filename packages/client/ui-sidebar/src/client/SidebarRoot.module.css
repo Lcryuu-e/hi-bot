@@ -60,7 +60,13 @@
 }
 
 :global([data-platform='darwin']) .navTop {
-  height: 52px;
+  height: 40px;
+}
+
+/* The traffic lights now live inside the widened rail, so the wide column can
+   start at the window top and align its primary actions with them. */
+:global([data-platform='darwin']) .root.withNav .column {
+  padding-top: 0;
 }
 
 :global([data-windows-titlebar]) .navTop {

@@ -95,15 +95,9 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
         {big.map((bot, index) => botTile(bot, props.activeBotId === bot.id, index === 1 ? 'square' : 'circle', () => { props.openBot(bot.id) }))}
       </div>
       {small.length > 0 ? (
-        <>
-          <div className="ea-side-list-head">
-            <span>机器人</span>
-            <span className="ea-side-list-count">{small.length} 个</span>
-          </div>
-          <div className="ea-side-list">
-            {small.map(bot => botRow(bot, props.activeBotId === bot.id, () => { props.openBot(bot.id) }))}
-          </div>
-        </>
+        <div className="ea-side-list">
+          {small.map(bot => botRow(bot, props.activeBotId === bot.id, () => { props.openBot(bot.id) }))}
+        </div>
       ) : null}
       {list.length === 0 ? <div className="ea-side-empty">暂无机器人</div> : null}
     </div>

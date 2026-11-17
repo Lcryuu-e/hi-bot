@@ -84,7 +84,7 @@ export const sidebarStyles = String.raw`
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 10.5px; line-height: 14px; color: var(--dsw-alias-label-secondary, #5b6470);
 }
-.ea-side-list { display: flex; flex: 1; flex-direction: column; gap: 1px; min-height: 0; overflow-y: auto; }
+.ea-side-list { display: flex; flex: 1; flex-direction: column; gap: 1px; min-height: 0; margin-top: 6px; overflow-y: auto; }
 .ea-side-row {
   display: flex; align-items: center; gap: 10px; width: 100%; flex: none; padding: 7px 8px;
   border: none; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
@@ -161,32 +161,40 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
    toward the upper right and turn to face the viewer on hover/focus. */
 .ea-bot-avatar { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; }
 .ea-bot-avatar-circle { border-radius: 50%; }
-.ea-bot-avatar-square { border-radius: 26%; }
+.ea-bot-avatar-square {
+  border-radius: 30%;
+  transform: perspective(520px) rotateX(8deg) rotateY(-12deg);
+  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 .ea-bot-avatar-eyes {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 14%;
-  transform: translate(16%, -16%);
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 13%;
+  transform: translate(14%, -14%);
   transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ea-bot-avatar-eye {
-  width: 9%; height: 24%; border-radius: 999px; background: rgb(8 18 32 / 0.58);
+  width: 10%; height: 28%; border-radius: 999px; background: rgb(8 18 32 / 0.58);
   transform: rotate(18deg);
   transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.ea-tile:hover .ea-bot-avatar-eyes, .ea-tile:focus-visible .ea-bot-avatar-eyes { transform: translate(0, 0); }
-.ea-tile:hover .ea-bot-avatar-eye, .ea-tile:focus-visible .ea-bot-avatar-eye { transform: rotate(0deg); }
-
-/* List section header above the Bots that have no shortcut card. */
-.ea-side-list-head {
-  display: flex; align-items: center; justify-content: space-between; flex: none;
-  padding: 2px 8px 6px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #7c8590);
+.ea-bot-avatar-eye:nth-child(2) { transform: rotate(16deg) scale(0.86); }
+.ea-tile:hover .ea-bot-avatar-square, .ea-tile:focus-visible .ea-bot-avatar-square {
+  border-radius: 23%;
+  transform: perspective(520px) rotateX(0deg) rotateY(0deg);
 }
-.ea-side-list-count { font-variant-numeric: tabular-nums; }
+.ea-tile:hover .ea-bot-avatar-eyes, .ea-tile:focus-visible .ea-bot-avatar-eyes { transform: translate(0, 0); }
+.ea-tile:hover .ea-bot-avatar-eye, .ea-tile:focus-visible .ea-bot-avatar-eye { transform: rotate(0deg) scale(1); }
+
 .ea-side-row { padding: 8px; }
 .ea-side-row-title { font-size: 13.5px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ea-bot-avatar-eyes, .ea-bot-avatar-eye, .ea-tile { transition: none; }
-  .ea-tile:hover .ea-bot-avatar-eyes, .ea-tile:focus-visible .ea-bot-avatar-eyes { transform: translate(16%, -16%); }
+  .ea-bot-avatar-square, .ea-bot-avatar-eyes, .ea-bot-avatar-eye, .ea-tile { transition: none; }
+  .ea-tile:hover .ea-bot-avatar-square, .ea-tile:focus-visible .ea-bot-avatar-square {
+    border-radius: 30%;
+    transform: perspective(520px) rotateX(8deg) rotateY(-12deg);
+  }
+  .ea-tile:hover .ea-bot-avatar-eyes, .ea-tile:focus-visible .ea-bot-avatar-eyes { transform: translate(14%, -14%); }
   .ea-tile:hover .ea-bot-avatar-eye, .ea-tile:focus-visible .ea-bot-avatar-eye { transform: rotate(18deg); }
+  .ea-tile:hover .ea-bot-avatar-eye:nth-child(2), .ea-tile:focus-visible .ea-bot-avatar-eye:nth-child(2) { transform: rotate(16deg) scale(0.86); }
 }
 `

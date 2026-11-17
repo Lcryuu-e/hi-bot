@@ -14,7 +14,7 @@ import type { Bot } from '@ea/shared'
 import { useApiData } from '../data.ts'
 import { botsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
-import { BotAvatar3D } from '../components/BotAvatar3D.tsx'
+import { BotAvatar } from '../components/BotAvatar.tsx'
 
 /** Owner share passed by the sidebar shell. */
 export interface EaSidebarOwnerProps {
@@ -53,7 +53,7 @@ function botRow(bot: Bot, active: boolean, onOpen: () => void): ReactNode {
 }
 
 /** One large shortcut card. */
-function botTile(bot: Bot, active: boolean, onOpen: () => void): ReactNode {
+function botTile(bot: Bot, active: boolean, shape: 'circle' | 'square', onOpen: () => void): ReactNode {
   return (
     <button
       type="button"
@@ -63,7 +63,7 @@ function botTile(bot: Bot, active: boolean, onOpen: () => void): ReactNode {
       title={bot.role}
     >
       <span className="ea-tile-face">
-        <BotAvatar3D color={bot.avatarColor ?? DEFAULT_COLOR} size={60} />
+        <BotAvatar color={bot.avatarColor ?? DEFAULT_COLOR} size={60} shape={shape} />
       </span>
       <span className="ea-tile-label">{bot.name}</span>
     </button>
@@ -92,7 +92,7 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
   return (
     <div className="ea-side">
       <div className="ea-tiles">
-        {big.map(bot => botTile(bot, props.activeBotId === bot.id, () => { props.openBot(bot.id) }))}
+        {big.map((bot, index) => botTile(bot, props.activeBotId === bot.id, index === 1 ? 'square' : 'circle', () => { props.openBot(bot.id) }))}
       </div>
       {small.length > 0 ? (
         <>

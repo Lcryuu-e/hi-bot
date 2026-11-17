@@ -111,7 +111,17 @@ export const sidebarStyles = String.raw`
 html[data-platform='darwin'] { --ea-head-top: 44px; }
 html[data-windows-titlebar] { --ea-head-top: 16px; }
 body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%, transparent); }
-.ea-head { margin-top: var(--ea-head-top); min-height: 42px; gap: 8px; }
+.ea-head { margin-top: var(--ea-head-top); min-height: 48px; gap: 10px; }
+.ea-head-icon {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+  color: var(--dsw-alias-label-secondary);
+}
+.ea-head-icon:hover {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 11%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+.ea-head-badge { top: -2px; right: -2px; min-width: 16px; height: 16px; line-height: 16px; border: 2px solid var(--dsw-specific-sidebar-fill, #151517); }
 .ea-head-project { padding-top: 8px; margin-bottom: 8px; }
 
 /* Navigation rail: brand above three labelled entries. */
@@ -147,42 +157,23 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
 }
 .ea-tile-active .ea-tile-label { color: var(--dsw-alias-label-primary, #14181d); }
 
-/* 3D Bot mark: a rounded cube resting at a top-left tilt, turning to face the
-   viewer while its tile is hovered or focused. */
-.ea-avatar3d { display: inline-flex; flex: none; perspective: 520px; filter: drop-shadow(0 7px 10px rgb(0 0 0 / 0.22)); }
-.ea-avatar3d-stage {
-  position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
-  transform: rotateX(16deg) rotateY(-24deg);
-  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  will-change: transform;
+/* Flat Bot mark: middle card square, the others circular. The eyes rest
+   toward the upper right and turn to face the viewer on hover/focus. */
+.ea-bot-avatar { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; }
+.ea-bot-avatar-circle { border-radius: 50%; }
+.ea-bot-avatar-square { border-radius: 26%; }
+.ea-bot-avatar-eyes {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 14%;
+  transform: translate(16%, -16%);
+  transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.ea-avatar3d-face {
-  position: absolute; inset: 0; border-radius: 34%; backface-visibility: hidden;
-  background: linear-gradient(145deg,
-    color-mix(in srgb, var(--ea-avatar-color) 72%, white),
-    var(--ea-avatar-color) 56%,
-    color-mix(in srgb, var(--ea-avatar-color) 72%, black));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -4px 10px rgb(0 0 0 / 0.16);
-  transition: border-radius 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+.ea-bot-avatar-eye {
+  width: 9%; height: 24%; border-radius: 999px; background: rgb(8 18 32 / 0.58);
+  transform: rotate(18deg);
+  transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.ea-avatar3d-front {
-  display: flex; align-items: center; justify-content: center; gap: 12%;
-  transform: translateZ(calc(var(--ea-avatar-size) * 0.09));
-}
-.ea-avatar3d-back {
-  transform: translate3d(7%, 9%, calc(var(--ea-avatar-size) * -0.08));
-  background: color-mix(in srgb, var(--ea-avatar-color) 52%, black);
-  box-shadow: none;
-  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.ea-avatar3d-eye { width: 9%; height: 26%; border-radius: 999px; background: rgb(8 18 32 / 0.58); }
-.ea-tile:hover .ea-avatar3d-stage, .ea-tile:focus-visible .ea-avatar3d-stage {
-  transform: rotateX(0deg) rotateY(0deg) scale(1.03);
-}
-.ea-tile:hover .ea-avatar3d-face, .ea-tile:focus-visible .ea-avatar3d-face { border-radius: 24%; }
-.ea-tile:hover .ea-avatar3d-back, .ea-tile:focus-visible .ea-avatar3d-back {
-  transform: translate3d(0, 0, calc(var(--ea-avatar-size) * -0.08));
-}
+.ea-tile:hover .ea-bot-avatar-eyes, .ea-tile:focus-visible .ea-bot-avatar-eyes { transform: translate(0, 0); }
+.ea-tile:hover .ea-bot-avatar-eye, .ea-tile:focus-visible .ea-bot-avatar-eye { transform: rotate(0deg); }
 
 /* List section header above the Bots that have no shortcut card. */
 .ea-side-list-head {
@@ -194,10 +185,8 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
 .ea-side-row-title { font-size: 13.5px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ea-avatar3d-stage, .ea-avatar3d-face, .ea-tile { transition: none; }
-  .ea-tile:hover .ea-avatar3d-stage, .ea-tile:focus-visible .ea-avatar3d-stage {
-    transform: rotateX(16deg) rotateY(-24deg);
-  }
-  .ea-tile:hover .ea-avatar3d-face, .ea-tile:focus-visible .ea-avatar3d-face { border-radius: 34%; }
+  .ea-bot-avatar-eyes, .ea-bot-avatar-eye, .ea-tile { transition: none; }
+  .ea-tile:hover .ea-bot-avatar-eyes, .ea-tile:focus-visible .ea-bot-avatar-eyes { transform: translate(16%, -16%); }
+  .ea-tile:hover .ea-bot-avatar-eye, .ea-tile:focus-visible .ea-bot-avatar-eye { transform: rotate(18deg); }
 }
 `

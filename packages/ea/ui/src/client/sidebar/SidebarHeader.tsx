@@ -10,7 +10,7 @@
 
 import { useState, type ReactNode } from 'react'
 import type { Project } from '@ea/shared'
-import { InboxIcon, PlusIcon } from '../icons.tsx'
+import { ApprovalsIcon, PlusIcon } from '../icons.tsx'
 import { NewProjectDialog } from '../project/NewProjectDialog.tsx'
 
 /** Owner share the sidebar shell passes to this row. */
@@ -54,10 +54,10 @@ export function SidebarHeader(props: EaSidebarHeaderOwnerProps & EaSidebarHeader
           type="button"
           className="ea-head-icon"
           onClick={props.onOpenApprovals}
-          aria-label="收件箱"
-          title="收件箱"
+          aria-label="审批"
+          title="待我审批"
         >
-          <InboxIcon size={18} />
+          <ApprovalsIcon size={20} />
           {props.inboxCount > 0 ? <span className="ea-head-badge">{props.inboxCount}</span> : null}
         </button>
         <button

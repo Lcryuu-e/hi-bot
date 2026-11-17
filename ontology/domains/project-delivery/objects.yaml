@@ -161,6 +161,9 @@ objects:
       - name: title
         type: string
         description: 职位。
+      - name: responsibilities
+        type: string
+        description: 岗位职责：负责什么、能接什么类型的任务。
       - name: email
         type: string
         description: 工作邮箱。

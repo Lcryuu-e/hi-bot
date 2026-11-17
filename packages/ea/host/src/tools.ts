@@ -29,6 +29,7 @@ import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { approvalFloor } from './services/policy.ts'
 import type { DefaultsService } from './services/defaults.ts'
 import type { FlowService } from './services/flows.ts'
+import { buildOrgDirectory } from './services/org-directory.ts'
 
 export interface ToolDeps {
   ctx: CordisContextLike
@@ -907,6 +908,28 @@ export function registerEaTools(deps: ToolDeps): void {
     resolveScope(exec, args)
     return ok(await ontology().get(String(args.domain ?? defaultDomain()), String(args.type), String(args.id)))
   })
+
+  register(
+    'org_directory',
+    '按需读取部门与员工档案（岗位职责、上级、联系方式、在职状态）。用于人员管理、工作分配、判断该找谁；不需要时不要调用，也不要预加载。',
+    obj({
+      domain: sv('本体域 ID，默认 project-delivery'),
+      department: sv('按部门筛选：部门 ID 或名称，可选'),
+      query: sv('按姓名/职位/岗位职责/邮箱/部门关键词筛选，可选'),
+      includeInactive: bool('是否包含离职员工，默认 false'),
+    }),
+    async (args, exec) => {
+      resolveScope(exec, args)
+      const domain = String(args.domain ?? defaultDomain())
+      const teams = await ontology().search(domain, 'Team', '', 200)
+      const employees = await ontology().search(domain, 'Employee', '', 500)
+      return ok(buildOrgDirectory(teams, employees, {
+        ...(typeof args.department === 'string' ? { department: args.department } : {}),
+        ...(typeof args.query === 'string' ? { query: args.query } : {}),
+        ...(args.includeInactive === true ? { includeInactive: true } : {}),
+      }))
+    },
+  )
 
   register(
     'ontology_action',

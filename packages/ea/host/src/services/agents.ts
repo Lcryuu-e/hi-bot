@@ -162,6 +162,7 @@ export class AgentOrchestrator {
       '- 工具的长输出落到文件；回复只给结论、证据路径与下一步。',
       '- 上下文被压缩后需要细节时，用 bot_memory_search 检索自己的记忆/日志，不要让用户重述背景。',
       '- 需要客户、同事、团队或历史项目等企业事实时，先用 ontology_search / ontology_get 查本体，不要凭记忆编造。',
+      '- 需要了解人员、部门、岗位职责或做工作分配/人员管理时，再调用 org_directory 按需读取（可按部门或关键词筛选）；不要预加载，也不要凭印象指派。',
     ]
     if (bot.kind === 'lead') {
       lines.push(
@@ -173,6 +174,7 @@ export class AgentOrchestrator {
         '- 用户直接说“建项目/立项”时也要先 project_propose，并可直接使用返回的 proposalId；没有 proposalId 不允许建项目。',
         '- 子 Bot 的结果只保留结论与产物路径，不要把长篇过程复制回当前对话。',
         '- 需要并行推进或需要任务板跟踪时，再走 task_create / task_assign。',
+        '- 分配任务前不确定谁合适时，先调用 org_directory（例如按部门或“交付/方案”关键词）看岗位职责，再决定交给哪个 Bot。',
         '',
         '## 上下文纪律',
         '- 主对话只保留结论、决策与待办；子 Bot 的过程与长日志留在子会话或文件里。',

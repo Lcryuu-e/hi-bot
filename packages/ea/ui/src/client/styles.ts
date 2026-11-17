@@ -493,12 +493,13 @@ export const styles = String.raw`
 .ea-org { display: flex; flex-direction: column; gap: 10px; }
 .ea-org-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ea-org-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.ea-org-canvas { height: 440px; border: 1px solid var(--ea-border); border-radius: 12px; overflow: hidden; background: var(--ea-subtle); }
+.ea-org-canvas { height: 480px; border: 1px solid var(--ea-border); border-radius: 12px; overflow: hidden; background: var(--ea-subtle); }
 .ea-org-node { width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--ea-border); border-radius: 10px; background: var(--ea-elev); color: var(--ea-text); }
 .ea-org-node-department { border-left: 3px solid var(--dsw-alias-state-business-primary, #2ee59d); }
 .ea-org-node-employee { border-left: 3px solid rgba(61, 139, 255, 0.75); }
 .ea-org-node-title { font-size: 12.5px; font-weight: 600; }
 .ea-org-node-sub { font-size: 11px; color: var(--ea-sub); }
+.ea-org-node-duty { max-width: 100%; overflow: hidden; font-size: 10.5px; color: var(--ea-sub); text-overflow: ellipsis; white-space: nowrap; }
 .ea-org-node-meta { font-size: 10.5px; color: var(--ea-sub); }
 .ea-org-handle { width: 6px; height: 6px; opacity: 0; pointer-events: none; }
 

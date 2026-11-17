@@ -965,6 +965,7 @@ export const EA_TOOL_NAMES = [
   'ontology_schema',
   'ontology_search',
   'ontology_get',
+  'org_directory',
   'ontology_action',
   'approval_request',
   'notify_user',

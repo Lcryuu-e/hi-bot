@@ -160,12 +160,8 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
 /* Flat Bot mark: middle card square, the others circular. The eyes rest
    toward the upper right and turn to face the viewer on hover/focus. */
 .ea-bot-avatar { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; }
-.ea-bot-avatar-circle { border-radius: 50%; }
-.ea-bot-avatar-square {
-  border-radius: 30%;
-  transform: perspective(520px) rotateX(8deg) rotateY(-12deg);
-  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
+.ea-bot-avatar-circle { border-radius: 50%; corner-shape: round; }
+.ea-bot-avatar-square { border-radius: 26%; }
 .ea-bot-avatar-eyes {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 13%;
   transform: translate(14%, -14%);
@@ -177,10 +173,6 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
   transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ea-bot-avatar-eye:nth-child(2) { transform: rotate(16deg) scale(0.86); }
-.ea-tile:hover .ea-bot-avatar-square, .ea-tile:focus-visible .ea-bot-avatar-square {
-  border-radius: 23%;
-  transform: perspective(520px) rotateX(0deg) rotateY(0deg);
-}
 .ea-tile:hover .ea-bot-avatar-eyes, .ea-tile:focus-visible .ea-bot-avatar-eyes { transform: translate(0, 0); }
 .ea-tile:hover .ea-bot-avatar-eye, .ea-tile:focus-visible .ea-bot-avatar-eye { transform: rotate(0deg) scale(1); }
 
@@ -188,11 +180,7 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
 .ea-side-row-title { font-size: 13.5px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ea-bot-avatar-square, .ea-bot-avatar-eyes, .ea-bot-avatar-eye, .ea-tile { transition: none; }
-  .ea-tile:hover .ea-bot-avatar-square, .ea-tile:focus-visible .ea-bot-avatar-square {
-    border-radius: 30%;
-    transform: perspective(520px) rotateX(8deg) rotateY(-12deg);
-  }
+  .ea-bot-avatar-eyes, .ea-bot-avatar-eye, .ea-tile { transition: none; }
   .ea-tile:hover .ea-bot-avatar-eyes, .ea-tile:focus-visible .ea-bot-avatar-eyes { transform: translate(14%, -14%); }
   .ea-tile:hover .ea-bot-avatar-eye, .ea-tile:focus-visible .ea-bot-avatar-eye { transform: rotate(18deg); }
   .ea-tile:hover .ea-bot-avatar-eye:nth-child(2), .ea-tile:focus-visible .ea-bot-avatar-eye:nth-child(2) { transform: rotate(16deg) scale(0.86); }

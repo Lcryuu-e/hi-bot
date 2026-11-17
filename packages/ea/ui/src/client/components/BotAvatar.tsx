@@ -81,7 +81,7 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
     const tick = (now: number): void => {
       const delta = Math.min(64, now - previous.current)
       previous.current = now
-      const k = 1 - Math.exp(-delta / 130)
+      const k = 1 - Math.exp(-delta / 190)
       const c = current.current
       const goal = target.current
       c.x += (goal.x - c.x) * k

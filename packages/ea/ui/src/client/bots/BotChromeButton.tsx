@@ -43,8 +43,9 @@ export function BotChromeButton({ sessionId, onToggle }: BotChromeButtonProps): 
     pollMs: 20_000,
   })
   const bots = useApiData<Bot[]>('ea:bots', botsApi.list, { cacheMs: 10_000, pollMs: 30_000 })
-  const botId = links.data?.find(link => link.sessionId === sessionId)?.botId
-  if (botId === undefined) return null
+  const row = links.data?.find(link => link.sessionId === sessionId)
+  if (row === undefined || row.kind !== 'personal') return null
+  const botId = row.botId
   const bot = bots.data?.find(candidate => candidate.id === botId)
   const name = bot?.name ?? 'Bot'
   return (

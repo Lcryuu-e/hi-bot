@@ -434,6 +434,7 @@ function installBotHeaderEntry(ctx: ClientContext, shell: ShellStore, links: Lin
     { name: 'conversation.header.leading' },
     () => <HeaderBotEntry shell={shell} links={links} onToggle={toggle} />,
   )), 'ea-ui: bot header entry')
+
 }
 
 /**

@@ -1,8 +1,12 @@
 /** Product styles. Scoped with `ea-`; colors use DSH theme variables with neutral fallbacks. */
 export const styles = String.raw`
 /* Product surfaces ride the shell theme: every token below resolves through the
-   shell's alias layer, so the same page reads correctly in light and dark. */
-.ea-page, .ea-overlay, .ea-toasts {
+   shell's alias layer, so the same page reads correctly in light and dark.
+   Every EA surface root must carry one of the scoped classes below (ea-page for
+   main pages, ea-settings-page for Settings bodies, ea-overlay / ea-flow-overlay
+   for portaled layers); otherwise form/button tokens resolve to nothing and the
+   fields lose their borders. See docs/design/STYLE.md. */
+.ea-page, .ea-overlay, .ea-toasts, .ea-settings-page, .ea-flow-overlay {
   --ea-border: var(--dsw-alias-border-l2, #e5e7eb);
   --ea-border-strong: var(--dsw-alias-border-l3, #d5d9e0);
   --ea-text: var(--dsw-alias-label-primary, #1a1d23);
@@ -37,7 +41,7 @@ export const styles = String.raw`
   line-height: 1.55;
   position: relative;
 }
-.ea-page *, .ea-overlay *, .ea-toasts * { box-sizing: border-box; }
+.ea-page *, .ea-overlay *, .ea-toasts *, .ea-settings-page *, .ea-flow-overlay * { box-sizing: border-box; }
 .ea-page h1, .ea-page h2, .ea-page h3, .ea-page p, .ea-page ul, .ea-page ol { margin: 0; }
 
 /* ---------- header ---------- */
@@ -484,12 +488,27 @@ export const styles = String.raw`
   background: var(--dsw-alias-bg-l2, rgba(127, 137, 150, 0.1)); color: var(--dsw-alias-label-secondary, #a6adb8);
 }
 
+
+/* Organization graph (ontology data tab) */
+.ea-org { display: flex; flex-direction: column; gap: 10px; }
+.ea-org-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ea-org-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ea-org-canvas { height: 440px; border: 1px solid var(--ea-border); border-radius: 12px; overflow: hidden; background: var(--ea-subtle); }
+.ea-org-node { width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--ea-border); border-radius: 10px; background: var(--ea-elev); color: var(--ea-text); }
+.ea-org-node-department { border-left: 3px solid var(--dsw-alias-state-business-primary, #2ee59d); }
+.ea-org-node-employee { border-left: 3px solid rgba(61, 139, 255, 0.75); }
+.ea-org-node-title { font-size: 12.5px; font-weight: 600; }
+.ea-org-node-sub { font-size: 11px; color: var(--ea-sub); }
+.ea-org-node-meta { font-size: 10.5px; color: var(--ea-sub); }
+.ea-org-handle { width: 6px; height: 6px; opacity: 0; pointer-events: none; }
+
 /* Business flows (canvas, list, project view) */
 .ea-general-defaults { border: 1px solid var(--dsw-alias-border-l2, rgba(127, 137, 150, 0.24)); border-radius: 10px; padding: 10px 12px; }
 .ea-general-defaults > summary { cursor: pointer; font-size: 12.5px; color: var(--dsw-alias-label-secondary, #a6adb8); }
 .ea-general-defaults[open] > summary { margin-bottom: 10px; }
 .ea-flow-list { display: flex; flex-direction: column; gap: 12px; }
-.ea-flow-list-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ea-flow-list-head { display: block; }
+.ea-flow-list-actions { display: flex; justify-content: flex-start; }
 .ea-flow-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 .ea-flow-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px; background: var(--dsw-alias-bg-l2, rgba(127, 137, 150, 0.08)); }
 .ea-flow-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

@@ -88,7 +88,9 @@ export function FlowList({ onEditingChange }: FlowListProps): ReactNode {
     <div className="ea-flow-list">
       <div className="ea-flow-list-head">
         <p className="ea-role">预设业务流：节点是步骤，箭头是依赖；节点上可绑定交付文档与验收标准。建项目时选择即可套用。</p>
-        <button type="button" className="ea-btn ea-btn-primary" onClick={create} disabled={busy !== undefined}>
+      </div>
+      <div className="ea-flow-list-actions">
+        <button type="button" className="ea-btn" onClick={create} disabled={busy !== undefined}>
           {busy === 'create' ? '创建中…' : '＋ 新建业务流'}
         </button>
       </div>

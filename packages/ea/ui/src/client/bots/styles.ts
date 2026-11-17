@@ -94,11 +94,21 @@ export const botPanelStyles = String.raw`
 }
 .ea-bot-library-group { display: flex; flex-direction: column; gap: 5px; }
 .ea-bot-file {
-  display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 10px;
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
   border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); background: var(--dsw-alias-card-fill, #fff);
 }
 .ea-bot-file-icon { font-size: 13px; color: var(--dsw-alias-label-tertiary, #7c8590); line-height: 1.4; }
-.ea-bot-file-body { display: flex; flex-direction: column; min-width: 0; }
+.ea-bot-file-body { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.ea-bot-file-edit {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0; border: none; border-radius: 7px;
+  background: transparent; color: var(--dsw-alias-label-tertiary, #7c8590); cursor: pointer;
+}
+.ea-bot-file-edit:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.12)); color: var(--dsw-alias-label-primary, #14181d); }
+.ea-bot-file-edit:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #2ee59d));
+  outline-offset: -2px;
+}
 .ea-bot-file-title { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ea-bot-file-meta { font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-bot-edit {

@@ -261,7 +261,7 @@ export const BotRoutineSchema = z.object({
 })
 export type BotRoutine = z.infer<typeof BotRoutineSchema>
 
-/** One read-only library file on the Bot profile panel. */
+/** One library file on the Bot profile panel; editable through the Bot patch route. */
 export const BotLibraryFileSchema = z.object({
   id: Id,
   group: z.enum(['role', 'work', 'constraint']),
@@ -295,7 +295,7 @@ export const BotSchema = z.object({
   profile: z.string().default(''),
   /** Recurring routines listed on the profile panel. */
   routines: z.array(BotRoutineSchema).default([]),
-  /** Read-only library files grouped on the 「资料库」 tab. */
+  /** Library files grouped on the 「资料库」 tab. */
   library: z.array(BotLibraryFileSchema).default([]),
 })
 export type Bot = z.infer<typeof BotSchema>

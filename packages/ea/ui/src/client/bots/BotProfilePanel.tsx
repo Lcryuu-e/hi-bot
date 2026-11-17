@@ -2,25 +2,21 @@
  * Bot profile panel: the 「详情 / 资料库」 two-tab body the right Sidebar shows
  * while a Bot conversation is on screen.
  *
- * The panel reads the Bot from the Host and renders routines and library files
- * read-only except for the routine toggles, which write back through the Host.
+ * The panel reads the Bot from the Host, toggles routines, and edits or creates
+ * library files through the Bot PATCH route.
  */
-import { useMemo, useState, type ReactNode } from 'react'
-import type { Bot, BotRoutine } from '@ea/shared'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { Bot, BotLibraryFile, BotRoutine } from '@ea/shared'
 import { botsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
+import { EditIcon } from '../icons.tsx'
+import { invalidate, useApiData } from '../data.ts'
 import { BotEditDialog } from './BotEditDialog.tsx'
-import { useApiData } from '../data.ts'
+import { BotLibraryFileDialog, LIBRARY_GROUP_LABELS, type LibraryGroup } from './BotLibraryFileDialog.tsx'
 
 /** Props supplied by the right Sidebar tab body registration. */
 export interface BotProfilePanelProps {
   readonly botId: string
-}
-
-const GROUP_LABELS: Readonly<Record<'role' | 'work' | 'constraint', string>> = {
-  role: '岗位要求',
-  work: '工作说明',
-  constraint: '约束',
 }
 
 function formatUpdated(iso: string | undefined): string {
@@ -75,13 +71,22 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
   const [editOpen, setEditOpen] = useState(false)
   const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
+  const [fileEditor, setFileEditor] = useState<{ file?: BotLibraryFile; group: LibraryGroup } | undefined>(undefined)
+  const [fileSaving, setFileSaving] = useState(false)
+  const [fileError, setFileError] = useState<string | undefined>(undefined)
   const botRes = useApiData<Bot>(`ea:bot:${botId}`, () => botsApi.get(botId), { cacheMs: 4_000, pollMs: 10_000 })
   const memoryRes = useApiData(`ea:bot-memory:${botId}`, () => botsApi.memory(botId), { cacheMs: 6_000, pollMs: 20_000 })
   const memory = memoryRes.data
   const bot = botRes.data
 
+  useEffect(() => {
+    setFileEditor(undefined)
+    setFileError(undefined)
+    setFileSaving(false)
+  }, [botId])
+
   const grouped = useMemo(() => {
-    const groups: Record<'role' | 'work' | 'constraint', Bot['library']> = { role: [], work: [], constraint: [] }
+    const groups: Record<LibraryGroup, Bot['library']> = { role: [], work: [], constraint: [] }
     for (const file of bot?.library ?? []) groups[file.group].push(file)
     return groups
   }, [bot])
@@ -99,12 +104,34 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
     }
   }
 
+  const openFileEditor = (file: BotLibraryFile | undefined, group: LibraryGroup): void => {
+    setFileError(undefined)
+    setFileEditor({ file, group })
+  }
+
+  const saveFile = (nextFile: BotLibraryFile): void => {
+    if (bot === undefined || fileEditor === undefined) return
+    setFileSaving(true)
+    setFileError(undefined)
+    const library = fileEditor.file === undefined
+      ? [...bot.library, nextFile]
+      : bot.library.map(file => (file.id === nextFile.id ? nextFile : file))
+    void botsApi.patch(bot.id, { library }).then((updated) => {
+      invalidate(`ea:bot:${bot.id}`)
+      invalidate('ea:bots')
+      botRes.setData(updated)
+      setFileEditor(undefined)
+    }).catch((cause: unknown) => {
+      setFileError(cause instanceof Error ? cause.message : String(cause))
+    }).finally(() => { setFileSaving(false) })
+  }
+
   if (bot === undefined) {
     return <div className="ea-bot-panel ea-bot-panel-empty">{botRes.loading ? '加载中…' : '未找到该机器人'}</div>
   }
 
   return (
-    <div className="ea-bot-panel">
+    <div className="ea-bot-panel" data-bot-id={bot.id}>
       <div className="ea-bot-hero">
         <BotGlyph color={bot.avatarColor ?? avatarTone(bot.id)} size={56} />
         <span className="ea-bot-hero-name">{bot.name}</span>
@@ -117,6 +144,15 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
       </div>
 
       <BotEditDialog open={editOpen} botId={bot.id} onClose={() => setEditOpen(false)} onSaved={() => { botRes.refresh() }} />
+      <BotLibraryFileDialog
+        open={fileEditor !== undefined}
+        file={fileEditor?.file}
+        defaultGroup={fileEditor?.group ?? 'role'}
+        saving={fileSaving}
+        error={fileError}
+        onClose={() => { setFileEditor(undefined); setFileError(undefined) }}
+        onSave={saveFile}
+      />
 
       <div className="ea-bot-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'detail'} className={`ea-bot-tab${tab === 'detail' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('detail')}>详情</button>
@@ -170,24 +206,33 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
         <div className="ea-bot-library">
           <div className="ea-bot-search">
             <input type="search" placeholder="搜索资料…" aria-label="搜索资料" />
-            <button type="button" className="ea-bot-search-add" aria-label="新增资料">＋</button>
+            <button type="button" className="ea-bot-search-add" aria-label="新增资料" onClick={() => openFileEditor(undefined, 'role')}>＋</button>
           </div>
           {(['role', 'work', 'constraint'] as const).map(group => (
             <div className="ea-bot-library-group" key={group}>
-              <div className="ea-bot-section-head"><span>{GROUP_LABELS[group]}</span><span className="ea-bot-muted">{grouped[group].length} 份</span></div>
+              <div className="ea-bot-section-head"><span>{LIBRARY_GROUP_LABELS[group]}</span><span className="ea-bot-muted">{grouped[group].length} 份</span></div>
               {grouped[group].map(file => (
-                <div className="ea-bot-file" key={file.id}>
+                <div className="ea-bot-file" key={file.id} data-library-file-id={file.id}>
                   <span className="ea-bot-file-icon" aria-hidden="true">▤</span>
                   <span className="ea-bot-file-body">
                     <span className="ea-bot-file-title">{file.title}</span>
                     <span className="ea-bot-file-meta">更新 {formatUpdated(file.updatedAt)} · {file.source}</span>
                   </span>
+                  <button
+                    type="button"
+                    className="ea-bot-file-edit"
+                    aria-label={`编辑 ${file.title}`}
+                    title="编辑"
+                    onClick={() => openFileEditor(file, file.group)}
+                  >
+                    <EditIcon size={14} />
+                  </button>
                 </div>
               ))}
               {grouped[group].length === 0 ? <div className="ea-bot-muted">暂无</div> : null}
             </div>
           ))}
-          <p className="ea-bot-footnote">资料库由后台统一维护，Bot 只读引用，改动在下次运行生效。</p>
+          <p className="ea-bot-footnote">资料库文档可编辑，保存后同步到当前 Bot。</p>
         </div>
       )}
     </div>

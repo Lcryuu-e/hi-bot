@@ -175,7 +175,7 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
 }
 .ea-tile:hover .ea-bot-avatar-square, .ea-tile:focus-visible .ea-bot-avatar-square { transform: rotate(0deg); }
 .ea-bot-avatar-eyes {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 13%;
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12%;
   transform-style: preserve-3d;
   transform:
     translate3d(var(--gaze-x, 18%), var(--gaze-y, -16%), var(--gaze-z, 0px))
@@ -185,13 +185,17 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
   will-change: transform;
 }
 .ea-bot-avatar-eye {
-  width: calc(var(--ea-avatar-size, 60px) * 0.12);
-  height: calc(var(--ea-avatar-size, 60px) * 0.38);
+  width: calc(var(--ea-avatar-size, 60px) * 0.135);
+  height: calc(var(--ea-avatar-size, 60px) * 0.29);
   flex: none; border-radius: 50%;
   background: rgb(8 18 32 / 0.62);
   box-shadow: inset 0 -2px 3px rgb(255 255 255 / 0.12), inset 0 1px 2px rgb(0 0 0 / 0.18);
-  transform: rotate(var(--eye-tilt, 135deg)) scaleY(var(--eye-scale, 1));
+  transform: rotate(var(--eye-tilt, 35deg)) scaleY(var(--eye-scale, 1));
   transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Sphere foreshortening: the eye nearer the rim reads narrower, same length. */
+.ea-bot-avatar-circle .ea-bot-avatar-eye:nth-child(2) {
+  transform: rotate(var(--eye-tilt, 35deg)) scaleX(0.66) scaleY(var(--eye-scale, 1));
 }
 
 .ea-side-row { padding: 8px; }

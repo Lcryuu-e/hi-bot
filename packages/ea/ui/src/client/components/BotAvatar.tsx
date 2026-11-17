@@ -40,19 +40,20 @@ export interface BotAvatarProps {
 export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProps): ReactNode {
   const active = gaze.active
   const distance = Math.min(1, Math.hypot(gaze.x, gaze.y))
+  const restTilt = shape === 'square' ? 27 : 135
   const style = {
     width: size,
     height: size,
     '--ea-avatar-color': color,
     '--ea-avatar-size': `${size}px`,
-    '--gaze-x': `${(gaze.x * 18).toFixed(2)}%`,
-    '--gaze-y': `${(gaze.y * 16).toFixed(2)}%`,
-    '--gaze-z': `${(active ? -distance * distance * size * 0.22 : 0).toFixed(2)}px`,
-    '--gaze-ry': `${active ? gaze.x * 20 : 0}deg`,
+    '--gaze-x': `${(gaze.x * 17).toFixed(2)}%`,
+    '--gaze-y': `${(gaze.y * 22).toFixed(2)}%`,
+    '--gaze-z': `${(active ? -distance * distance * size * 0.18 : 0).toFixed(2)}px`,
+    '--gaze-ry': `${active ? gaze.x * 24 : 0}deg`,
     '--gaze-rx': `${active ? -gaze.y * 16 : 0}deg`,
-    '--eye-tilt': `${((shape === 'square' ? 0 : 135) + (active ? gaze.x * 6 : 0)).toFixed(1)}deg`,
+    '--eye-tilt': `${(restTilt + (active ? gaze.x * 6 : 0)).toFixed(1)}deg`,
     '--eye-frame-rotate': `${shape === 'square' && !active ? 10 : 0}deg`,
-    '--eye-scale': `${(1 - (active ? distance * 0.12 : 0)).toFixed(3)}`,
+    '--eye-scale': '1',
   } as CSSProperties
   return (
     <span

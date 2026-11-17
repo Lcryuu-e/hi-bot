@@ -49,7 +49,7 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
     '--gaze-z': `${(active ? -distance * distance * size * 0.22 : 0).toFixed(2)}px`,
     '--gaze-ry': `${active ? gaze.x * 20 : 0}deg`,
     '--gaze-rx': `${active ? -gaze.y * 16 : 0}deg`,
-    '--eye-tilt': `${active ? (gaze.x * 8).toFixed(1) : shape === 'square' ? 0 : 42}deg`,
+    '--eye-tilt': `${((shape === 'square' ? 0 : 135) + (active ? gaze.x * 6 : 0)).toFixed(1)}deg`,
     '--eye-frame-rotate': `${shape === 'square' && !active ? 10 : 0}deg`,
     '--eye-scale': `${(1 - (active ? distance * 0.12 : 0)).toFixed(3)}`,
   } as CSSProperties

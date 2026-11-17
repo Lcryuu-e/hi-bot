@@ -161,7 +161,11 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
    The middle card is the same rounded square, turned -10 degrees. */
 .ea-bot-avatar { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; }
 .ea-bot-avatar svg { display: block; overflow: visible; }
-.ea-bot-avatar-square { transform: rotate(-10deg); }
+.ea-bot-avatar-square {
+  transform: rotate(-10deg);
+  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ea-tile:hover .ea-bot-avatar-square, .ea-tile:focus-visible .ea-bot-avatar-square { transform: rotate(0deg); }
 
 .ea-side-row { padding: 8px; }
 .ea-side-row-title { font-size: 13.5px; }

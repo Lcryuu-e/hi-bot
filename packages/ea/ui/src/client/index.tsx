@@ -417,7 +417,7 @@ function HeaderBotEntry({ shell, links, onToggle }: {
   const state = useSyncExternalStore(shell.subscribe, shell.getSnapshot, shell.getSnapshot)
   const rows = useSyncExternalStore(links.subscribe, links.getSnapshot, links.getSnapshot)
   const sessionId = state.sessionId
-  if (sessionId === undefined) return null
+  if (sessionId === undefined || state.mode !== 'home') return null
   const row = rows.find(candidate => candidate.sessionId === sessionId)
   if (row === undefined || row.kind !== 'personal') return null
   const botId = row.botId

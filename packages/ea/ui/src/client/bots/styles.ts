@@ -4,7 +4,7 @@ export const botPanelStyles = String.raw`
 /* Fixed entry in the conversation header's leading seat: same top row as the
    native right-panel toggle, and only while that panel is collapsed. */
 .ea-header-bot-slot {
-  position: fixed; top: calc(var(--dsh-frame-chrome-top, 0px) + 11px); right: 76px; z-index: 40;
+  position: fixed; top: calc(var(--dsh-frame-chrome-top, 0px) + 11px); right: 80px; z-index: 40;
   display: none; align-items: center; justify-content: center;
 }
 [data-rightbar-collapsed] .ea-header-bot-slot { display: inline-flex; }

@@ -157,34 +157,41 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
 }
 .ea-tile-active .ea-tile-label { color: var(--dsw-alias-label-primary, #14181d); }
 
-/* Shaded Bot volume: middle card square, the others spheres. The eyes sit on
-   the surface and follow the pointer; they rest up-right when idle. */
+/* Flat Bot surface: the middle card is a tilted squircle, the sides spheres.
+   The eye layer sits on the surface and follows the pointer in perspective. */
 .ea-bot-avatar {
   position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden;
   background:
-    radial-gradient(circle at 30% 23%, rgb(255 255 255 / 0.38), transparent 42%),
-    radial-gradient(circle at 34% 28%,
-      color-mix(in srgb, var(--ea-avatar-color) 84%, white),
-      var(--ea-avatar-color) 54%,
-      color-mix(in srgb, var(--ea-avatar-color) 72%, black));
-  box-shadow: inset -7px -9px 16px rgb(0 0 0 / 0.24), inset 7px 9px 16px rgb(255 255 255 / 0.1);
+    radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.16), transparent 44%),
+    var(--ea-avatar-color);
+  box-shadow: inset 0 -8px 14px rgb(0 0 0 / 0.1);
+  perspective: 240px;
 }
 .ea-bot-avatar-circle { border-radius: 50%; corner-shape: round; }
-.ea-bot-avatar-square { border-radius: 26%; }
+.ea-bot-avatar-square {
+  border-radius: 26%;
+  transform: rotate(-10deg);
+  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ea-tile:hover .ea-bot-avatar-square, .ea-tile:focus-visible .ea-bot-avatar-square { transform: rotate(0deg); }
 .ea-bot-avatar-eyes {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 13%;
-  transform: translate(var(--gaze-x, 16%), var(--gaze-y, -15%));
+  transform-style: preserve-3d;
+  transform:
+    translate3d(var(--gaze-x, 18%), var(--gaze-y, -16%), var(--gaze-z, 0px))
+    rotateY(var(--gaze-ry, 0deg)) rotateX(var(--gaze-rx, 0deg))
+    rotate(var(--eye-frame-rotate, 0deg));
   transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
 }
 .ea-bot-avatar-eye {
-  width: 11%; height: 30%; border-radius: 999px; background: rgb(8 18 32 / 0.6);
+  width: 12%; height: 34%; border-radius: 999px; background: rgb(8 18 32 / 0.6);
   box-shadow: inset 0 -1px 1px rgb(255 255 255 / 0.14);
-  transform: rotate(var(--eye-tilt, 20deg)) scaleY(var(--eye-scale, 1));
+  transform: rotate(var(--eye-tilt, 42deg)) scaleY(var(--eye-scale, 1));
   transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .ea-bot-avatar-eye:nth-child(2) {
-  transform: rotate(calc(var(--eye-tilt, 20deg) - 2deg)) scale(calc(var(--eye-scale, 1) * 0.86));
+  transform: rotate(calc(var(--eye-tilt, 42deg) - 2deg)) scale(calc(var(--eye-scale, 1) * 0.88));
 }
 
 .ea-side-row { padding: 8px; }

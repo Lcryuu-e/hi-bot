@@ -1,9 +1,9 @@
 /**
  * Large Bot mark for the shortcut cards.
  *
- * The mark is a shaded volume (sphere or rounded cube) with eyes sitting on its
- * surface. The eyes rest toward the upper right and follow the pointer across
- * the card, easing with a short trailing transition.
+ * The color is flat, and the volume comes from the eye layer moving on a
+ * perspective plane: eyes rest at the upper right (or upright on the tilted
+ * square), then follow the pointer with foreshortening near the edges.
  * @module @deepseek-ai/dsh-ea-ui/client/components/BotAvatar
  */
 import type { CSSProperties, ReactNode } from 'react'
@@ -20,7 +20,7 @@ export interface BotAvatarGaze {
 
 /** Props of one large Bot mark. */
 export interface BotAvatarProps {
-  /** Front color; shading derives from it. */
+  /** Flat front color. */
   readonly color: string
   /** Square edge in pixels. */
   readonly size: number
@@ -35,18 +35,23 @@ export interface BotAvatarProps {
 /**
  * Draw the large Bot mark.
  * @param props - color, size, shape, gaze and placement class.
- * @returns the shaded mark with its animated eyes.
+ * @returns the flat mark with its surface eyes.
  */
 export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProps): ReactNode {
+  const active = gaze.active
   const distance = Math.min(1, Math.hypot(gaze.x, gaze.y))
   const style = {
     width: size,
     height: size,
     '--ea-avatar-color': color,
-    '--gaze-x': `${(gaze.x * 16).toFixed(2)}%`,
-    '--gaze-y': `${(gaze.y * 15).toFixed(2)}%`,
-    '--eye-tilt': gaze.active ? '0deg' : '20deg',
-    '--eye-scale': `${(1 - distance * 0.07).toFixed(3)}`,
+    '--gaze-x': `${(gaze.x * 18).toFixed(2)}%`,
+    '--gaze-y': `${(gaze.y * 16).toFixed(2)}%`,
+    '--gaze-z': `${(active ? -distance * distance * size * 0.22 : 0).toFixed(2)}px`,
+    '--gaze-ry': `${active ? gaze.x * 20 : 0}deg`,
+    '--gaze-rx': `${active ? -gaze.y * 16 : 0}deg`,
+    '--eye-tilt': `${active ? (gaze.x * 8).toFixed(1) : shape === 'square' ? 0 : 42}deg`,
+    '--eye-frame-rotate': `${shape === 'square' && !active ? 10 : 0}deg`,
+    '--eye-scale': `${(1 - (active ? distance * 0.12 : 0)).toFixed(3)}`,
   } as CSSProperties
   return (
     <span

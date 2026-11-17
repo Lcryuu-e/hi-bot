@@ -62,10 +62,21 @@ function NavItem({ label, icon, active, onClick }: {
  * @param props - column state plus the surface selection and its callbacks.
  * @returns the rail element.
  */
+function BrowserTrafficLights(): ReactNode {
+  return (
+    <span className="ea-browser-lights" aria-hidden="true">
+      <i className="ea-browser-light ea-browser-light-red" />
+      <i className="ea-browser-light ea-browser-light-yellow" />
+      <i className="ea-browser-light ea-browser-light-green" />
+    </span>
+  )
+}
+
 export function NavRail(props: EaNavRailOwnerProps & EaNavRailInjected): ReactNode {
   const iconSize = 21
   return (
     <div className={props.wide ? 'ea-nav-rail' : 'ea-nav-rail ea-nav-rail-compact'}>
+      <BrowserTrafficLights />
       <span className="ea-rail-brand" aria-hidden="true"><FishLogo size={18} /></span>
       <nav className="ea-nav" aria-label="主导航">
         <NavItem

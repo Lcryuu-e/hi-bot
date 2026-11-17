@@ -126,6 +126,14 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
 
 /* Navigation rail: brand above three labelled entries. */
 .ea-nav-rail { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; padding: 2px 0 6px; }
+/* Browser review on macOS: stand in for the native window lights at the same
+   coordinates the Electron shell uses, so the 3081 preview matches the app. */
+.ea-browser-lights { position: fixed; top: 18px; left: 16px; z-index: 45; display: none; gap: 8px; pointer-events: none; }
+html[data-ea-browser-preview='true'] .ea-browser-lights { display: flex; }
+.ea-browser-light { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.24); }
+.ea-browser-light-red { background: #ff5f57; }
+.ea-browser-light-yellow { background: #febc2e; }
+.ea-browser-light-green { background: #28c840; }
 .ea-rail-brand {
   display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none;
   border-radius: 10px; background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);

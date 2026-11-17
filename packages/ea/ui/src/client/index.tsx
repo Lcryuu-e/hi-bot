@@ -483,7 +483,24 @@ function installSettings(ctx: ClientContext): void {
 }
 
 /** Client plugin body. */
+/**
+ * In a plain browser on macOS, mirror the desktop platform attribute so the
+ * product can be reviewed with the same rail and window insets as the packaged
+ * app. The native shell already marks itself (and exposes dshDesktop), so this
+ * never runs inside Electron and never draws fake window controls there.
+ */
+function installBrowserPreview(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
+  const root = document.documentElement
+  if (root.dataset.platform !== undefined) return
+  if ((window as Window & { dshDesktop?: unknown }).dshDesktop !== undefined) return
+  if (!/Macintosh|Mac OS X/.test(navigator.userAgent)) return
+  root.dataset.platform = 'darwin'
+  root.dataset.eaBrowserPreview = 'true'
+}
+
 export function apply(ctx: ClientContext): void {
+  installBrowserPreview()
   const shell = createShellStore()
   const links = createLinkIndex()
   const navigation = navigationFor(ctx, shell)

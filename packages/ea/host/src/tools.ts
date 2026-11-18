@@ -2,6 +2,7 @@
  * Model-facing enterprise tools. Every handler resolves the caller from the
  * live agent's session and enforces project/bot scope before touching state.
  */
+import { realpathSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import {
   EA_TOOL_NAMES,
@@ -106,6 +107,45 @@ async function guard(fn: () => Promise<unknown> | unknown): Promise<Record<strin
 
 export function registerEaTools(deps: ToolDeps): void {
   const { ctx, store } = deps
+  /**
+   * Only artifacts recorded on a task or delegation can be sent to an external
+   * IM. dsh_im_return_file accepts arbitrary readable paths; without this
+   * guard an external chat could ask the Router to exfiltrate local files.
+   */
+  const imArtifactGuard = (execution: unknown): string | undefined => {
+    const exec = execution as {
+      name?: string
+      arguments?: { path?: unknown }
+      agent?: { session?: { header?: { cwd?: string } } }
+    }
+    if (exec.name !== 'dsh_im_return_file') return undefined
+    const raw = exec.arguments?.path
+    if (typeof raw !== 'string' || raw.length === 0) return 'dsh_im_return_file requires a file path'
+    const cwd = exec.agent?.session?.header?.cwd
+    const absolute = isAbsolute(raw) ? raw : resolve(cwd ?? '.', raw)
+    const canonical = (path: string): string => {
+      try { return realpathSync(path) } catch { return resolve(path) }
+    }
+    const allowed = new Set<string>()
+    const add = (base: string | undefined, path: string): void => {
+      if (path.length === 0) return
+      allowed.add(canonical(isAbsolute(path) ? path : resolve(base ?? '.', path)))
+    }
+    for (const project of store.listProjects()) {
+      for (const task of store.listTasks(project.id)) {
+        for (const artifact of task.result?.artifacts ?? []) add(task.workspacePath ?? project.workspacePath, artifact)
+      }
+    }
+    for (const delegation of store.listDelegations()) {
+      for (const artifact of delegation.artifacts) {
+        if (artifact.path !== undefined) add(delegation.workspacePath, artifact.path)
+      }
+    }
+    if (allowed.has(canonical(absolute))) return undefined
+    return 'Only files recorded as task or delegation artifacts can be sent to an external IM.'
+  }
+  if (typeof deps.ctx.tools.guard === 'function') deps.ctx.tools.guard(imArtifactGuard)
+
   const register = (name: string, description: string, parameters: Record<string, unknown>, handler: (args: Args, exec: ToolRunContextLike) => Promise<unknown>) => {
     const definition = defineEaTool({
       name,

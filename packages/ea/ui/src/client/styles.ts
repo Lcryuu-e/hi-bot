@@ -499,6 +499,23 @@ export const styles = String.raw`
   padding: 1px 6px; border-radius: 6px; font-size: 11px;
   background: var(--dsw-alias-bg-l2, rgba(127, 137, 150, 0.1)); color: var(--dsw-alias-label-secondary, #a6adb8);
 }
+.ea-im-binding {
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  border-radius: 10px; background: var(--dsw-alias-bg-l2, rgba(127, 137, 150, 0.08));
+  font-size: 13px;
+}
+.ea-im-binding > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ea-im-binding > .ea-btn { align-self: flex-start; }
+.ea-im-command {
+  display: block; padding: 8px 10px; border-radius: 8px; overflow-x: auto;
+  background: var(--dsw-alias-bg-l1, rgba(0, 0, 0, 0.2));
+  color: var(--dsw-alias-label-primary, #e8eaed);
+  font-family: var(--dsw-font-mono, monospace); font-size: 12px;
+}
+.ea-im-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ea-im-error { color: var(--dsw-alias-state-error-primary, #ff6b6b); font-size: 12px; margin: 0; }
+.ea-im-embedded { min-height: 320px; }
+.ea-im-missing { display: flex; flex-direction: column; gap: 8px; }
 
 
 /* Organization graph (ontology data tab) */

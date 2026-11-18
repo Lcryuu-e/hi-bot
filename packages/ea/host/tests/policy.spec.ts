@@ -36,6 +36,7 @@ describe('resolveToolPolicy', () => {
     expect(policy.deny).toContain('subagent')
     expect(policy.allow).toContain('bot_dispatch')
     expect(policy.allow).toContain('task_review')
+    expect(policy.allow).toContain('dsh_im_return_file')
     expect(policy.allow).not.toContain('read')
     expect(policy.allow).not.toContain('task_complete')
   })

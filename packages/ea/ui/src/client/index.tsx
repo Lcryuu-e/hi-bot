@@ -51,6 +51,7 @@ import { AttentionInboxPanel } from './pages/attention-inbox.tsx'
 import { BoardPanel } from './pages/board.tsx'
 import { OntologySettings } from './settings/OntologySettings.tsx'
 import { DataPanel } from './settings/DataPanel.tsx'
+import { ImSettings } from './settings/ImSettings.tsx'
 import { GeneralDefaults } from './settings/GeneralDefaults.tsx'
 import { DshProvider, invalidate, useApiData } from './data.tsx'
 import { ToastProvider } from './toast.tsx'
@@ -496,6 +497,10 @@ function installSettings(ctx: ClientContext): void {
     { name: 'settings.section', id: 'data', order: 30, label: () => '数据与备份' },
     (() => <div className="ea-settings-page"><DataPanel /></div>) as never,
   )), 'ea-ui: data settings')
+  ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register(
+    { name: 'settings.section', id: 'external-im', order: 40, label: () => '外部 IM' },
+    (() => <ImSettings ctx={ctx} />) as never,
+  )), 'ea-ui: external IM settings')
   ctx.effect(() => ctx.slots.inject('settings.general.item', () => ctx.slots.register(
     { name: 'settings.general.item', id: 'ea-defaults', order: 60 },
     GeneralDefaults as never,

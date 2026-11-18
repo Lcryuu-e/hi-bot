@@ -2,6 +2,7 @@
  * Model-facing enterprise tools. Every handler resolves the caller from the
  * live agent's session and enforces project/bot scope before touching state.
  */
+import { isAbsolute, resolve } from 'node:path'
 import {
   EA_TOOL_NAMES,
   ProjectMessageSchema,
@@ -375,6 +376,11 @@ export function registerEaTools(deps: ToolDeps): void {
         dependsOn: task.dependsOn,
         priority: task.priority,
         result: task.result?.summary,
+        artifacts: (task.result?.artifacts ?? []).map(artifact =>
+          isAbsolute(artifact)
+            ? artifact
+            : resolve(task.workspacePath ?? project.workspacePath, artifact),
+        ),
       })))
     },
   )

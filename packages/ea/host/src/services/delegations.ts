@@ -8,6 +8,7 @@
  * @module @deepseek-ai/dsh-ea-host/delegations
  */
 import type { Bot, Delegation, DelegationArtifact, TaskReview } from '@ea/shared'
+import type { AttentionService } from './attention.ts'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
 import type { EaHandoffData } from '../handoff.ts'
 
@@ -42,6 +43,7 @@ export interface DelegationsOptions {
   store: EnterpriseStore
   orchestrator: DelegationOrchestrator
   maxActivePerParent?: number | (() => number)
+  attention?: AttentionService
   log?: (...args: unknown[]) => void
 }
 
@@ -60,6 +62,7 @@ export class DelegationsService {
   private readonly store: EnterpriseStore
   private readonly orchestrator: DelegationOrchestrator
   private readonly maxActive: () => number
+  private readonly attention?: AttentionService
   private readonly log: (...args: unknown[]) => void
   private readonly generations = new Map<string, number>()
 
@@ -68,6 +71,7 @@ export class DelegationsService {
     this.orchestrator = options.orchestrator
     const limit = options.maxActivePerParent
     this.maxActive = typeof limit === 'function' ? limit : () => limit ?? DEFAULT_MAX_ACTIVE
+    this.attention = options.attention
     this.log = options.log ?? (() => {})
   }
 
@@ -226,6 +230,18 @@ export class DelegationsService {
     }
     if (input.decision === 'escalated') {
       const updated = this.store.updateDelegation(delegationId, { review, reviewState: 'escalated' }) ?? delegation
+      this.attention?.create({
+        parentSessionId: updated.parentSessionId,
+        delegationId: updated.id,
+        authorBotId: updated.botId,
+        kind: 'acceptance',
+        question: review.summary || `个人委派「${updated.title}」需要人工决定。`,
+        context: updated.summary ?? updated.brief,
+        options: [
+          { id: 'accept', label: '通过', description: '接受当前交付' },
+          { id: 'rework', label: '返工', description: '退回 Worker 继续修改' },
+        ],
+      })
       await this.recordReviewState(updated, 'escalated', review.summary)
       this.notifyParent(updated, `[需要人工决定：${updated.title}]${review.summary ? `\n${review.summary}` : ''}`, true)
       return updated

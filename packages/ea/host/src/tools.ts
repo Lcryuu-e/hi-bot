@@ -23,6 +23,7 @@ import type { AuditService, ProjectMemoryService } from './services/memory.ts'
 import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
 import type { DelegationsService } from './services/delegations.ts'
+import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import { ProjectProposalError, type ProjectProposalService } from './services/project-proposals.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
@@ -42,6 +43,7 @@ export interface ToolDeps {
   approvals: ApprovalService
   orchestrator: AgentOrchestrator
   delegations: DelegationsService
+  attention?: AttentionService
   botMemory: BotMemoryService
   proposals: ProjectProposalService
   audit: AuditService

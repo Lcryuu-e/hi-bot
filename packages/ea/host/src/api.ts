@@ -36,6 +36,7 @@ import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
 import type { TriggerService } from './services/triggers.ts'
 import type { DelegationsService } from './services/delegations.ts'
+import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
@@ -55,6 +56,7 @@ export interface ApiDeps {
   approvals: ApprovalService
   orchestrator: AgentOrchestrator
   delegations: DelegationsService
+  attention: AttentionService
   topics: TopicService
   botMemory: BotMemoryService
   audit: AuditService
@@ -348,6 +350,39 @@ async function route(
           .filter(link => link.botId === segments[2] && link.kind === 'personal')
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       })
+      return
+    }
+  }
+
+  /* attention */
+  if (segments[0] === 'api' && segments[1] === 'attention') {
+    if (segments.length === 2 && method === 'GET') {
+      const projectId = query.get('projectId') ?? undefined
+      const status = query.get('status')
+      const parentSessionId = query.get('parentSessionId') ?? undefined
+      sendJson(res, 200, {
+        items: deps.attention.list({
+          ...(projectId === undefined ? {} : { projectId }),
+          ...(parentSessionId === undefined ? {} : { parentSessionId }),
+          ...(status === null ? {} : { status: status as 'open' | 'answered' | 'cancelled' }),
+        }),
+      })
+      return
+    }
+    if (segments.length === 4 && segments[3] === 'answer' && method === 'POST') {
+      const body = await readBody(req)
+      const updated = deps.attention.answer(segments[2]!, {
+        answer: String(body.answer ?? ''),
+        ...(body.optionId === undefined ? {} : { optionId: String(body.optionId) }),
+      })
+      if (updated === undefined) throw new HttpError(404, 'ATTENTION_NOT_FOUND', 'Attention not found or not open')
+      sendJson(res, 200, updated)
+      return
+    }
+    if (segments.length === 4 && segments[3] === 'cancel' && method === 'POST') {
+      const updated = deps.attention.cancel(segments[2]!)
+      if (updated === undefined) throw new HttpError(404, 'ATTENTION_NOT_FOUND', 'Attention not found')
+      sendJson(res, 200, updated)
       return
     }
   }

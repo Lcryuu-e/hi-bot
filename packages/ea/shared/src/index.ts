@@ -603,6 +603,44 @@ export const FeedbackCreateSchema = z.object({
 })
 export type FeedbackCreate = z.infer<typeof FeedbackCreateSchema>
 
+export const AttentionKind = z.enum(['decision', 'blocked', 'acceptance', 'risk', 'stalled', 'budget'])
+export type AttentionKind = z.infer<typeof AttentionKind>
+
+export const AttentionStatus = z.enum(['open', 'answered', 'cancelled'])
+export type AttentionStatus = z.infer<typeof AttentionStatus>
+
+export const AttentionOptionSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  description: z.string().default(''),
+})
+export type AttentionOption = z.infer<typeof AttentionOptionSchema>
+
+export const AttentionSchema = z.object({
+  ...EntityMeta,
+  projectId: Id.optional(),
+  taskId: Id.optional(),
+  delegationId: Id.optional(),
+  parentSessionId: z.string().optional(),
+  authorBotId: Id.optional(),
+  kind: AttentionKind,
+  question: z.string().min(1),
+  context: z.string().default(''),
+  options: z.array(AttentionOptionSchema).default([]),
+  evidence: z.array(z.string()).default([]),
+  status: AttentionStatus.default('open'),
+  answer: z.string().optional(),
+  answeredBy: z.string().optional(),
+  answeredAt: IsoDate.optional(),
+})
+export type Attention = z.infer<typeof AttentionSchema>
+
+export const AttentionAnswerSchema = z.object({
+  answer: z.string().min(1),
+  optionId: z.string().optional(),
+})
+export type AttentionAnswer = z.infer<typeof AttentionAnswerSchema>
+
 export const ProjectMessageSchema = z.object({
   ...EntityMeta,
   projectId: Id,

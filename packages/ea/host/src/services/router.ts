@@ -14,6 +14,7 @@ import type { ProjectService } from './projects.ts'
 import type { TaskService } from './tasks.ts'
 import type { FeedbackService } from './feedback.ts'
 import type { AgentOrchestrator } from './agents.ts'
+import type { AttentionService } from './attention.ts'
 
 /** Router loop options. */
 export interface RouterServiceOptions {
@@ -21,6 +22,7 @@ export interface RouterServiceOptions {
   projects: ProjectService
   tasks: TaskService
   feedback: FeedbackService
+  attention?: AttentionService
   orchestrator: AgentOrchestrator
   /** Poll interval; defaults to 20 seconds. */
   intervalMs?: number
@@ -75,6 +77,17 @@ export class RouterService {
         this.options.log?.('router pass failed', project.id, error)
       }
     }
+    for (const delegation of this.options.store.listDelegations({ status: 'running' })) {
+      if (Date.now() - Date.parse(delegation.updatedAt) <= this.stallMs) continue
+      this.options.attention?.create({
+        parentSessionId: delegation.parentSessionId,
+        delegationId: delegation.id,
+        authorBotId: delegation.botId,
+        kind: 'stalled',
+        question: `个人委派「${delegation.title}」超过 ${Math.round(this.stallMs / 60_000)} 分钟没有更新。`,
+        context: delegation.summary ?? delegation.brief,
+      })
+    }
   }
 
   /**
@@ -104,18 +117,38 @@ export class RouterService {
         const botId = task.assigneeBotId
         if (botId !== undefined) {
           try {
+            const content = `任务超过 ${Math.round(this.stallMs / 60_000)} 分钟没有更新，请主 Bot 检查进度、返工或重派。`
             await this.options.feedback.create(project, {
               taskId: task.id,
               kind: 'blocker',
-              content: `任务超过 ${Math.round(this.stallMs / 60_000)} 分钟没有更新，请主 Bot 检查进度、返工或重派。`,
+              content,
               requiresAttention: true,
             }, botId)
+            this.options.attention?.create({
+              projectId: project.id,
+              taskId: task.id,
+              authorBotId: botId,
+              kind: 'stalled',
+              question: content,
+              context: task.brief,
+            })
             stalled += 1
           } catch (error) {
             this.options.log?.('router stall notice failed', task.id, error)
           }
         }
       }
+    }
+    for (const item of this.options.feedback.list(project.id)) {
+      if (!item.requiresAttention || item.status !== 'new' || item.kind !== 'blocker') continue
+      this.options.attention?.create({
+        projectId: project.id,
+        taskId: item.taskId,
+        authorBotId: item.authorBotId,
+        kind: 'blocked',
+        question: item.content,
+        evidence: item.evidence,
+      })
     }
     const actionable = this.options.tasks.list(project).filter(task =>
       task.status === 'ready' && task.assigneeBotId !== undefined && task.sessionId === undefined)

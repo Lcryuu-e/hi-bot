@@ -1,0 +1,42 @@
+/** Structured human escalation stays open until answered and is idempotent. */
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createStore } from '../src/store.ts'
+import { AttentionService } from '../src/services/attention.ts'
+
+const roots: string[] = []
+
+function setup(): { store: ReturnType<typeof createStore>; attention: AttentionService } {
+  const root = mkdtempSync(join(tmpdir(), 'ea-attention-'))
+  roots.push(root)
+  const store = createStore(root)
+  return { store, attention: new AttentionService({ store }) }
+}
+
+afterEach(() => {
+  while (roots.length > 0) {
+    const root = roots.pop()
+    if (root !== undefined) rmSync(root, { recursive: true, force: true })
+  }
+})
+
+describe('attention', () => {
+  it('deduplicates an open item and answers it', () => {
+    const { store, attention } = setup()
+    const first = attention.create({ projectId: 'p1', taskId: 't1', kind: 'acceptance', question: '通过吗？' })
+    const second = attention.create({ projectId: 'p1', taskId: 't1', kind: 'acceptance', question: '重复' })
+    expect(second.id).toBe(first.id)
+    const answered = attention.answer(first.id, { answer: '通过' })
+    expect(answered?.status).toBe('answered')
+    expect(store.getAttention(first.id)?.answer).toBe('通过')
+  })
+
+  it('does not answer a closed item twice', () => {
+    const { attention } = setup()
+    const item = attention.create({ projectId: 'p1', kind: 'decision', question: '选哪个？' })
+    expect(attention.answer(item.id, { answer: 'A' })?.status).toBe('answered')
+    expect(attention.answer(item.id, { answer: 'B' })).toBeUndefined()
+  })
+})

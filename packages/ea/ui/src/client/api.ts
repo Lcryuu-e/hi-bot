@@ -25,6 +25,7 @@ import type {
   BusinessFlowUpdate,
   ConfigBundle,
   ConfigImportReport,
+  Attention,
   Delegation,
   OntologyDomainSummary,
   OntologyInstanceImportRecord,
@@ -316,6 +317,14 @@ export const tasksApi = {
 /* ------------------------------------------------------------------ */
 /* approvals                                                           */
 /* ------------------------------------------------------------------ */
+
+export const attentionApi = {
+  list: async (query?: { projectId?: string; status?: Attention['status']; parentSessionId?: string }) =>
+    normalizeList(await get<ListResponse<Attention>>('/api/attention', { query })),
+  answer: (id: string, input: { answer: string; optionId?: string }) =>
+    post<Attention>(`/api/attention/${enc(id)}/answer`, input),
+  cancel: (id: string) => post<Attention>(`/api/attention/${enc(id)}/cancel`, {}),
+}
 
 export const delegationsApi = {
   get: (id: string) => get<Delegation>(`/api/delegations/${enc(id)}`),

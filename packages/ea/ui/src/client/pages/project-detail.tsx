@@ -31,6 +31,7 @@ import {
 } from '../components.ts'
 import { ArrowLeftIcon, FileIcon, RefreshIcon, SettingsIcon } from '../icons.ts'
 import { ProjectTimeline } from './project-timeline.ts'
+import { ProjectAttention } from './project-attention.tsx'
 import { ProjectTasks } from './project-tasks.ts'
 import { ProjectMemory } from './project-memory.ts'
 import { ProjectOntology } from './project-ontology.ts'
@@ -38,6 +39,7 @@ import { ProjectFlow } from './project-flow.tsx'
 
 const TABS = [
   { key: 'timeline', label: '项目对话' },
+  { key: 'attention', label: '待你决定' },
   { key: 'tasks', label: '任务' },
   { key: 'flow', label: '流程' },
   { key: 'memory', label: '记忆' },
@@ -222,6 +224,7 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
             onReceipt={receipt => setReceipts(current => ({ ...current, [receipt.messageId]: receipt }))}
           />
         ) : null}
+        {tab === 'attention' ? <ProjectAttention project={project} /> : null}
         {tab === 'tasks' ? (
           <ProjectTasks
             project={project}

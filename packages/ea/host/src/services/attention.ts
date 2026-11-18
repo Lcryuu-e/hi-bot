@@ -1,0 +1,96 @@
+/**
+ * Structured human escalation for Router work.
+ *
+ * Feedback is a project timeline entry; Attention is the small set of items
+ * that genuinely need a person. The same record serves project tasks and
+ * personal-page delegations.
+ * @module @deepseek-ai/dsh-ea-host/attention
+ */
+import { AttentionSchema, AttentionAnswerSchema, type Attention, type AttentionAnswer } from '@ea/shared'
+import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
+
+/** Fields needed to open one attention item. */
+export interface AttentionInput {
+  projectId?: string
+  taskId?: string
+  delegationId?: string
+  parentSessionId?: string
+  authorBotId?: string
+  kind: Attention['kind']
+  question: string
+  context?: string
+  options?: Attention['options']
+  evidence?: string[]
+}
+
+/** Create, answer, cancel and list Attention records. */
+export class AttentionService {
+  private readonly store: EnterpriseStore
+
+  constructor(options: { store: EnterpriseStore }) {
+    this.store = options.store
+  }
+
+  /**
+   * Open one item unless an open item already covers the same subject.
+   * @param input - question and its associated project/task/delegation.
+   * @returns the existing or newly created item.
+   */
+  create(input: AttentionInput): Attention {
+    const existing = this.store.listAttention({ status: 'open' }).find(item =>
+      item.kind === input.kind
+      && (input.projectId === undefined ? item.projectId === undefined : item.projectId === input.projectId)
+      && (input.taskId === undefined ? item.taskId === undefined : item.taskId === input.taskId)
+      && (input.delegationId === undefined ? item.delegationId === undefined : item.delegationId === input.delegationId)
+      && (input.parentSessionId === undefined ? item.parentSessionId === undefined : item.parentSessionId === input.parentSessionId),
+    )
+    if (existing !== undefined) return existing
+    const now = nowIso()
+    return this.store.setAttention(AttentionSchema.parse({
+      id: makeId('attn'),
+      ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+      ...(input.taskId === undefined ? {} : { taskId: input.taskId }),
+      ...(input.delegationId === undefined ? {} : { delegationId: input.delegationId }),
+      ...(input.parentSessionId === undefined ? {} : { parentSessionId: input.parentSessionId }),
+      ...(input.authorBotId === undefined ? {} : { authorBotId: input.authorBotId }),
+      kind: input.kind,
+      question: input.question,
+      context: input.context ?? '',
+      options: input.options ?? [],
+      evidence: input.evidence ?? [],
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    }))
+  }
+
+  /**
+   * Answer an open item.
+   * @param id - attention id.
+   * @param input - answer text and optional selected option.
+   * @param answeredBy - user or synthetic actor.
+   * @returns the updated item, or undefined when missing/not open.
+   */
+  answer(id: string, input: AttentionAnswer, answeredBy = 'local-user'): Attention | undefined {
+    const parsed = AttentionAnswerSchema.parse(input)
+    const current = this.store.getAttention(id)
+    if (current === undefined || current.status !== 'open') return undefined
+    const option = parsed.optionId === undefined ? undefined : current.options.find(item => item.id === parsed.optionId)
+    return this.store.updateAttention(id, {
+      status: 'answered',
+      answer: option === undefined ? parsed.answer : `${option.label}：${parsed.answer}`,
+      answeredBy,
+      answeredAt: nowIso(),
+    })
+  }
+
+  cancel(id: string): Attention | undefined {
+    const current = this.store.getAttention(id)
+    if (current === undefined || current.status !== 'open') return current
+    return this.store.updateAttention(id, { status: 'cancelled' })
+  }
+
+  list(filter: { projectId?: string; status?: Attention['status']; parentSessionId?: string } = {}): Attention[] {
+    return this.store.listAttention(filter)
+  }
+}

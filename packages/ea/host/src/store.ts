@@ -18,6 +18,7 @@ import {
   LEAD_DENIED_TOOLS,
   ProjectSchema,
   TaskSchema,
+  AttentionSchema,
   ApprovalSchema,
   TriggerSchema,
   WorkspaceDefaultsSchema,
@@ -26,6 +27,7 @@ import {
   type WorkspaceDefaults,
   type Approval,
   type AuditEvent,
+  type Attention,
   type Bot,
   type Delegation,
   type Feedback,
@@ -48,6 +50,7 @@ export interface EnterprisePaths {
   memoryDir: string
   receipts: string
   approvals: string
+  attention: string
   triggers: string
   audit: string
   sessions: string
@@ -99,6 +102,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     memoryDir: join(root, 'memory'),
     receipts: join(root, 'receipts.jsonl'),
     approvals: join(root, 'approvals.json'),
+    attention: join(root, 'attention.jsonl'),
     triggers: join(root, 'triggers.json'),
     audit: join(root, 'audit.jsonl'),
     sessions: join(root, 'sessions.json'),
@@ -296,6 +300,7 @@ export class EnterpriseStore {
   private memory = new Map<string, MemoryEntry[]>()
   private receipts: MessageReceipt[] = []
   private delegations = new Map<string, Delegation>()
+  private attentions = new Map<string, Attention>()
   private initialized = false
 
   constructor(root = defaultDataDir()) {
@@ -370,6 +375,9 @@ export class EnterpriseStore {
     // Delegations are an append-only log folded last-write-wins on boot.
     for (const delegation of readJsonl<Delegation>(this.paths.delegations)) {
       this.delegations.set(delegation.id, delegation)
+    }
+    for (const attention of readJsonl<Attention>(this.paths.attention)) {
+      this.attentions.set(attention.id, attention)
     }
     this.initialized = true
   }
@@ -921,6 +929,35 @@ export class EnterpriseStore {
       && (filter.childSessionId === undefined || delegation.childSessionId === filter.childSessionId)
       && (filter.status === undefined || delegation.status === filter.status),
     )
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* attention                                                           */
+  /* ------------------------------------------------------------------ */
+
+  setAttention(attention: Attention): Attention {
+    const parsed = AttentionSchema.parse(attention)
+    this.attentions.set(parsed.id, parsed)
+    appendJsonl(this.paths.attention, parsed)
+    return parsed
+  }
+
+  updateAttention(id: string, patch: Partial<Omit<Attention, 'id' | 'createdAt'>>): Attention | undefined {
+    const current = this.attentions.get(id)
+    if (!current) return undefined
+    return this.setAttention({ ...current, ...patch, updatedAt: nowIso() })
+  }
+
+  getAttention(id: string): Attention | undefined {
+    return this.attentions.get(id)
+  }
+
+  listAttention(filter: { projectId?: string; status?: Attention['status']; parentSessionId?: string } = {}): Attention[] {
+    return [...this.attentions.values()]
+      .filter(item => filter.projectId === undefined || item.projectId === filter.projectId)
+      .filter(item => filter.status === undefined || item.status === filter.status)
+      .filter(item => filter.parentSessionId === undefined || item.parentSessionId === filter.parentSessionId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
 
   /* ------------------------------------------------------------------ */

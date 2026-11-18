@@ -16,6 +16,7 @@ import { AgentOrchestrator } from './services/agents.ts'
 import { ApprovalService } from './services/approvals.ts'
 import { ProjectConversationService } from './services/conversation.ts'
 import { FeedbackService } from './services/feedback.ts'
+import { AttentionService } from './services/attention.ts'
 import { AuditService, ProjectMemoryService } from './services/memory.ts'
 import { ProjectService } from './services/projects.ts'
 import { TaskService } from './services/tasks.ts'
@@ -73,6 +74,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     log: (...args) => logger.warn(...args),
   })
   const memory = new ProjectMemoryService(store)
+  const attention = new AttentionService({ store })
   const botMemory = new BotMemoryService({
     botsDir: store.paths.botWorkspacesDir,
     profileMaxBytes: () => defaults.get().memory.profileMaxBytes,
@@ -97,6 +99,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   const delegations = new DelegationsService({
     store,
     orchestrator,
+    attention,
     maxActivePerParent: () => defaults.get().delegation.maxActivePerParent,
     log: (...args) => logger.warn(...args),
   })
@@ -133,6 +136,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     feedback,
     audit,
     defaults,
+    attention,
     onEvent: async (event, project, task) => {
       await triggers?.emit(event, { projectId: project.id, taskId: task.id, summary: task.result?.summary })
     },
@@ -221,6 +225,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     projects,
     tasks,
     feedback,
+    attention,
     orchestrator,
     log: (...args) => logger.warn(...args),
   })
@@ -240,6 +245,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     approvals,
     orchestrator,
     delegations,
+    attention,
     audit,
     defaults,
     flows,
@@ -261,6 +267,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     approvals,
     orchestrator,
     delegations,
+    attention,
     topics,
     audit,
     defaults,

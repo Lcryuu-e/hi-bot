@@ -323,6 +323,16 @@ export const styles = String.raw`
 /* ---------- task detail ---------- */
 .ea-task-detail { display: flex; flex-direction: column; gap: 14px; }
 .ea-task-summary { border: 1px solid var(--ea-border); border-radius: 12px; padding: 12px 14px; background: var(--ea-subtle); }
+.ea-attention { display: flex; flex-direction: column; gap: 14px; }
+.ea-attention-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ea-attention-list { display: flex; flex-direction: column; gap: 10px; }
+.ea-attention-card { border: 1px solid var(--ea-border); border-radius: 12px; padding: 14px; background: var(--ea-surface); display: flex; flex-direction: column; gap: 8px; }
+.ea-attention-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ea-attention-time { font-size: 11px; color: var(--ea-muted); }
+.ea-attention-question { margin: 0; font-size: 15px; font-weight: 650; }
+.ea-attention-context { margin: 0; font-size: 13px; line-height: 1.7; color: var(--ea-text-2); white-space: pre-wrap; }
+.ea-attention-evidence { display: flex; flex-wrap: wrap; gap: 6px; }
+.ea-attention-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .ea-task-review { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; padding: 12px 14px; border: 1px solid var(--ea-border); border-radius: 12px; background: var(--ea-surface); }
 .ea-task-review-checks { display: flex; flex-direction: column; gap: 6px; }
 .ea-task-summary-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

@@ -21,6 +21,7 @@ import type { AgentOrchestrator } from './agents.ts'
 import type { FeedbackService } from './feedback.ts'
 import type { AuditService } from './memory.ts'
 import type { DefaultsService } from './defaults.ts'
+import type { AttentionService } from './attention.ts'
 
 export interface TaskServiceOptions {
   store: EnterpriseStore
@@ -28,6 +29,7 @@ export interface TaskServiceOptions {
   feedback: FeedbackService
   audit: AuditService
   defaults?: DefaultsService
+  attention?: AttentionService
   onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   log?: (...args: unknown[]) => void
 }
@@ -56,6 +58,7 @@ export class TaskService {
   private readonly feedback: FeedbackService
   private readonly audit: AuditService
   private readonly defaults?: DefaultsService
+  private readonly attention?: AttentionService
   private readonly onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   private readonly log: (...args: unknown[]) => void
 
@@ -65,6 +68,7 @@ export class TaskService {
     this.feedback = options.feedback
     this.audit = options.audit
     this.defaults = options.defaults
+    this.attention = options.attention
     this.onEvent = options.onEvent
     this.log = options.log ?? (() => {})
   }
@@ -425,6 +429,19 @@ export class TaskService {
           requiresAttention: true,
         }, bot.id)
       }
+      this.attention?.create({
+        projectId: project.id,
+        taskId,
+        authorBotId: bot?.id,
+        kind: 'acceptance',
+        question: review.summary || `任务「${task.title}」需要人工决定是否通过。`,
+        context: task.result?.output ?? task.brief,
+        evidence: task.result?.evidence ?? [],
+        options: [
+          { id: 'accept', label: '通过', description: '接受当前交付' },
+          { id: 'rework', label: '返工', description: '退回 Worker 继续修改' },
+        ],
+      })
       this.audit.append({
         actorType: review.reviewer === 'user' ? 'user' : 'bot',
         projectId: project.id,

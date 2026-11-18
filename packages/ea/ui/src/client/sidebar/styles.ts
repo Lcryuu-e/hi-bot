@@ -121,6 +121,7 @@ body[data-ds-dark-theme] { --dsh-sidebar-rail-fill: color-mix(in srgb, #000 22%,
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 11%, transparent);
   color: var(--dsw-alias-label-primary);
 }
+.ea-head-badge-attention { background: #d9912b; }
 .ea-head-badge { top: -2px; right: -2px; min-width: 16px; height: 16px; line-height: 16px; border: 2px solid var(--dsw-specific-sidebar-fill, #151517); }
 .ea-head-project { padding-top: 8px; margin-bottom: 8px; }
 

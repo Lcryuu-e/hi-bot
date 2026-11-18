@@ -10,7 +10,7 @@
 
 import { useState, type ReactNode } from 'react'
 import type { Project } from '@ea/shared'
-import { ApprovalsIcon, PlusIcon } from '../icons.tsx'
+import { AlertIcon, ApprovalsIcon, PlusIcon } from '../icons.tsx'
 import { NewProjectDialog } from '../project/NewProjectDialog.tsx'
 
 /** Owner share the sidebar shell passes to this row. */
@@ -29,8 +29,12 @@ export interface EaSidebarHeaderInjected {
   readonly mode: 'home' | 'projects' | 'board'
   /** Pending approvals waiting for a decision. */
   readonly inboxCount: number
+  /** Open Attention items waiting for a human decision. */
+  readonly attentionCount: number
   /** Show pending approvals. */
   readonly onOpenApprovals: () => void
+  /** Show the cross-project Attention inbox. */
+  readonly onOpenAttention: () => void
   /** Open the new-Bot dialog. */
   readonly onCreateBot: () => void
   /** Called once a new project exists, so the caller can refresh what it lists. */
@@ -59,6 +63,16 @@ export function SidebarHeader(props: EaSidebarHeaderOwnerProps & EaSidebarHeader
         >
           <ApprovalsIcon size={20} />
           {props.inboxCount > 0 ? <span className="ea-head-badge">{props.inboxCount}</span> : null}
+        </button>
+        <button
+          type="button"
+          className="ea-head-icon"
+          onClick={props.onOpenAttention}
+          aria-label="待你决定"
+          title="待你决定"
+        >
+          <AlertIcon size={19} />
+          {props.attentionCount > 0 ? <span className="ea-head-badge ea-head-badge-attention">{props.attentionCount}</span> : null}
         </button>
         <button
           type="button"

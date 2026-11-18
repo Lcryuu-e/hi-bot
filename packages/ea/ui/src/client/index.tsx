@@ -47,6 +47,7 @@ import {
   ProjectSessionStatus,
 } from './project/ProjectSessionHeader.tsx'
 import { ApprovalsPanel } from './pages/approvals.tsx'
+import { AttentionInboxPanel } from './pages/attention-inbox.tsx'
 import { BoardPanel } from './pages/board.tsx'
 import { OntologySettings } from './settings/OntologySettings.tsx'
 import { DataPanel } from './settings/DataPanel.tsx'
@@ -54,7 +55,7 @@ import { GeneralDefaults } from './settings/GeneralDefaults.tsx'
 import { DshProvider, invalidate, useApiData } from './data.tsx'
 import { ToastProvider } from './toast.tsx'
 import { ErrorBoundary } from './components.tsx'
-import { approvalsApi, botsApi, projectsApi, settingsApi } from './api.ts'
+import { approvalsApi, attentionApi, botsApi, projectsApi, settingsApi } from './api.ts'
 import { BotCreateDialog } from './bots/BotCreateDialog.tsx'
 import { openSession } from './dsh-client.ts'
 import { createShellStore, type ShellStore } from './state.ts'
@@ -72,6 +73,7 @@ const PROJECT_PANEL = 'ea-project'
 
 /** Global panel id of the approvals page behind the header inbox. */
 const APPROVALS_PANEL = 'ea-approvals'
+const ATTENTION_PANEL = 'ea-attention'
 
 /** Global panel id of the board surface behind the rail's third entry. */
 const BOARD_PANEL = 'ea-board'
@@ -135,6 +137,16 @@ function installPanels(ctx: ClientContext, shell: ShellStore): void {
       </DshProvider>
     ),
   )), 'ea-ui: main-approvals')
+  ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register(
+    { name: 'main', key: ATTENTION_PANEL as never },
+    () => (
+      <DshProvider ctx={ctx as never}>
+        <ErrorBoundary label="待你决定">
+          <ToastProvider><AttentionInboxPanel /></ToastProvider>
+        </ErrorBoundary>
+      </DshProvider>
+    ),
+  )), 'ea-ui: main-attention')
   ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register(
     { name: 'main', key: BOARD_PANEL as never },
     () => (
@@ -285,12 +297,17 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
   shell: ShellStore
   openBot: (botId: string) => void
   onOpenApprovals: () => void
+  onOpenAttention: () => void
   onProjectCreated: () => void
 }): ReactNode {
   const state = useSyncExternalStore(props.shell.subscribe, props.shell.getSnapshot, props.shell.getSnapshot)
   const [createOpen, setCreateOpen] = useState(false)
   const approvals = useApiData('ea:approvals:pending', () => approvalsApi.list({ status: 'pending' }), {
     cacheMs: 5_000,
+    pollMs: 20_000,
+  })
+  const attention = useApiData('ea:attention:open', () => attentionApi.list({ status: 'open' }), {
+    cacheMs: 4_000,
     pollMs: 20_000,
   })
   const bots = useApiData<Bot[]>('ea:bots', botsApi.list, { cacheMs: 8_000, pollMs: 20_000 })
@@ -303,6 +320,8 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
         canStartSession={props.canStartSession}
         mode={state.mode}
         inboxCount={approvals.data?.length ?? 0}
+        attentionCount={attention.data?.length ?? 0}
+        onOpenAttention={props.onOpenAttention}
         onOpenApprovals={props.onOpenApprovals}
         onCreateBot={() => { setCreateOpen(true) }}
         onProjectCreated={() => { props.onProjectCreated() }}
@@ -332,6 +351,7 @@ function installHeader(ctx: ClientContext, shell: ShellStore): void {
         shell={shell}
         openBot={makeBotOpener(ctx, shell)}
         onOpenApprovals={() => { ctx.layout.selectPanel(APPROVALS_PANEL as never) }}
+        onOpenAttention={() => { ctx.layout.selectPanel(ATTENTION_PANEL as never) }}
         onProjectCreated={() => { invalidate('ea:projects') }}
       />
     ),

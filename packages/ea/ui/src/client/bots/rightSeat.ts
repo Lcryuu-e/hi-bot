@@ -39,6 +39,8 @@ export interface BotSeatHost {
     openTab: (kind: string, options?: { params?: unknown }) => void
     close: (tabId: string) => void
     active: () => { readonly id: string; readonly kind: string } | undefined
+    isExpanded: () => boolean
+    toggleExpanded: () => void
   }
   readonly slots: {
     inject: (name: string, callback: () => Disposer) => Disposer
@@ -76,6 +78,9 @@ export function installBotRightSeat(
       const close = (): void => {
         const active = host.sidebarRight.active()
         if (active?.kind === BOT_TAB_KIND) host.sidebarRight.close(active.id)
+        // Closing the Bot page returns to the original closed column, never to
+        // whatever native tabs happened to share the pane.
+        if (host.sidebarRight.isExpanded()) host.sidebarRight.toggleExpanded()
       }
       return BotProfilePanel({ botId, onClose: close })
     },

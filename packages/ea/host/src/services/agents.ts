@@ -31,6 +31,9 @@ import { appendBotMemoryRecord, type BotMemoryService } from './bot-memory.ts'
 import type { ProjectMemoryService } from './memory.ts'
 import { resolveToolPolicy } from './policy.ts'
 
+/** Bump when Router/Worker tools or mode prompts change. */
+const CURRENT_POLICY_VERSION = 2
+
 export interface OrchestratorOptions {
   ctx: CordisContextLike
   store: EnterpriseStore
@@ -341,6 +344,7 @@ export class AgentOrchestrator {
       taskId: params.task?.id,
       parentSessionId: params.parentSessionId,
       kind: params.kind,
+      policyVersion: CURRENT_POLICY_VERSION,
       createdAt: nowIso(),
     })
     return handle.agent
@@ -458,6 +462,7 @@ export class AgentOrchestrator {
               sessionId: created.sessionId,
               botId: bot.id,
               kind: 'personal',
+              policyVersion: CURRENT_POLICY_VERSION,
               createdAt: nowIso(),
             })
           }
@@ -677,6 +682,7 @@ export class AgentOrchestrator {
             sessionId: created.sessionId,
             botId: bot.id,
             kind: 'personal',
+            policyVersion: CURRENT_POLICY_VERSION,
             createdAt: nowIso(),
           })
           this.ensureSessionTitle(live.session, title)
@@ -916,6 +922,7 @@ export class AgentOrchestrator {
       projectId: project.id,
       taskId: task.id,
       kind: 'worker',
+      policyVersion: CURRENT_POLICY_VERSION,
       createdAt: nowIso(),
     })
     return true

@@ -71,6 +71,8 @@ export interface SessionLink {
   /** Session that delegated this one, for a `delegated` child. */
   parentSessionId?: string
   kind: 'personal' | 'project' | 'worker' | 'lead' | 'delegated'
+  /** Router/Worker policy generation this Session was prepared with. */
+  policyVersion?: number
   createdAt: string
 }
 

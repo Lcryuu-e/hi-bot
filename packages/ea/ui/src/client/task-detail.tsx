@@ -167,6 +167,7 @@ export function TaskDetailContent({
           <MetaDot />
           <span>更新 <TimeAgo iso={task.updatedAt} /></span>
           {project ? (<><MetaDot /><span>{project.name}</span></>) : null}
+          {task.workspacePath ? (<><MetaDot /><span className="ea-mono" title={task.workspacePath}>{task.workspacePath}</span></>) : null}
           <MetaDot />
           <span className="ea-mono">{shortId(task.id)}</span>
         </div>

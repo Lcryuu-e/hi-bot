@@ -60,9 +60,9 @@ describe('computeColumns', () => {
     expect(computeColumns(951, 280, 0, 56, true, 62)).toEqual({ sidebar: 475.5, center: 475.5, rightbar: 0 })
   })
 
-  it('caps the first-open right panel so a wide frame keeps its conversation', () => {
-    expect(defaultRightbarWidth(1920)).toBe(420)
-    expect(defaultRightbarWidth(1000)).toBe(420)
+  it('opens the right panel at the native ratio of the frame', () => {
+    expect(defaultRightbarWidth(1920)).toBe(864)
+    expect(defaultRightbarWidth(1000)).toBe(450)
     expect(defaultRightbarWidth(600)).toBe(300)
   })
 

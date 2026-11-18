@@ -30,19 +30,12 @@ export const RIGHTBAR_MAX_RATIO = 0.7
 /** First-open right panel preference as a fraction of the frame. */
 export const RIGHTBAR_DEFAULT_RATIO = 0.45
 /**
- * Ceiling for that first-open preference. A wide frame would otherwise hand the
- * panel half its width and push the conversation into a narrow strip; a drag
- * still widens it up to the resize ceiling.
- */
-export const RIGHTBAR_DEFAULT_MAX = 420
-
-/**
  * Width the right panel opens at the first time in a frame.
  * @param viewport - available frame width in px.
- * @returns the ratio preference, capped and floored at the contract minimum.
+ * @returns the native ratio preference, floored at the contract minimum.
  */
 export function defaultRightbarWidth(viewport: number): number {
-  return Math.max(RIGHTBAR_MIN, Math.min(RIGHTBAR_DEFAULT_MAX, Math.round(viewport * RIGHTBAR_DEFAULT_RATIO)))
+  return Math.max(RIGHTBAR_MIN, Math.round(viewport * RIGHTBAR_DEFAULT_RATIO))
 }
 
 /**

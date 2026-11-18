@@ -2,7 +2,6 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLayoutStore } from '../src/client/stores.ts'
-import { RIGHTBAR_DEFAULT_MAX } from '../src/client/columns.ts'
 import type { MainPanelId } from '../src/client/service.ts'
 
 beforeEach(() => { vi.stubGlobal('innerWidth', 1920) })
@@ -153,19 +152,18 @@ describe('sidebar rail', () => {
 })
 
 describe('right panel', () => {
-  it('initializes at the capped ratio of the latest frame only on first opening', () => {
+  it('initializes at the native ratio of the latest frame only on first opening', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setViewportWidth(1000)
     expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
     actions.openRightbar(true, false)
-    // 45% of 1000 would be 450; the contract ceiling keeps the panel narrower.
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(RIGHTBAR_DEFAULT_MAX)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(450)
     actions.setViewportWidth(2000)
     actions.openRightbar(true, true)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(RIGHTBAR_DEFAULT_MAX)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(450)
     actions.closeRightbar()
     actions.openRightbar(true, false)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(RIGHTBAR_DEFAULT_MAX)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(450)
   })
 
   it('keeps track and fullscreen reports independent and clears both on close', () => {

@@ -32,6 +32,7 @@ export interface TaskServiceOptions {
   defaults?: DefaultsService
   attention?: AttentionService
   workspace?: WorkspaceService
+  maxActiveTasks?: () => number
   onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   log?: (...args: unknown[]) => void
 }
@@ -62,6 +63,7 @@ export class TaskService {
   private readonly defaults?: DefaultsService
   private readonly attention?: AttentionService
   private readonly workspaceService?: WorkspaceService
+  private readonly maxActiveTasks?: () => number
   private readonly onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   private readonly log: (...args: unknown[]) => void
 
@@ -73,6 +75,7 @@ export class TaskService {
     this.defaults = options.defaults
     this.attention = options.attention
     this.workspaceService = options.workspace
+    this.maxActiveTasks = options.maxActiveTasks
     this.onEvent = options.onEvent
     this.log = options.log ?? (() => {})
   }
@@ -169,6 +172,11 @@ export class TaskService {
   async assign(project: Project, taskId: string, botId: string, actor: 'user' | 'lead' = 'lead'): Promise<Task> {
     const original = this.require(project, taskId)
     if (original.status === 'done' || original.status === 'cancelled') throw new Error(`Cannot assign a ${original.status} task`)
+    const maxActive = this.maxActiveTasks?.()
+    if (maxActive !== undefined) {
+      const active = this.list(project).filter(item => item.status === 'running' || item.status === 'waiting_input').length
+      if (active >= maxActive) throw new Error(`项目已有 ${active} 个运行中任务，达到上限 ${maxActive}；请等待或先处理现有任务。`)
+    }
     const workspacePath = original.workspacePath ?? this.workspaceService?.prepare(project.workspacePath, original.id).path
     const task = workspacePath === undefined || workspacePath === original.workspacePath
       ? original

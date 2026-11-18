@@ -949,6 +949,12 @@ export const WorkspaceDefaultsSchema = z.object({
   approval: z.object({ minRiskForApproval: RiskLevel.default('medium') }).default({ minRiskForApproval: 'medium' }),
   tasks: z.object({ maxRework: z.number().int().min(0).max(10).default(3) }).default({ maxRework: 3 }),
   delegation: z.object({ maxActivePerParent: z.number().int().min(1).max(20).default(4) }).default({ maxActivePerParent: 4 }),
+  router: z.object({
+    intervalMs: z.number().int().min(5_000).max(300_000).default(20_000),
+    staleMs: z.number().int().min(60_000).max(86_400_000).default(1_800_000),
+    maxTaskRuntimeMs: z.number().int().min(60_000).max(86_400_000).default(7_200_000),
+    maxActiveTasksPerProject: z.number().int().min(1).max(50).default(8),
+  }).default({ intervalMs: 20_000, staleMs: 1_800_000, maxTaskRuntimeMs: 7_200_000, maxActiveTasksPerProject: 8 }),
   memory: MemoryDefaultsSchema.default({ profileMaxBytes: 8 * 1024, scratchMaxBytes: 2 * 1024, logMaxBytes: 256 * 1024, scratchTtlHours: 2 }),
   ontology: z.object({ defaultDomain: z.string().min(1).max(120).default('project-delivery') }).default({ defaultDomain: 'project-delivery' }),
 })
@@ -963,6 +969,12 @@ export const WorkspaceDefaultsPatchSchema = z.object({
   approval: z.object({ minRiskForApproval: RiskLevel }).partial().optional(),
   tasks: z.object({ maxRework: z.number().int().min(0).max(10) }).partial().optional(),
   delegation: z.object({ maxActivePerParent: z.number().int().min(1).max(20) }).partial().optional(),
+  router: z.object({
+    intervalMs: z.number().int().min(5_000).max(300_000),
+    staleMs: z.number().int().min(60_000).max(86_400_000),
+    maxTaskRuntimeMs: z.number().int().min(60_000).max(86_400_000),
+    maxActiveTasksPerProject: z.number().int().min(1).max(50),
+  }).partial().optional(),
   memory: MemoryDefaultsSchema.partial().optional(),
   ontology: z.object({ defaultDomain: z.string().min(1).max(120) }).partial().optional(),
 })

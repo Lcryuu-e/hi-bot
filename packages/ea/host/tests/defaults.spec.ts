@@ -32,15 +32,17 @@ describe('workspace defaults', () => {
     const value = defaults.get()
     expect(value.version).toBe(1)
     expect(value.approval.minRiskForApproval).toBe('medium')
+    expect(value.router.maxActiveTasksPerProject).toBe(8)
     expect(JSON.parse(readFileSync(join(root, 'defaults.json'), 'utf8'))).toMatchObject({ version: 1 })
   })
 
   it('deep-merges a patch and keeps untouched groups', () => {
     const { defaults } = service()
-    const next = defaults.update({ memory: { scratchTtlHours: 8 }, tasks: { maxRework: 5 } })
+    const next = defaults.update({ memory: { scratchTtlHours: 8 }, tasks: { maxRework: 5 }, router: { staleMs: 900_000 } })
     expect(next.memory.scratchTtlHours).toBe(8)
     expect(next.memory.profileMaxBytes).toBe(8192)
     expect(next.tasks.maxRework).toBe(5)
+    expect(next.router.staleMs).toBe(900_000)
     expect(next.approval.minRiskForApproval).toBe('medium')
   })
 

@@ -141,6 +141,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     defaults,
     attention,
     workspace: workspaces,
+    maxActiveTasks: () => defaults.get().router.maxActiveTasksPerProject,
     onEvent: async (event, project, task) => {
       await triggers?.emit(event, { projectId: project.id, taskId: task.id, summary: task.result?.summary })
     },
@@ -230,6 +231,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     tasks,
     feedback,
     attention,
+    defaults,
     orchestrator,
     log: (...args) => logger.warn(...args),
   })

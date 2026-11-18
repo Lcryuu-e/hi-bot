@@ -15,6 +15,7 @@ import type { TaskService } from './tasks.ts'
 import type { FeedbackService } from './feedback.ts'
 import type { AgentOrchestrator } from './agents.ts'
 import type { AttentionService } from './attention.ts'
+import type { DefaultsService } from './defaults.ts'
 
 /** Router loop options. */
 export interface RouterServiceOptions {
@@ -23,6 +24,7 @@ export interface RouterServiceOptions {
   tasks: TaskService
   feedback: FeedbackService
   attention?: AttentionService
+  defaults?: DefaultsService
   orchestrator: AgentOrchestrator
   /** Poll interval; defaults to 20 seconds. */
   intervalMs?: number
@@ -56,9 +58,21 @@ export class RouterService {
     this.stallMs = options.stallMs ?? DEFAULT_STALL_MS
   }
 
+  private currentIntervalMs(): number {
+    return this.options.defaults?.get().router.intervalMs ?? this.intervalMs
+  }
+
+  private currentStallMs(): number {
+    return this.options.defaults?.get().router.staleMs ?? this.stallMs
+  }
+
+  private currentMaxRuntimeMs(): number {
+    return this.options.defaults?.get().router.maxTaskRuntimeMs ?? Number.POSITIVE_INFINITY
+  }
+
   start(): void {
     if (this.timer) return
-    this.timer = setInterval(() => void this.tick(), this.intervalMs)
+    this.timer = setInterval(() => void this.tick(), this.currentIntervalMs())
     if (typeof this.timer.unref === 'function') this.timer.unref()
     void this.tick()
   }
@@ -78,13 +92,13 @@ export class RouterService {
       }
     }
     for (const delegation of this.options.store.listDelegations({ status: 'running' })) {
-      if (Date.now() - Date.parse(delegation.updatedAt) <= this.stallMs) continue
+      if (Date.now() - Date.parse(delegation.updatedAt) <= this.currentStallMs()) continue
       this.options.attention?.create({
         parentSessionId: delegation.parentSessionId,
         delegationId: delegation.id,
         authorBotId: delegation.botId,
         kind: 'stalled',
-        question: `个人委派「${delegation.title}」超过 ${Math.round(this.stallMs / 60_000)} 分钟没有更新。`,
+        question: `个人委派「${delegation.title}」超过 ${Math.round(this.currentStallMs() / 60_000)} 分钟没有更新。`,
         context: delegation.summary ?? delegation.brief,
       })
     }
@@ -113,11 +127,22 @@ export class RouterService {
         item.taskId === task.id && item.kind === 'blocker' && item.requiresAttention && item.status === 'new')) {
         continue
       }
-      if (task.status === 'running' && Date.now() - Date.parse(task.updatedAt) > this.stallMs) {
+      if (task.status === 'running' && Date.now() - Date.parse(task.updatedAt) > this.currentMaxRuntimeMs()) {
+        this.options.attention?.create({
+          projectId: project.id,
+          taskId: task.id,
+          authorBotId: task.assigneeBotId,
+          kind: 'budget',
+          question: `任务「${task.title}」超过最大运行时长，需要决定继续、返工还是停止。`,
+          context: task.brief,
+        })
+        continue
+      }
+      if (task.status === 'running' && Date.now() - Date.parse(task.updatedAt) > this.currentStallMs()) {
         const botId = task.assigneeBotId
         if (botId !== undefined) {
           try {
-            const content = `任务超过 ${Math.round(this.stallMs / 60_000)} 分钟没有更新，请主 Bot 检查进度、返工或重派。`
+            const content = `任务超过 ${Math.round(this.currentStallMs() / 60_000)} 分钟没有更新，请主 Bot 检查进度、返工或重派。`
             await this.options.feedback.create(project, {
               taskId: task.id,
               kind: 'blocker',

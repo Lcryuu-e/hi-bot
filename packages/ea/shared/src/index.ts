@@ -461,6 +461,7 @@ export const TaskSchema = z.object({
   /** Flow node this task instantiates, for the project's flow view. */
   flowNodeId: Id.optional(),
   sessionId: z.string().optional(),
+  workspacePath: z.string().optional(),
   result: TaskResultSchema.optional(),
   review: TaskReviewSchema.optional(),
   reviewState: z.enum(['pending', 'accepted', 'rework', 'escalated']).optional(),
@@ -526,6 +527,7 @@ export const DelegationSchema = z.object({
   title: z.string().min(1).max(200),
   brief: z.string().min(1),
   acceptance: z.array(z.string()).optional(),
+  workspacePath: z.string().optional(),
   status: DelegationStatus.default('running'),
   summary: z.string().optional(),
   review: TaskReviewSchema.optional(),

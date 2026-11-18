@@ -22,6 +22,7 @@ import type { FeedbackService } from './feedback.ts'
 import type { AuditService } from './memory.ts'
 import type { DefaultsService } from './defaults.ts'
 import type { AttentionService } from './attention.ts'
+import type { WorkspaceService } from './workspaces.ts'
 
 export interface TaskServiceOptions {
   store: EnterpriseStore
@@ -30,6 +31,7 @@ export interface TaskServiceOptions {
   audit: AuditService
   defaults?: DefaultsService
   attention?: AttentionService
+  workspace?: WorkspaceService
   onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   log?: (...args: unknown[]) => void
 }
@@ -59,6 +61,7 @@ export class TaskService {
   private readonly audit: AuditService
   private readonly defaults?: DefaultsService
   private readonly attention?: AttentionService
+  private readonly workspaceService?: WorkspaceService
   private readonly onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   private readonly log: (...args: unknown[]) => void
 
@@ -69,6 +72,7 @@ export class TaskService {
     this.audit = options.audit
     this.defaults = options.defaults
     this.attention = options.attention
+    this.workspaceService = options.workspace
     this.onEvent = options.onEvent
     this.log = options.log ?? (() => {})
   }
@@ -163,8 +167,12 @@ export class TaskService {
   }
 
   async assign(project: Project, taskId: string, botId: string, actor: 'user' | 'lead' = 'lead'): Promise<Task> {
-    const task = this.require(project, taskId)
-    if (task.status === 'done' || task.status === 'cancelled') throw new Error(`Cannot assign a ${task.status} task`)
+    const original = this.require(project, taskId)
+    if (original.status === 'done' || original.status === 'cancelled') throw new Error(`Cannot assign a ${original.status} task`)
+    const workspacePath = original.workspacePath ?? this.workspaceService?.prepare(project.workspacePath, original.id).path
+    const task = workspacePath === undefined || workspacePath === original.workspacePath
+      ? original
+      : this.store.updateTask(project.id, original.id, { workspacePath }) ?? original
     const bot = this.store.getBot(botId)
     if (!bot || bot.kind !== 'worker' || !bot.enabled) throw new Error(`Unknown or disabled worker bot: ${botId}`)
     const blocking = task.dependsOn.filter(dependency => this.store.getTask(project.id, dependency)?.status !== 'done')

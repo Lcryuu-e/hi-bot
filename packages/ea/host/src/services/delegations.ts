@@ -7,8 +7,11 @@
  * transcript keeps only the outcome instead of the child's tool trace.
  * @module @deepseek-ai/dsh-ea-host/delegations
  */
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Bot, Delegation, DelegationArtifact, TaskReview } from '@ea/shared'
 import type { AttentionService } from './attention.ts'
+import type { WorkspaceService } from './workspaces.ts'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
 import type { EaHandoffData } from '../handoff.ts'
 
@@ -31,7 +34,7 @@ export class DelegationError extends Error {
 
 /** Orchestrator operations the delegation service needs. */
 export interface DelegationOrchestrator {
-  createDelegatedSession: (params: { parentSessionId: string; bot: Bot; title: string }) => Promise<{ sessionId: string; agent: unknown }>
+  createDelegatedSession: (params: { parentSessionId: string; bot: Bot; title: string; workspacePath?: string }) => Promise<{ sessionId: string; agent: unknown }>
   recordSessionHandoff: (sessionId: string, payload: Omit<EaHandoffData, 'at'> & { at?: string }) => Promise<void>
   deliverSessionMessage: (sessionId: string, text: string, sourceKind: string, extra?: Record<string, unknown>, wake?: boolean) => boolean
   whenSessionIdle: (sessionId: string) => Promise<boolean>
@@ -44,6 +47,7 @@ export interface DelegationsOptions {
   orchestrator: DelegationOrchestrator
   maxActivePerParent?: number | (() => number)
   attention?: AttentionService
+  workspace?: WorkspaceService
   log?: (...args: unknown[]) => void
 }
 
@@ -63,6 +67,7 @@ export class DelegationsService {
   private readonly orchestrator: DelegationOrchestrator
   private readonly maxActive: () => number
   private readonly attention?: AttentionService
+  private readonly workspaceService?: WorkspaceService
   private readonly log: (...args: unknown[]) => void
   private readonly generations = new Map<string, number>()
 
@@ -72,6 +77,7 @@ export class DelegationsService {
     const limit = options.maxActivePerParent
     this.maxActive = typeof limit === 'function' ? limit : () => limit ?? DEFAULT_MAX_ACTIVE
     this.attention = options.attention
+    this.workspaceService = options.workspace
     this.log = options.log ?? (() => {})
   }
 
@@ -107,6 +113,12 @@ export class DelegationsService {
 
     const id = makeId('deleg')
     const now = nowIso()
+    const botWorkspace = join(this.store.paths.botWorkspacesDir, bot.id)
+    let workspacePath: string | undefined
+    if (this.workspaceService !== undefined) {
+      mkdirSync(botWorkspace, { recursive: true })
+      workspacePath = this.workspaceService.prepareDelegation(botWorkspace, id).path
+    }
     const pending: Delegation = {
       id,
       parentSessionId: input.parentSessionId,
@@ -115,6 +127,7 @@ export class DelegationsService {
       title,
       brief,
       ...(input.acceptance !== undefined && input.acceptance.length > 0 ? { acceptance: [...input.acceptance] } : {}),
+      ...(workspacePath === undefined ? {} : { workspacePath }),
       status: 'running',
       reworkCount: 0,
       maxRework: 3,
@@ -128,7 +141,12 @@ export class DelegationsService {
 
     let childSessionId: string
     try {
-      const child = await this.orchestrator.createDelegatedSession({ parentSessionId: input.parentSessionId, bot, title })
+      const child = await this.orchestrator.createDelegatedSession({
+        parentSessionId: input.parentSessionId,
+        bot,
+        title,
+        ...(workspacePath === undefined ? {} : { workspacePath }),
+      })
       childSessionId = child.sessionId
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

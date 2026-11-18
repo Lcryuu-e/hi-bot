@@ -17,6 +17,7 @@ import { ApprovalService } from './services/approvals.ts'
 import { ProjectConversationService } from './services/conversation.ts'
 import { FeedbackService } from './services/feedback.ts'
 import { AttentionService } from './services/attention.ts'
+import { WorkspaceService } from './services/workspaces.ts'
 import { AuditService, ProjectMemoryService } from './services/memory.ts'
 import { ProjectService } from './services/projects.ts'
 import { TaskService } from './services/tasks.ts'
@@ -75,6 +76,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   })
   const memory = new ProjectMemoryService(store)
   const attention = new AttentionService({ store })
+  const workspaces = new WorkspaceService({ log: (...args) => logger.warn(...args) })
   const botMemory = new BotMemoryService({
     botsDir: store.paths.botWorkspacesDir,
     profileMaxBytes: () => defaults.get().memory.profileMaxBytes,
@@ -100,6 +102,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     store,
     orchestrator,
     attention,
+    workspace: workspaces,
     maxActivePerParent: () => defaults.get().delegation.maxActivePerParent,
     log: (...args) => logger.warn(...args),
   })
@@ -137,6 +140,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     audit,
     defaults,
     attention,
+    workspace: workspaces,
     onEvent: async (event, project, task) => {
       await triggers?.emit(event, { projectId: project.id, taskId: task.id, summary: task.result?.summary })
     },

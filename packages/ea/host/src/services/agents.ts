@@ -528,9 +528,9 @@ export class AgentOrchestrator {
    * @param params - delegating parent, receiving Bot, and child Session title.
    * @returns the child Session id and live Agent.
    */
-  async createDelegatedSession(params: { parentSessionId: string; bot: Bot; title: string }): Promise<{ sessionId: string; agent: AgentLike }> {
+  async createDelegatedSession(params: { parentSessionId: string; bot: Bot; title: string; workspacePath?: string }): Promise<{ sessionId: string; agent: AgentLike }> {
     const sessionId = `session-${makeId('deleg')}`
-    const cwd = join(this.store.paths.botWorkspacesDir, params.bot.id)
+    const cwd = params.workspacePath ?? join(this.store.paths.botWorkspacesDir, params.bot.id)
     const agent = await this.createAgent({
       sessionId,
       bot: params.bot,
@@ -818,7 +818,7 @@ export class AgentOrchestrator {
 
   async ensureWorkerSession(project: Project, task: Task, bot: Bot): Promise<{ sessionId: string; agent: AgentLike }> {
     if (task.sessionId) {
-      const agent = await this.resumeAgent({ sessionId: task.sessionId, bot, project, task, kind: 'worker', cwd: project.workspacePath })
+      const agent = await this.resumeAgent({ sessionId: task.sessionId, bot, project, task, kind: 'worker', cwd: task.workspacePath ?? project.workspacePath })
       this.ensureSessionTitle(agent.session, task.title)
       await this.attachProjectSessions(project, [task.sessionId])
       return { sessionId: task.sessionId, agent }
@@ -829,7 +829,7 @@ export class AgentOrchestrator {
       bot,
       project,
       task,
-      cwd: project.workspacePath,
+      cwd: task.workspacePath ?? project.workspacePath,
       kind: 'worker',
     })
     this.ensureSessionTitle(agent.session, task.title)

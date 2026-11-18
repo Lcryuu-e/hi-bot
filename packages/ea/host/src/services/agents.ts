@@ -149,7 +149,7 @@ export class AgentOrchestrator {
     }
   }
 
-  private buildIdentitySection(bot: Bot, project?: Project, task?: Task): string {
+  private buildIdentitySection(bot: Bot, project?: Project, task?: Task, kind?: SessionLink['kind']): string {
     const lines = [
       `# 身份：${bot.name}`,
       `岗位：${bot.role}`,
@@ -170,19 +170,33 @@ export class AgentOrchestrator {
     if (bot.kind === 'lead') {
       lines.push(
         '',
-        '## 分派规则',
-        '- 单人即可完成、不需要验收跟踪的小事，直接调用 bot_dispatch 交给合适的 Bot，不要建项目。',
-        '- 判断为项目级工作时，先调用 project_propose 把立项建议说给用户；用户同意后，再带 proposalId 调 project_create。',
-        '- 用户要做项目且涉及固定流程或交付规范时，先调用 flow_list 选业务流，再在 project_create 带 flowId；节点任务的执行者由你按 Bot 能力分配。',
-        '- 用户直接说“建项目/立项”时也要先 project_propose，并可直接使用返回的 proposalId；没有 proposalId 不允许建项目。',
-        '- 子 Bot 的结果只保留结论与产物路径，不要把长篇过程复制回当前对话。',
-        '- 需要并行推进或需要任务板跟踪时，再走 task_create / task_assign。',
-        '- 分配任务前不确定谁合适时，先调用 org_directory（例如按部门或“交付/方案”关键词）看岗位职责，再决定交给哪个 Bot。',
+        '## 会话角色：Router',
+        '- 你是 Router，不是 Worker。你负责理解目标、拆解步骤、选择接手人、派发、验收、汇总和升级人工；不亲自查文件、不写代码、不执行本体动作、不代写结果。',
+        '- 在你的个人页，单步小事直接 bot_dispatch 交给合适的 Bot；不要为了派单先建项目。',
+        '- 多步骤、需要并行或需要验收跟踪时，走 project_propose / project_create / task_create / task_assign。',
+        '- 派发前先用 todo_write 拆步骤；派发时用「@名字 · 岗位」说明接手人。',
+        '- 分配任务前不确定谁合适时，先用 bot_list / org_directory / ontology_search 查能力和职责，不要凭印象指派。',
+        '- 只根据 Worker 的反馈、任务结果和附件汇总；没有 Worker 回传时明确说明未完成，不要编造结论。',
+        '- 项目任务完成进入 review 后，用 task_review 逐条对照验收标准；个人页的一键委派完成即交付，不伪造验收。',
+        '- 只有阻塞、需要人拍板、验收异常、连续失败或停滞才建 Attention/通知用户；普通进度不要打扰。',
         '',
         '## 上下文纪律',
         '- 主对话只保留结论、决策与待办；子 Bot 的过程与长日志留在子会话或文件里。',
         '- 任务切换时先把上一段结论写进记忆/日志，再开新话题；不要在一个会话里混合无关任务。',
         '- 需要更早的细节时用 bot_memory_search 查日志，不要要求用户重述背景。',
+      )
+    }
+    if (bot.kind === 'worker') {
+      const assigned = kind === 'worker' || kind === 'delegated'
+      lines.push(
+        '',
+        '## 会话角色：Worker',
+        assigned
+          ? '- 你是被主 Bot 接棒的任务 Worker。只执行当前任务书与验收范围，不扩大范围、不接管用户对话、不直接向用户汇报。'
+          : '- 这是你的个人对话页。你是自主 Agent，可以直接和用户沟通、自主规划并使用工具。',
+        assigned
+          ? '- 过程用 task_report / project_feedback 汇报，完成必须 task_complete 或 delegation_complete；需要决策时标记 requiresAttention。'
+          : '- 个人页工作也要遵守 Bot 的岗位、记忆和审批规则；需要企业事实先查本体。',
       )
     }
     if (project) {
@@ -201,7 +215,7 @@ export class AgentOrchestrator {
     return lines.filter(Boolean).join('\n')
   }
 
-  private makeSetup(bot: Bot, project?: Project, task?: Task) {
+  private makeSetup(bot: Bot, project?: Project, task?: Task, kind?: SessionLink['kind']) {
     return async (agentCtx: unknown, agent?: AgentLike): Promise<void> => {
       try {
         const ctx = agentCtx as {
@@ -231,7 +245,7 @@ export class AgentOrchestrator {
         }
         const prompt = (ctx.systemPrompt ?? (ctx.get?.('systemPrompt') as typeof ctx.systemPrompt)) as typeof ctx.systemPrompt
         if (prompt?.section) {
-          const text = this.buildIdentitySection(bot, project, task)
+          const text = this.buildIdentitySection(bot, project, task, kind)
           this.scopeEffect(agentCtx, () =>
             prompt.section({
               name: 'ea:bot-identity',
@@ -272,7 +286,7 @@ export class AgentOrchestrator {
           const policy = resolveToolPolicy(bot)
           const deny = policy.deny.filter(known)
           const allow = (policy.allow ?? []).filter(known)
-          if (deny.length > 0 || allow.length > 0) {
+          if (policy.allow !== undefined || deny.length > 0) {
             this.scopeEffect(agentCtx, () => {
               try {
                 tools.restrict?.({
@@ -317,7 +331,7 @@ export class AgentOrchestrator {
       sessionId: params.sessionId,
       meta: { cwd: params.cwd, agentPreset: params.bot.kind === 'lead' ? 'enterprise-lead' : 'standard' },
       agentOptions: this.agentOptionsFor(params.bot),
-      setup: this.makeSetup(params.bot, params.project, params.task),
+      setup: this.makeSetup(params.bot, params.project, params.task, params.kind),
     })
     this.handles.set(params.sessionId, handle)
     this.store.setSessionLink({
@@ -354,7 +368,7 @@ export class AgentOrchestrator {
       const handle = await this.ctx.agents.resume({
         resumeSessionId: params.sessionId,
         agentOptions: this.agentOptionsFor(params.bot),
-        setup: this.makeSetup(params.bot, params.project, params.task),
+        setup: this.makeSetup(params.bot, params.project, params.task, params.kind),
       })
       this.handles.set(params.sessionId, handle)
       return handle.agent

@@ -43,21 +43,56 @@ const T: HandoffTranslate = (key) => {
   }
 }
 
+function sign(payload: { agentName: string; agentRole?: string }): string {
+  return payload.agentRole ? `@${payload.agentName} · ${payload.agentRole}` : `@${payload.agentName}`
+}
+
+function cardBadge(payload: { kind: string; status: 'running' | 'done' | 'failed'; dispatchedCount?: number; stepCount?: number }): string {
+  if (payload.kind === 'dispatch') {
+    const count = payload.dispatchedCount ?? 1
+    return payload.stepCount !== undefined && payload.stepCount > 1
+      ? `已派发 ${count} 个子任务，共 ${payload.stepCount} 步`
+      : `已派发 ${count} 个子任务`
+  }
+  if (payload.kind === 'accepted') return '已接棒'
+  if (payload.status === 'failed') return '失败'
+  if (payload.kind === 'delivered') return '已交付'
+  return handoffStatusLabel(payload.status, T)
+}
+
 export function HandoffCard({ node, openSession, openArtifact }: HandoffCardProps): ReactNode {
   const payload = node.data.payload
-  const tone = avatarTone(payload.agentName)
+  const dispatch = payload.kind === 'dispatch'
+  const accepted = payload.kind === 'accepted'
+  const headerName = dispatch ? payload.fromBotName ?? '主 Bot' : payload.agentName
+  const tone = avatarTone(headerName)
+  const open = () => {
+    if (payload.childSessionId !== undefined) openSession(payload.childSessionId)
+  }
   return (
     <div className="ea-handoff" data-kind={payload.kind} data-status={payload.status}>
       <div className="ea-handoff-head">
-        <span className="ea-handoff-avatar" style={{ background: tone }} aria-hidden="true">{initials(payload.agentName)}</span>
-        <span className="ea-handoff-agent">{payload.agentName}</span>
-        <span className="ea-handoff-badge">{handoffStatusLabel(payload.status, T)}</span>
-        {payload.kind === 'dispatch' ? (
-          <span className="ea-handoff-dispatch">已派发 {payload.dispatchedCount ?? 1} 个子任务</span>
-        ) : null}
+        <span className="ea-handoff-avatar" style={{ background: tone }} aria-hidden="true">{initials(headerName)}</span>
+        <span className="ea-handoff-agent">{headerName}</span>
+        <span className="ea-handoff-badge">{cardBadge(payload)}</span>
         <span className="ea-handoff-time">{formatRelative(payload.at)}</span>
       </div>
-      {payload.summary !== undefined && payload.summary !== '' ? (
+      {dispatch ? (
+        <div className="ea-handoff-route">
+          <span>把「{payload.title}」交给</span>
+          <button
+            type="button"
+            className="ea-handoff-mention"
+            onClick={open}
+            disabled={payload.childSessionId === undefined}
+            aria-label={payload.childSessionId === undefined ? sign(payload) : `打开 ${sign(payload)} 的执行会话`}
+          >
+            {sign(payload)}
+          </button>
+          <span>接手</span>
+        </div>
+      ) : null}
+      {!accepted && payload.summary !== undefined && payload.summary !== '' ? (
         <p className="ea-handoff-summary">{payload.summary}</p>
       ) : null}
       {(payload.artifacts ?? []).length > 0 ? (
@@ -81,7 +116,7 @@ export function HandoffCard({ node, openSession, openArtifact }: HandoffCardProp
           ))}
         </div>
       ) : null}
-      {payload.childSessionId !== undefined ? (
+      {!accepted && payload.childSessionId !== undefined ? (
         <button type="button" className="ea-handoff-open" onClick={() => openSession(payload.childSessionId!)}>
           打开执行会话
         </button>

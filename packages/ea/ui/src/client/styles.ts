@@ -323,6 +323,8 @@ export const styles = String.raw`
 /* ---------- task detail ---------- */
 .ea-task-detail { display: flex; flex-direction: column; gap: 14px; }
 .ea-task-summary { border: 1px solid var(--ea-border); border-radius: 12px; padding: 12px 14px; background: var(--ea-subtle); }
+.ea-task-review { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; padding: 12px 14px; border: 1px solid var(--ea-border); border-radius: 12px; background: var(--ea-surface); }
+.ea-task-review-checks { display: flex; flex-direction: column; gap: 6px; }
 .ea-task-summary-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ea-task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11.5px; color: var(--ea-sub); margin-top: 8px; }
 .ea-control-panel { border: 1px solid var(--ea-border); border-radius: 12px; padding: 12px 14px; background: var(--ea-elev); display: flex; flex-direction: column; gap: 9px; }

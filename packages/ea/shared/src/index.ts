@@ -429,6 +429,25 @@ export const TaskRevisionSchema = z.object({
 })
 export type TaskRevision = z.infer<typeof TaskRevisionSchema>
 
+export const TaskReviewDecision = z.enum(['accepted', 'rework', 'escalated'])
+export type TaskReviewDecision = z.infer<typeof TaskReviewDecision>
+
+export const TaskReviewCriterionSchema = z.object({
+  index: z.number().int().nonnegative(),
+  met: z.boolean(),
+  note: z.string().default(''),
+})
+export type TaskReviewCriterion = z.infer<typeof TaskReviewCriterionSchema>
+
+export const TaskReviewSchema = z.object({
+  decision: TaskReviewDecision,
+  summary: z.string().default(''),
+  criteria: z.array(TaskReviewCriterionSchema).default([]),
+  reviewer: z.enum(['user', 'lead']).default('lead'),
+  createdAt: IsoDate,
+})
+export type TaskReview = z.infer<typeof TaskReviewSchema>
+
 export const TaskSchema = z.object({
   ...EntityMeta,
   projectId: Id,
@@ -443,6 +462,8 @@ export const TaskSchema = z.object({
   flowNodeId: Id.optional(),
   sessionId: z.string().optional(),
   result: TaskResultSchema.optional(),
+  review: TaskReviewSchema.optional(),
+  reviewState: z.enum(['pending', 'accepted', 'rework', 'escalated']).optional(),
   artifacts: z.array(z.string()).default([]),
   approvals: z.array(Id).default([]),
   revisions: z.array(TaskRevisionSchema).default([]),
@@ -786,6 +807,7 @@ export const WORKER_DENIED_TOOLS = [
   'task_reassign',
   'project_feedback_read',
   'project_feedback_ack',
+  'notify_user',
 ] as const
 
 export const LEAD_DENIED_TOOLS = [
@@ -800,6 +822,58 @@ export const LEAD_DENIED_TOOLS = [
   'write',
   'edit',
   'str_replace_editor',
+  'read',
+  'grep',
+  'glob',
+  'web_search',
+  'web_fetch',
+  'ontology_action',
+  'task_claim',
+  'task_complete',
+  'task_report',
+  'delegation_complete',
+] as const
+
+/**
+ * The tools a Router may use. A lead is a coordinator: it may plan, dispatch,
+ * read enterprise context, review delivered work and escalate, but it cannot
+ * execute file, shell or ontology writes itself.
+ */
+export const LEAD_ROUTER_TOOLS = [
+  'project_propose',
+  'project_create',
+  'project_list',
+  'project_get',
+  'project_update',
+  'flow_list',
+  'task_create',
+  'task_list',
+  'task_assign',
+  'task_update',
+  'task_revise',
+  'task_interrupt',
+  'task_steer',
+  'task_review',
+  'bot_list',
+  'bot_dispatch',
+  'bot_delegations',
+  'bot_delegation_cancel',
+  'project_memory_read',
+  'project_memory_search',
+  'project_memory_write',
+  'project_feedback',
+  'project_feedback_read',
+  'project_feedback_ack',
+  'bot_memory_read',
+  'bot_memory_write',
+  'bot_memory_search',
+  'ontology_schema',
+  'ontology_search',
+  'ontology_get',
+  'org_directory',
+  'approval_request',
+  'notify_user',
+  'todo_write',
 ] as const
 
 export const ONTOLOGY_DOMAIN_PROJECT_DELIVERY = 'project-delivery'

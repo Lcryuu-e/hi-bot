@@ -511,6 +511,29 @@ async function route(
         sendJson(res, 200, await deps.tasks.revise(project, task.id, input))
         return
       }
+      if (action === 'review' && method === 'POST') {
+        const body = await readBody(req)
+        const decision = String(body.decision ?? '')
+        if (decision !== 'accepted' && decision !== 'rework' && decision !== 'escalated') {
+          throw new HttpError(400, 'INVALID_DECISION', 'decision must be accepted, rework or escalated')
+        }
+        sendJson(res, 200, await deps.tasks.review(project, task.id, {
+          decision,
+          ...(body.summary === undefined ? {} : { summary: String(body.summary) }),
+          ...(Array.isArray(body.criteria) ? {
+            criteria: body.criteria.map((item) => {
+              const record = item as { index?: unknown; met?: unknown; note?: unknown }
+              return {
+                index: Number(record.index ?? 0),
+                met: record.met === true,
+                ...(record.note === undefined ? {} : { note: String(record.note) }),
+              }
+            }),
+          } : {}),
+          reviewer: 'user',
+        }))
+        return
+      }
       if (action === 'reassign' && method === 'POST') {
         const body = await readBody(req)
         const botId = String(body.assigneeBotId ?? '')

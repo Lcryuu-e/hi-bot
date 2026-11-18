@@ -194,7 +194,7 @@ export function ProjectTasks({
                       <div className="ea-table-title">{task.title}</div>
                       <div className="ea-table-sub ea-mono">{shortId(task.id)}</div>
                     </td>
-                    <td>{assignee ? <span className="ea-inline-user"><Avatar name={assignee.name} kind={assignee.kind} size="sm" />{assignee.name}</span> : <span className="ea-muted">未指派</span>}</td>
+                    <td>{assignee ? <span className="ea-inline-user"><Avatar name={assignee.name} kind={assignee.kind} size="sm" />@{assignee.name}</span> : <span className="ea-muted">未指派</span>}</td>
                     <td><TaskStatusBadge status={task.status} /></td>
                     <td><Badge tone={priorityTone(task.priority)}>{PRIORITY_LABEL[task.priority]}</Badge></td>
                     <td className="ea-muted">{task.acceptance.length} 条</td>
@@ -260,11 +260,12 @@ function BoardCard({
       <div className="ea-board-card-title">{task.title}</div>
       <div className="ea-board-card-meta">
         <Badge tone={priorityTone(task.priority)}>{PRIORITY_LABEL[task.priority]}</Badge>
+        {task.status === 'running' ? <Badge tone="accent">已接棒</Badge> : null}
         {task.status === 'waiting_input' ? <Badge tone="warn">等输入</Badge> : null}
         {task.reworkCount > 0 ? <Badge tone="warn">返工 {task.reworkCount}</Badge> : null}
       </div>
       <div className="ea-board-card-foot">
-        {assignee ? <span className="ea-inline-user"><Avatar name={assignee.name} kind={assignee.kind} size="sm" />{assignee.name}</span> : <span className="ea-muted">未指派</span>}
+        {assignee ? <span className="ea-inline-user"><Avatar name={assignee.name} kind={assignee.kind} size="sm" />@{assignee.name} · {assignee.role}</span> : <span className="ea-muted">未指派</span>}
         <TimeAgo iso={task.updatedAt} />
       </div>
     </button>

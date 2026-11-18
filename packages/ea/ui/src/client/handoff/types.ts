@@ -21,6 +21,8 @@ export interface HandoffPayload {
   readonly fromBotId?: string
   readonly toBotId?: string
   readonly agentName: string
+  readonly agentRole?: string
+  readonly fromBotName?: string
   readonly title: string
   readonly summary?: string
   readonly status: HandoffStatus
@@ -28,6 +30,7 @@ export interface HandoffPayload {
   readonly childSessionId?: string
   readonly artifacts?: readonly HandoffArtifact[]
   readonly dispatchedCount?: number
+  readonly stepCount?: number
   readonly at?: string
 }
 

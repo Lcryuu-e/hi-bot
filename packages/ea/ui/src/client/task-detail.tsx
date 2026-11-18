@@ -1,6 +1,6 @@
 /** Task detail body shared by the project task drawer and the bots page task drawer. */
 import { useMemo, useState, type ReactNode } from 'react'
-import type { Feedback, Project, Task } from '@ea/shared'
+import type { Feedback, Project, Task, TaskReviewDecision } from '@ea/shared'
 import { projectsApi, tasksApi } from './api.ts'
 import { errorText } from './api.ts'
 import { relativeTime, shortId, useMutate } from './data.ts'
@@ -67,8 +67,11 @@ export function TaskDetailContent({
   const [reviseAcceptance, setReviseAcceptance] = useState(task.acceptance.join('\n'))
   const [reviseMessage, setReviseMessage] = useState('')
   const [reassignTo, setReassignTo] = useState(task.assigneeBotId ?? members[0]?.id ?? '')
+  const [reviewSummary, setReviewSummary] = useState('')
+  const [reviewChecks, setReviewChecks] = useState<boolean[]>(() => task.acceptance.map(() => true))
 
   const taskFeedback = useMemo(() => feedbacks.filter(item => item.taskId === task.id), [feedbacks, task.id])
+  const statusOptions = task.status === 'done' ? STATUS_OPTIONS : STATUS_OPTIONS.filter(option => option.value !== 'done')
   const assignee = members.find(member => member.id === task.assigneeBotId)
   const controlsDisabled = readOnly || degraded
 
@@ -109,6 +112,16 @@ export function TaskDetailContent({
       onError: message => setError(message),
     })
 
+  const submitReview = (decision: TaskReviewDecision) =>
+    run('review', () => tasksApi.review(task.id, {
+      decision,
+      summary: reviewSummary.trim(),
+      criteria: task.acceptance.map((_item, index) => ({ index, met: reviewChecks[index] !== false })),
+    }), {
+      onSuccess: updated => after(updated.reviewState === 'accepted' ? '任务已验收通过' : updated.reviewState === 'rework' ? '已退回返工' : '已升级人工'),
+      onError: message => setError(message),
+    })
+
   const submitReassign = () =>
     run('reassign', () => tasksApi.reassign(task.id, reassignTo), {
       onSuccess: updated => after(`已重派给 ${members.find(member => member.id === updated.assigneeBotId)?.name ?? updated.assigneeBotId}`),
@@ -141,6 +154,9 @@ export function TaskDetailContent({
           <Badge tone={task.priority === 'urgent' ? 'danger' : task.priority === 'high' ? 'warn' : 'muted'}>
             {task.priority === 'urgent' ? '紧急' : task.priority === 'high' ? '高优先级' : task.priority === 'low' ? '低优先级' : '普通'}
           </Badge>
+          {task.reviewState === 'pending' ? <Badge tone="purple">待验收</Badge> : null}
+          {task.reviewState === 'rework' ? <Badge tone="warn">已退回返工</Badge> : null}
+          {task.reviewState === 'escalated' ? <Badge tone="danger">待人工决定</Badge> : null}
           {task.reworkCount > 0 ? <Badge tone="warn">返工 {task.reworkCount}/{task.maxRework}</Badge> : null}
           {task.approvals.length > 0 ? <Badge tone="purple">{task.approvals.length} 个审批</Badge> : null}
         </div>
@@ -155,6 +171,34 @@ export function TaskDetailContent({
           <span className="ea-mono">{shortId(task.id)}</span>
         </div>
       </div>
+
+      {task.status === 'review' && !controlsDisabled ? (
+        <section className="ea-task-review">
+          <div className="ea-task-section-title">验收</div>
+          <p className="ea-muted">逐条对照验收标准。通过后任务完成；返工会把意见发给负责的 Worker；升级人工会生成待处理反馈。</p>
+          {task.acceptance.length > 0 ? (
+            <div className="ea-task-review-checks">
+              {task.acceptance.map((item, index) => (
+                <Checkbox
+                  key={`${index}-${item}`}
+                  checked={reviewChecks[index] !== false}
+                  onChange={checked => setReviewChecks(current => current.map((value, position) => position === index ? checked : value))}
+                  label={item}
+                />
+              ))}
+            </div>
+          ) : <p className="ea-muted">任务没有填写验收标准，按交付摘要判断。</p>}
+          <Field label="验收说明 / 返工意见">
+            <TextArea value={reviewSummary} onChange={setReviewSummary} rows={2} placeholder="例如：结构对照表缺少续航口径，请补齐后再交。" />
+          </Field>
+          {error ? <InlineError message={error} /> : null}
+          <div className="ea-control-actions">
+            <button className="ea-btn ea-btn-primary" onClick={() => void submitReview('accepted')} disabled={pending === 'review'}>验收通过</button>
+            <button className="ea-btn" onClick={() => void submitReview('rework')} disabled={pending === 'review'}>退回返工</button>
+            <button className="ea-btn ea-btn-danger" onClick={() => void submitReview('escalated')} disabled={pending === 'review'}>升级人工</button>
+          </div>
+        </section>
+      ) : null}
 
       {controlsDisabled ? (
         <div className="ea-banner ea-banner-muted">
@@ -182,7 +226,7 @@ export function TaskDetailContent({
               <Select
                 value={task.status}
                 onChange={(value) => { if (value !== task.status) void submitStatus(value) }}
-                options={STATUS_OPTIONS}
+                options={statusOptions}
                 disabled={pending === 'status'}
               />
             </div>

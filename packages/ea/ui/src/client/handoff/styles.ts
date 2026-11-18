@@ -24,6 +24,20 @@ export const handoffStyles = String.raw`
 .ea-handoff[data-status='failed'] .ea-handoff-badge { color: #b42318; background: rgba(224, 92, 122, 0.16); }
 .ea-handoff-time { margin-left: auto; font-size: 11px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-handoff-dispatch { font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-handoff[data-kind='accepted'] { gap: 0; margin: 2px 0; }
+.ea-handoff-route {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+  font-size: 13.5px; line-height: 1.7; color: var(--dsw-alias-label-primary, #1c2026);
+}
+.ea-handoff-mention {
+  border: none; padding: 1px 7px; border-radius: 7px; cursor: pointer;
+  color: var(--dsw-alias-label-primary, #1c2026);
+  background: var(--dsw-alias-bg-layer-2, #f2f4f7);
+  font: inherit; font-weight: 600;
+}
+.ea-handoff-mention:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-3, #e8ebef); }
+.ea-handoff-mention:focus-visible { outline: 2px solid var(--dsw-alias-accent, #3d8bff); outline-offset: 2px; }
+.ea-handoff-mention:disabled { cursor: default; }
 .ea-handoff-summary { margin: 0; font-size: 13.5px; line-height: 1.7; }
 .ea-handoff-artifacts { display: flex; flex-direction: column; gap: 6px; }
 .ea-handoff-file {

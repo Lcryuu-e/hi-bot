@@ -24,6 +24,7 @@ import { BotMemoryService } from './services/bot-memory.ts'
 import { TopicService } from './services/topics.ts'
 import { ProjectProposalService } from './services/project-proposals.ts'
 import { TriggerService } from './services/triggers.ts'
+import { RouterService } from './services/router.ts'
 import { DefaultsService } from './services/defaults.ts'
 import { BackupService } from './services/backup.ts'
 import { ConfigBundleService } from './services/config-bundle.ts'
@@ -214,6 +215,17 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   })
   triggers.start()
   effect(() => () => triggers?.stop(), 'ea-host: triggers')
+
+  const router = new RouterService({
+    store,
+    projects,
+    tasks,
+    feedback,
+    orchestrator,
+    log: (...args) => logger.warn(...args),
+  })
+  router.start()
+  effect(() => () => router.stop(), 'ea-host: router')
 
   registerEaTools({
     ctx,

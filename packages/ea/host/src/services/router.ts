@@ -1,0 +1,138 @@
+/**
+ * Deterministic Router pass.
+ *
+ * A lead Session reacts to messages; this service supplies the small,
+ * repeatable state transitions that should not depend on a user turn:
+ * promote dependency-cleared tasks and wake the Router when work is ready to
+ * dispatch. Semantic decisions (who to assign, accept or escalate) stay with
+ * the Router model through the EA tools.
+ * @module @deepseek-ai/dsh-ea-host/router
+ */
+import type { EnterpriseStore } from '../store.ts'
+import type { Project } from '@ea/shared'
+import type { ProjectService } from './projects.ts'
+import type { TaskService } from './tasks.ts'
+import type { FeedbackService } from './feedback.ts'
+import type { AgentOrchestrator } from './agents.ts'
+
+/** Router loop options. */
+export interface RouterServiceOptions {
+  store: EnterpriseStore
+  projects: ProjectService
+  tasks: TaskService
+  feedback: FeedbackService
+  orchestrator: AgentOrchestrator
+  /** Poll interval; defaults to 20 seconds. */
+  intervalMs?: number
+  /** A running task with no update for this long becomes a stalled notice. */
+  stallMs?: number
+  log?: (...args: unknown[]) => void
+}
+
+/** One pass result, useful for the HTTP/debug surface and tests. */
+export interface RouterPassResult {
+  ready: number
+  stalled: number
+  notified: boolean
+}
+
+const DEFAULT_INTERVAL_MS = 20_000
+const DEFAULT_STALL_MS = 30 * 60 * 1000
+const NOTICE_COOLDOWN_MS = 10 * 60 * 1000
+
+/** Promote dependencies and wake the lead when actionable work exists. */
+export class RouterService {
+  private timer?: ReturnType<typeof setInterval>
+  private readonly lastNotice = new Map<string, number>()
+  private readonly options: RouterServiceOptions
+  private readonly intervalMs: number
+  private readonly stallMs: number
+
+  constructor(options: RouterServiceOptions) {
+    this.options = options
+    this.intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS
+    this.stallMs = options.stallMs ?? DEFAULT_STALL_MS
+  }
+
+  start(): void {
+    if (this.timer) return
+    this.timer = setInterval(() => void this.tick(), this.intervalMs)
+    if (typeof this.timer.unref === 'function') this.timer.unref()
+    void this.tick()
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = undefined
+  }
+
+  async tick(): Promise<void> {
+    for (const project of this.options.projects.list()) {
+      if (project.status === 'archived') continue
+      try {
+        await this.pass(project)
+      } catch (error) {
+        this.options.log?.('router pass failed', project.id, error)
+      }
+    }
+  }
+
+  /**
+   * Run one pass for a project.
+   * @param project - project whose tasks are inspected.
+   * @returns counts for promoted, stalled and notified work.
+   */
+  async pass(project: Project): Promise<RouterPassResult> {
+    const tasks = this.options.tasks.list(project)
+    let ready = 0
+    let stalled = 0
+    for (const task of tasks) {
+      if (task.status === 'todo' && task.dependsOn.every((id) => this.options.store.getTask(project.id, id)?.status === 'done')) {
+        try {
+          await this.options.tasks.update(project, task.id, { status: 'ready' }, 'lead')
+          ready += 1
+        } catch (error) {
+          this.options.log?.('router ready transition failed', task.id, error)
+        }
+        continue
+      }
+      if (task.status === 'running' && this.options.feedback.list(project.id).some(item =>
+        item.taskId === task.id && item.kind === 'blocker' && item.requiresAttention && item.status === 'new')) {
+        continue
+      }
+      if (task.status === 'running' && Date.now() - Date.parse(task.updatedAt) > this.stallMs) {
+        const botId = task.assigneeBotId
+        if (botId !== undefined) {
+          try {
+            await this.options.feedback.create(project, {
+              taskId: task.id,
+              kind: 'blocker',
+              content: `任务超过 ${Math.round(this.stallMs / 60_000)} 分钟没有更新，请主 Bot 检查进度、返工或重派。`,
+              requiresAttention: true,
+            }, botId)
+            stalled += 1
+          } catch (error) {
+            this.options.log?.('router stall notice failed', task.id, error)
+          }
+        }
+      }
+    }
+    const actionable = this.options.tasks.list(project).filter(task =>
+      task.status === 'ready' && task.assigneeBotId !== undefined && task.sessionId === undefined)
+    let notified = false
+    if (actionable.length > 0) {
+      const last = this.lastNotice.get(project.id) ?? 0
+      if (Date.now() - last >= NOTICE_COOLDOWN_MS) {
+        this.lastNotice.set(project.id, Date.now())
+        const names = actionable.slice(0, 6).map(task => `「${task.title}」`).join('、')
+        await this.options.orchestrator.notifyLead(project, [
+          '[Router tick] 有可派发的任务',
+          `${names}${actionable.length > 6 ? ` 等 ${actionable.length} 个` : ''}`,
+          '请先检查依赖和负责人，再决定 task_assign 或重派；不需要建新任务时直接忽略本 tick。',
+        ].join('\n'), { wake: true, source: 'ea-router-tick' })
+        notified = true
+      }
+    }
+    return { ready, stalled, notified }
+  }
+}

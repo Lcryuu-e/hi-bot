@@ -406,14 +406,66 @@ export function registerEaTools(deps: ToolDeps): void {
       const scope = resolveScope(exec, args)
       const project = requireProject(scope)
       const task = requireTask(scope, project)
-      const isWorker = scope.link?.kind === 'worker'
+      const isWorker = scope.link?.kind === 'worker' || scope.link?.kind === 'delegated'
       if (!isWorker) requireLead(scope, project)
+      if (args.result && !isWorker) {
+        throw new EaToolError('E_ROLE', '只有工作 Bot 可以写任务结果；主 Bot 请用 task_review 验收。')
+      }
+      if (!isWorker && args.status === 'done') {
+        throw new EaToolError('E_ROLE', '主 Bot 不能直接把任务置为 done；请用 task_review 验收。')
+      }
       const patch: Record<string, unknown> = {}
       if (args.status) patch.status = String(args.status) as TaskStatus
       if (args.priority) patch.priority = String(args.priority) as TaskPriority
-      if (args.result && !isWorker) patch.result = TaskResultSchema.parse(args.result)
+      if (args.result) patch.result = TaskResultSchema.parse(args.result)
       const next = await deps.tasks.update(project, task.id, patch as never, isWorker ? 'worker' : 'lead')
       return ok(next)
+    },
+  )
+
+  register(
+    'task_review',
+    '验收一个待验收任务：逐条对照验收标准，决定通过、返工或升级人工。主 Bot 只能用这个工具验收，不能直接写结果。',
+    obj({
+      ...projectArgs,
+      taskId: sv('任务 ID'),
+      decision: sv('accepted=通过 / rework=返工 / escalated=交人工'),
+      summary: sv('验收说明，返工时作为返工意见'),
+      criteria: arr('逐条验收结果', {
+        type: 'object',
+        properties: {
+          index: num('验收标准序号，从 0 开始'),
+          met: bool('是否满足'),
+          note: sv('说明，可选'),
+        },
+        required: ['index', 'met'],
+        additionalProperties: false,
+      }),
+    }, ['taskId', 'decision']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      requireLead(scope, project)
+      const task = requireTask(scope, project)
+      const decision = String(args.decision)
+      if (decision !== 'accepted' && decision !== 'rework' && decision !== 'escalated') {
+        throw new EaToolError('E_INPUT', 'decision 必须是 accepted/rework/escalated。')
+      }
+      return ok(await deps.tasks.review(project, task.id, {
+        decision,
+        ...(args.summary === undefined ? {} : { summary: String(args.summary) }),
+        ...(Array.isArray(args.criteria) ? {
+          criteria: args.criteria.map((item) => {
+            const record = item as { index?: unknown; met?: unknown; note?: unknown }
+            return {
+              index: Number(record.index ?? 0),
+              met: record.met === true,
+              ...(record.note === undefined ? {} : { note: String(record.note) }),
+            }
+          }),
+        } : {}),
+        reviewer: 'lead',
+      }))
     },
   )
 
@@ -486,6 +538,9 @@ export function registerEaTools(deps: ToolDeps): void {
     }, ['taskId', 'summary']),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
+      if (scope.link?.kind !== 'worker' && scope.link?.kind !== 'delegated') {
+        throw new EaToolError('E_ROLE', 'task_complete 只能由被指派的工作 Bot 调用；主 Bot 请走 task_review。')
+      }
       const project = requireProject(scope)
       const task = requireTask(scope, project)
       const bot = scope.bot?.kind === 'worker' ? scope.bot : undefined

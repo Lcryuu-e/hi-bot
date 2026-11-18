@@ -7,6 +7,7 @@
  */
 import {
   LEAD_DENIED_TOOLS,
+  LEAD_ROUTER_TOOLS,
   WORKER_DENIED_TOOLS,
   type Bot,
   type BotKind,
@@ -37,6 +38,15 @@ export function toolPolicyFloor(kind: BotKind): readonly string[] {
 export function resolveToolPolicy(bot: Bot): EffectiveToolPolicy {
   const deny = new Set<string>([...toolPolicyFloor(bot.kind), ...bot.toolPolicy.deny])
   const requested = bot.toolPolicy.allow
+  if (bot.kind === 'lead') {
+    // A Router is a fixed role, not a generalist Bot. Keep only the router
+    // surface even when a Bot policy names a broader allowlist.
+    const allowed = new Set<string>(LEAD_ROUTER_TOOLS)
+    const narrowed = Array.isArray(requested) && requested.length > 0
+      ? requested.filter(name => allowed.has(name) && !deny.has(name))
+      : [...allowed].filter(name => !deny.has(name))
+    return { allow: narrowed, deny: [...deny] }
+  }
   const allow = Array.isArray(requested) && requested.length > 0
     ? requested.filter(name => !deny.has(name))
     : undefined

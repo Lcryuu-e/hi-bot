@@ -10,6 +10,8 @@ import {
   type TaskInterrupt,
   type TaskPatch,
   type TaskResult,
+  type TaskReview,
+  type TaskReviewDecision,
   type TaskRevise,
   type TaskStatus,
   type TaskSteer,
@@ -142,6 +144,9 @@ export class TaskService {
 
   async update(project: Project, taskId: string, patch: TaskPatch, actor: 'user' | 'lead' | 'worker' = 'lead'): Promise<Task> {
     const task = this.require(project, taskId)
+    if (patch.status === 'done') {
+      throw new Error('任务必须通过 task_review 验收后才能完成。')
+    }
     if (patch.status && patch.status !== task.status) assertTransition(task.status, patch.status)
     if (patch.assigneeBotId) {
       const bot = this.store.getBot(patch.assigneeBotId)
@@ -175,27 +180,34 @@ export class TaskService {
     // The two handoff stages the project timeline shows: the lead's dispatch, then
     // the worker's takeover. Both are informational records on the lead Session.
     const running = this.list(project).filter(item => item.status === 'running').length
+    const lead = this.store.getBot(project.leadBotId)
+    const stepCount = this.list(project).length
     await this.orchestrator.recordHandoff(project, {
       id: `handoff-${task.id}-dispatch`,
       kind: 'dispatch',
       fromBotId: project.leadBotId,
+      fromBotName: lead?.name,
       toBotId: bot.id,
       agentName: bot.name,
+      agentRole: bot.role,
       title: task.title,
       summary: task.brief.split('\n')[0]?.slice(0, 160) ?? '',
       status: 'running',
       taskId: task.id,
       childSessionId: sessionId,
       dispatchedCount: Math.max(running, 1),
+      ...(stepCount > 1 ? { stepCount } : {}),
     })
     await this.orchestrator.recordHandoff(project, {
       id: `handoff-${task.id}-accepted`,
       kind: 'accepted',
       fromBotId: project.leadBotId,
+      fromBotName: lead?.name,
       toBotId: bot.id,
       agentName: bot.name,
+      agentRole: bot.role,
       title: task.title,
-      summary: `${bot.name} 已接管「${task.title}」`,
+      summary: `${bot.name} 已接棒「${task.title}」`,
       status: 'running',
       taskId: task.id,
       childSessionId: sessionId,
@@ -352,6 +364,120 @@ export class TaskService {
     )
   }
 
+  /**
+   * Accept, rework, or escalate a delivered task.
+   *
+   * The worker's completion only reaches review. A Router decision is the
+   * commit point that marks the task done, sends it back, or asks the user.
+   * @param project - project owning the task.
+   * @param taskId - delivered task.
+   * @param input - decision, summary, and acceptance checks.
+   * @returns the updated task.
+   */
+  async review(
+    project: Project,
+    taskId: string,
+    input: {
+      decision: TaskReviewDecision
+      summary?: string
+      criteria?: readonly { index: number; met: boolean; note?: string }[]
+      reviewer?: 'user' | 'lead'
+    },
+  ): Promise<Task> {
+    const task = this.require(project, taskId)
+    if (task.status !== 'review') throw new Error('Only a task in review can be reviewed')
+    const now = nowIso()
+    const review: TaskReview = {
+      decision: input.decision,
+      summary: input.summary ?? '',
+      criteria: (input.criteria ?? []).map(item => ({ index: item.index, met: item.met, note: item.note ?? '' })),
+      reviewer: input.reviewer ?? 'lead',
+      createdAt: now,
+    }
+    if (input.decision === 'accepted') {
+      const next = this.store.updateTask(project.id, taskId, {
+        status: 'done',
+        review,
+        reviewState: 'accepted',
+      })
+      if (!next) throw new Error('Task review failed')
+      this.event(project, next, 'task.review', review.reviewer, { decision: 'accepted' })
+      this.audit.append({
+        actorType: review.reviewer === 'user' ? 'user' : 'bot',
+        projectId: project.id,
+        taskId,
+        action: 'task.review',
+        decision: 'executed',
+        result: 'accepted',
+      })
+      return next
+    }
+    if (input.decision === 'escalated') {
+      const next = this.store.updateTask(project.id, taskId, { review, reviewState: 'escalated' })
+      if (!next) throw new Error('Task review failed')
+      this.event(project, next, 'task.review', review.reviewer, { decision: 'escalated' })
+      const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined
+      if (bot) {
+        await this.feedback.create(project, {
+          taskId,
+          kind: 'blocker',
+          content: review.summary || '任务验收需要人工决定。',
+          requiresAttention: true,
+        }, bot.id)
+      }
+      this.audit.append({
+        actorType: review.reviewer === 'user' ? 'user' : 'bot',
+        projectId: project.id,
+        taskId,
+        action: 'task.review',
+        decision: 'executed',
+        result: `escalated: ${review.summary}`,
+      })
+      return next
+    }
+    if (task.reworkCount >= task.maxRework) {
+      return this.review(project, taskId, {
+        decision: 'escalated',
+        summary: `已达到最大返工次数 ${task.maxRework}，需要人工决定。`,
+        criteria: input.criteria,
+        reviewer: input.reviewer,
+      })
+    }
+    const next = this.store.updateTask(project.id, taskId, {
+      status: 'running',
+      review,
+      reviewState: 'rework',
+      reworkCount: task.reworkCount + 1,
+    })
+    if (!next) throw new Error('Task review failed')
+    this.event(project, next, 'task.review', review.reviewer, {
+      decision: 'rework',
+      reworkCount: next.reworkCount,
+    })
+    const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined
+    if (bot) {
+      await this.feedback.create(project, {
+        taskId,
+        kind: 'progress',
+        content: review.summary || '验收未通过，请按验收意见返工。',
+        requiresAttention: false,
+      }, bot.id)
+      await this.steer(project, taskId, {
+        message: review.summary || '请按验收意见返工。',
+        actor: review.reviewer,
+      })
+    }
+    this.audit.append({
+      actorType: review.reviewer === 'user' ? 'user' : 'bot',
+      projectId: project.id,
+      taskId,
+      action: 'task.review',
+      decision: 'executed',
+      result: `rework ${next.reworkCount}/${next.maxRework}`,
+    })
+    return next
+  }
+
   async complete(
     project: Project,
     taskId: string,
@@ -364,6 +490,7 @@ export class TaskService {
     }
     const next = this.store.updateTask(project.id, taskId, {
       status: result.status === 'failed' ? 'failed' : 'review',
+      ...(result.status === 'failed' ? {} : { reviewState: 'pending' }),
       result: { ...result, completedAt: nowIso() },
     })
     if (!next) throw new Error('Task completion failed')
@@ -392,8 +519,10 @@ export class TaskService {
         id: `handoff-${task.id}-delivered`,
         kind: 'delivered',
         fromBotId: project.leadBotId,
+        fromBotName: this.store.getBot(project.leadBotId)?.name,
         toBotId: bot.id,
         agentName: bot.name,
+        agentRole: bot.role,
         title: task.title,
         summary: result.summary || result.output.slice(0, 200),
         status: result.status === 'failed' ? 'failed' : 'done',

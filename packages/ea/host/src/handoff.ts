@@ -34,6 +34,10 @@ export interface EaHandoffData {
   readonly toBotId?: string
   /** Display name of the receiving Bot. */
   readonly agentName: string
+  /** Optional role label shown beside @name. */
+  readonly agentRole?: string
+  /** Display name of the dispatching Bot. */
+  readonly fromBotName?: string
   readonly title: string
   readonly summary?: string
   readonly status: EaHandoffStatus
@@ -41,6 +45,7 @@ export interface EaHandoffData {
   readonly childSessionId?: string
   readonly artifacts?: readonly EaHandoffArtifact[]
   readonly dispatchedCount?: number
+  readonly stepCount?: number
   readonly at?: string
 }
 

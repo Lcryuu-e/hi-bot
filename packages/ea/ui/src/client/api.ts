@@ -38,6 +38,7 @@ import type {
   TaskCreate,
   TaskInterrupt,
   TaskPatch,
+  TaskReviewDecision,
   TaskRevise,
   TaskSteer,
   Trigger,
@@ -302,6 +303,11 @@ export const tasksApi = {
   interrupt: (id: string, input: TaskInterrupt) => post<Task>(`/api/tasks/${enc(id)}/interrupt`, input),
   steer: (id: string, input: TaskSteer) => post<{ ok: true }>(`/api/tasks/${enc(id)}/steer`, input),
   revise: (id: string, input: TaskRevise) => post<Task>(`/api/tasks/${enc(id)}/revise`, input),
+  review: (id: string, input: {
+    decision: TaskReviewDecision
+    summary?: string
+    criteria?: readonly { index: number; met: boolean; note?: string }[]
+  }) => post<Task>(`/api/tasks/${enc(id)}/review`, input),
   reassign: (id: string, assigneeBotId: string) =>
     post<Task>(`/api/tasks/${enc(id)}/reassign`, { assigneeBotId }),
 }

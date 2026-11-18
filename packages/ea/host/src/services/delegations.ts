@@ -131,17 +131,34 @@ export class DelegationsService {
 
     const delegation = this.store.updateDelegation(id, { childSessionId }) ?? pending
     const generation = this.bump(id)
+    const parentBot = this.store.getBot(parent.botId)
     await this.orchestrator.recordSessionHandoff(input.parentSessionId, {
       id: `${id}-dispatch`,
       kind: 'dispatch',
       fromBotId: parent.botId,
+      fromBotName: parentBot?.name,
       toBotId: bot.id,
       agentName: bot.name,
+      agentRole: bot.role,
       title,
       summary: handoffSummary(brief),
       status: 'running',
       childSessionId,
       dispatchedCount: 1,
+      stepCount: 1,
+    })
+    await this.orchestrator.recordSessionHandoff(input.parentSessionId, {
+      id: `${id}-accepted`,
+      kind: 'accepted',
+      fromBotId: parent.botId,
+      fromBotName: parentBot?.name,
+      toBotId: bot.id,
+      agentName: bot.name,
+      agentRole: bot.role,
+      title,
+      summary: `${bot.name} 已接棒「${title}」`,
+      status: 'running',
+      childSessionId,
     })
     this.deliverBrief(delegation, bot)
     void this.monitor(delegation.id, childSessionId, generation)

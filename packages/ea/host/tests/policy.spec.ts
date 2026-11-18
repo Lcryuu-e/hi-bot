@@ -30,10 +30,19 @@ describe('resolveToolPolicy', () => {
     expect(policy.allow).toBeUndefined()
   })
 
-  it('applies the lead floor to a lead', () => {
+  it('gives a lead the Router allowlist, not the general toolset', () => {
     const policy = resolveToolPolicy(bot({ kind: 'lead' }))
     expect(policy.deny).toContain('bash')
     expect(policy.deny).toContain('subagent')
+    expect(policy.allow).toContain('bot_dispatch')
+    expect(policy.allow).toContain('task_review')
+    expect(policy.allow).not.toContain('read')
+    expect(policy.allow).not.toContain('task_complete')
+  })
+
+  it('cannot widen the Router allowlist through Bot policy', () => {
+    const policy = resolveToolPolicy(bot({ kind: 'lead', toolPolicy: { allow: ['bot_dispatch', 'read', 'bash'], deny: [] } }))
+    expect(policy.allow).toEqual(['bot_dispatch'])
   })
 
   it('filters an allowlist through the floor', () => {

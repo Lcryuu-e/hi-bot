@@ -377,14 +377,18 @@ export class DelegationsService {
   }
 
   private notifyParent(delegation: Delegation, text: string, wake = false): void {
-    const delivered = this.orchestrator.deliverSessionMessage(
-      delegation.parentSessionId,
-      text,
-      'ea-delegation-review',
-      { delegationId: delegation.id, childSessionId: delegation.childSessionId },
-      wake,
-    )
-    if (!delivered) this.log('delegation review notice not delivered', delegation.id)
+    try {
+      const delivered = this.orchestrator.deliverSessionMessage(
+        delegation.parentSessionId,
+        text,
+        'ea-delegation-review',
+        { delegationId: delegation.id, childSessionId: delegation.childSessionId },
+        wake,
+      )
+      if (!delivered) this.log('delegation review notice not delivered', delegation.id)
+    } catch (error) {
+      this.log('delegation review notice failed', delegation.id, error)
+    }
   }
 
   private async publishResult(delegation: Delegation, status: 'done' | 'failed', summary: string, artifacts: readonly DelegationArtifact[] | undefined): Promise<void> {
@@ -405,11 +409,15 @@ export class DelegationsService {
       ? `[子 Bot 完成：${delegation.title}]\n${summary}\n产物：${(artifacts ?? []).map(item => item.path ?? item.name).join('、') || '无'}\n如需展开细节，打开子会话查看。`
       : `[子 Bot 未完成：${delegation.title}]\n${summary}`
     const reviewNotice = '[子 Bot 已交付待验收：' + delegation.title + ']\n' + summary + '\n请用 delegation_review 验收。'
-    const delivered = this.orchestrator.deliverSessionMessage(delegation.parentSessionId, delegation.status === 'review' ? reviewNotice : notice, 'ea-delegation-result', {
-      delegationId: delegation.id,
-      childSessionId: delegation.childSessionId,
-    }, true)
-    if (!delivered) this.log('delegation result not delivered', delegation.id)
+    try {
+      const delivered = this.orchestrator.deliverSessionMessage(delegation.parentSessionId, delegation.status === 'review' ? reviewNotice : notice, 'ea-delegation-result', {
+        delegationId: delegation.id,
+        childSessionId: delegation.childSessionId,
+      }, true)
+      if (!delivered) this.log('delegation result not delivered', delegation.id)
+    } catch (error) {
+      this.log('delegation result delivery failed', delegation.id, error)
+    }
   }
 
   private async monitor(delegationId: string, childSessionId: string, generation: number): Promise<void> {
@@ -431,7 +439,11 @@ export class DelegationsService {
       error: '子 Bot 结束前没有调用 delegation_complete',
       summary: reason,
     }) ?? delegation
-    await this.publishResult(updated, 'failed', reason, [])
+    try {
+      await this.publishResult(updated, 'failed', reason, [])
+    } catch (error) {
+      this.log('delegation monitor delivery failed', delegationId, error)
+    }
   }
 
   private bump(id: string): number {

@@ -535,7 +535,7 @@ export function apply(ctx: ClientContext): void {
   installSettings(ctx)
   ctx.effect(() => {
     links.refresh()
-    const timer = window.setInterval(() => { links.refresh() }, 20_000)
+    const timer = window.setInterval(() => { links.refresh() }, 5_000)
     return () => {
       window.clearInterval(timer)
     }

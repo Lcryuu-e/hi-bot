@@ -376,7 +376,8 @@ async function route(
         ...(body.optionId === undefined ? {} : { optionId: String(body.optionId) }),
       })
       if (updated === undefined) throw new HttpError(404, 'ATTENTION_NOT_FOUND', 'Attention not found or not open')
-      sendJson(res, 200, updated)
+      const delivered = await deps.attention.deliver(updated.id) ?? updated
+      sendJson(res, 200, delivered)
       return
     }
     if (segments.length === 4 && segments[3] === 'cancel' && method === 'POST') {

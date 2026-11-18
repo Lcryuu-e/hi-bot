@@ -23,12 +23,23 @@ export interface AttentionInput {
   evidence?: string[]
 }
 
+/** Result of forwarding an answered item to its router or parent Session. */
+export interface AttentionDelivery {
+  delivered: boolean
+  error?: string
+}
+
 /** Create, answer, cancel and list Attention records. */
 export class AttentionService {
   private readonly store: EnterpriseStore
+  private readonly deliverAnswer?: (attention: Attention, answer: AttentionAnswer) => Promise<AttentionDelivery>
 
-  constructor(options: { store: EnterpriseStore }) {
+  constructor(options: {
+    store: EnterpriseStore
+    deliver?: (attention: Attention, answer: AttentionAnswer) => Promise<AttentionDelivery>
+  }) {
     this.store = options.store
+    this.deliverAnswer = options.deliver
   }
 
   /**
@@ -81,6 +92,33 @@ export class AttentionService {
       answer: option === undefined ? parsed.answer : `${option.label}：${parsed.answer}`,
       answeredBy,
       answeredAt: nowIso(),
+    })
+  }
+
+  /**
+   * Forward an answered item to the lead/parent Session.
+   *
+   * This is separate from answer() so the record is durable before delivery is
+   * attempted, and a failed delivery remains retryable.
+   * @param id - answered attention id.
+   * @returns the item with delivery status, or undefined when it cannot be delivered.
+   */
+  async deliver(id: string): Promise<Attention | undefined> {
+    const current = this.store.getAttention(id)
+    if (current === undefined || current.status !== 'answered') return current
+    if (current.deliveryStatus === 'delivered') return current
+    if (this.deliverAnswer === undefined) {
+      return this.store.updateAttention(id, {
+        deliveryStatus: 'failed',
+        deliveryError: 'Attention delivery is not configured',
+      })
+    }
+    const answer: AttentionAnswer = { answer: current.answer ?? '' }
+    const result = await this.deliverAnswer(current, answer)
+    return this.store.updateAttention(id, {
+      deliveryStatus: result.delivered ? 'delivered' : 'failed',
+      ...(result.error === undefined ? {} : { deliveryError: result.error }),
+      ...(result.delivered ? { deliveredAt: nowIso() } : {}),
     })
   }
 

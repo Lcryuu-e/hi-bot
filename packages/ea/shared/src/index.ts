@@ -634,6 +634,9 @@ export const AttentionSchema = z.object({
   answer: z.string().optional(),
   answeredBy: z.string().optional(),
   answeredAt: IsoDate.optional(),
+  deliveryStatus: z.enum(['delivered', 'failed']).optional(),
+  deliveryError: z.string().optional(),
+  deliveredAt: IsoDate.optional(),
 })
 export type Attention = z.infer<typeof AttentionSchema>
 

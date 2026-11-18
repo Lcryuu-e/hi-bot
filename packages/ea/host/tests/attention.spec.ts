@@ -33,6 +33,25 @@ describe('attention', () => {
     expect(store.getAttention(first.id)?.answer).toBe('通过')
   })
 
+  it('delivers an answer to the configured lead channel once', async () => {
+    const { store } = setup()
+    let delivered = 0
+    const attention = new AttentionService({
+      store,
+      deliver: async () => {
+        delivered += 1
+        return { delivered: true }
+      },
+    })
+    const item = attention.create({ projectId: 'p1', kind: 'acceptance', question: '通过吗？' })
+    attention.answer(item.id, { answer: '通过' })
+    const first = await attention.deliver(item.id)
+    const second = await attention.deliver(item.id)
+    expect(delivered).toBe(1)
+    expect(first?.deliveryStatus).toBe('delivered')
+    expect(second?.deliveryStatus).toBe('delivered')
+  })
+
   it('does not answer a closed item twice', () => {
     const { attention } = setup()
     const item = attention.create({ projectId: 'p1', kind: 'decision', question: '选哪个？' })

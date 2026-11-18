@@ -29,10 +29,11 @@ export function ProjectAttention({ project }: { project: Project }): ReactNode {
       answer: text,
       ...(optionId === undefined ? {} : { optionId }),
     }), {
-      onSuccess: () => {
+      onSuccess: (updated) => {
         setAnswer(current => ({ ...current, [item.id]: '' }))
         resource.refresh()
-        toast.push('ok', '已回复，主 Bot 会继续处理')
+        if (updated.deliveryStatus === 'failed') toast.push('err', updated.deliveryError ?? '已记录决定，但主 Bot 未收到')
+        else toast.push('ok', '已回复，主 Bot 会继续处理')
       },
       onError: message => toast.push('err', message),
     })

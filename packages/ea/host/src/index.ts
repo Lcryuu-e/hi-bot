@@ -6,6 +6,8 @@
  * the /enterprise HTTP API.
  */
 import {
+  type Attention,
+  type AttentionAnswer,
   type Project,
 } from '@ea/shared'
 import { getLogger, type CordisContextLike, type Disposer } from './dsh.ts'
@@ -75,7 +77,6 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     log: (...args) => logger.warn(...args),
   })
   const memory = new ProjectMemoryService(store)
-  const attention = new AttentionService({ store })
   const workspaces = new WorkspaceService({ log: (...args) => logger.warn(...args) })
   const botMemory = new BotMemoryService({
     botsDir: store.paths.botWorkspacesDir,
@@ -97,6 +98,47 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     },
   })
   orchestrator.installEventHooks()
+
+  const attention = new AttentionService({
+    store,
+    deliver: async (item: Attention, answer: AttentionAnswer) => {
+      const text = [
+        '[Attention 回答]',
+        `问题：${item.question}`,
+        ...(item.context ? [`背景：${item.context}`] : []),
+        `人的决定：${answer.answer}`,
+        '请根据这个决定继续原任务：验收类用 task_review，澄清/阻塞用 task_steer 或 task_revise；不要自动把任务置为 done。',
+      ].join('\n')
+      try {
+        if (item.projectId !== undefined) {
+          const project = store.getProject(item.projectId)
+          if (project === undefined) return { delivered: false, error: '关联项目不存在' }
+          const { sessionId } = await orchestrator.ensureProjectLead(project)
+          const delivered = orchestrator.deliverSessionMessage(
+            sessionId,
+            text,
+            'ea-attention-answer',
+            { attentionId: item.id, projectId: item.projectId, taskId: item.taskId },
+            true,
+          )
+          return delivered ? { delivered: true } : { delivered: false, error: '主 Bot 会话不可用' }
+        }
+        if (item.parentSessionId !== undefined) {
+          const delivered = orchestrator.deliverSessionMessage(
+            item.parentSessionId,
+            text,
+            'ea-attention-answer',
+            { attentionId: item.id, delegationId: item.delegationId },
+            true,
+          )
+          return delivered ? { delivered: true } : { delivered: false, error: '父会话不可用' }
+        }
+        return { delivered: false, error: '没有可投递的主 Bot 会话' }
+      } catch (error) {
+        return { delivered: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    },
+  })
 
   const delegations = new DelegationsService({
     store,

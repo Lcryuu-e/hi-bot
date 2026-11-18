@@ -24,10 +24,11 @@ export function AttentionInboxPanel(): ReactNode {
     const text = answer[item.id]?.trim() ?? ''
     if (!text) return
     void run(`attention-${item.id}`, () => attentionApi.answer(item.id, { answer: text }), {
-      onSuccess: () => {
+      onSuccess: (updated) => {
         setAnswer(current => ({ ...current, [item.id]: '' }))
         attention.refresh()
-        toast.push('ok', '已回复，主 Bot 会继续处理')
+        if (updated.deliveryStatus === 'failed') toast.push('err', updated.deliveryError ?? '已记录决定，但主 Bot 未收到')
+        else toast.push('ok', '已回复，主 Bot 会继续处理')
       },
       onError: message => toast.push('err', message),
     })

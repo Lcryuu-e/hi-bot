@@ -309,6 +309,13 @@ export class DelegationsService {
     if (delegation.childSessionId !== '') this.orchestrator.cancelSession(delegation.childSessionId)
     const updated = this.store.updateDelegation(delegationId, { status: 'cancelled', summary: reason }) ?? delegation
     await this.publishResult(updated, 'failed', reason, [])
+    if (this.workspaceService !== undefined) {
+      try {
+        this.workspaceService.remove(join(this.store.paths.botWorkspacesDir, delegation.botId), delegation.id)
+      } catch (error) {
+        this.log('delegation workspace cleanup failed', delegation.id, error)
+      }
+    }
     return updated
   }
 

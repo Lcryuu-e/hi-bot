@@ -8,7 +8,7 @@
  * shared project directory.
  * @module @deepseek-ai/dsh-ea-host/workspaces
  */
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, resolve, sep } from 'node:path'
 
@@ -62,6 +62,40 @@ export class WorkspaceService {
       }
     }
     return { path: target, mode: 'directory' }
+  }
+
+  /**
+   * Remove one task or delegation directory.
+   *
+   * Git worktrees are removed through git so the repository's worktree
+   * metadata is pruned as well. A plain directory is removed directly. The
+   * method only touches the two generated subtrees below the root.
+   * @param root - project or Bot workspace root.
+   * @param id - task/delegation id.
+   * @returns whether a directory was removed.
+   */
+  remove(root: string, id: string): boolean {
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error('Workspace id contains unsupported characters')
+    const base = resolve(root)
+    const candidates = [join(base, '.ea', 'worktrees', id), join(base, '.ea', 'tasks', id)]
+    let removed = false
+    for (const target of candidates) {
+      this.assertInside(base, target)
+      if (!existsSync(target)) continue
+      const isWorktree = target.includes(`${sep}.ea${sep}worktrees${sep}`)
+      if (isWorktree && existsSync(join(base, '.git'))) {
+        try {
+          execFileSync('git', ['-C', base, 'worktree', 'remove', '--force', target], { stdio: 'ignore', timeout: 60_000 })
+          execFileSync('git', ['-C', base, 'worktree', 'prune'], { stdio: 'ignore', timeout: 60_000 })
+        } catch (error) {
+          throw new Error(`git worktree cleanup failed: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      } else {
+        rmSync(target, { recursive: true, force: true })
+      }
+      removed = true
+    }
+    return removed
   }
 
   /**

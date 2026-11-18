@@ -41,4 +41,14 @@ describe('WorkspaceService', () => {
     expect(existsSync(first.path)).toBe(true)
     expect(() => service.prepare(project, '../escape')).toThrow(/unsupported/)
   })
+
+  it('removes only the generated task directory', () => {
+    const project = root()
+    const service = new WorkspaceService()
+    const prepared = service.prepare(project, 'task_1')
+    expect(service.remove(project, 'task_1')).toBe(true)
+    expect(existsSync(prepared.path)).toBe(false)
+    expect(existsSync(project)).toBe(true)
+    expect(service.remove(project, 'missing')).toBe(false)
+  })
 })

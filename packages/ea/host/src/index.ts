@@ -130,6 +130,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     memory,
     audit,
     defaults,
+    workspace: workspaces,
     getTasks: () => tasksRef,
     log: (...args) => logger.warn(...args),
   })

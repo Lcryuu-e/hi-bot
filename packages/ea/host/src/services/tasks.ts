@@ -275,6 +275,13 @@ export class TaskService {
     } catch (error) {
       this.log('task event dispatch failed', error)
     }
+    if (next.status === 'cancelled' && this.workspaceService !== undefined) {
+      try {
+        this.workspaceService.remove(project.workspacePath, next.id)
+      } catch (error) {
+        this.log('task workspace cleanup failed', next.id, error)
+      }
+    }
     return next
   }
 

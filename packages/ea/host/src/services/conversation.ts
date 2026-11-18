@@ -69,10 +69,14 @@ export class ProjectConversationService {
     })
     this.store.createReceipt(receipt)
 
+    const feedback = message.replyToFeedbackId
+      ? this.store.listFeed(project.id).find((row): row is Feedback => 'authorBotId' in row && row.id === message.replyToFeedbackId)
+      : undefined
     const delivered = await this.orchestrator.deliverUserMessage(
       project,
       { id: message.id, content: message.content },
       message.replyToFeedbackId,
+      feedback?.taskId,
     )
     if (!delivered.delivered) {
       this.store.updateReceipt(receipt.id, {
@@ -110,10 +114,14 @@ export class ProjectConversationService {
       .listFeed(project.id)
       .find((row): row is ProjectMessage => !('authorBotId' in row) && row.id === receipt.messageId)
     if (!message) throw new Error('Receipt message not found')
+    const feedback = message.replyToFeedbackId
+      ? this.store.listFeed(project.id).find((row): row is Feedback => 'authorBotId' in row && row.id === message.replyToFeedbackId)
+      : undefined
     const delivered = await this.orchestrator.deliverUserMessage(
       project,
       { id: message.id, content: message.content },
       message.replyToFeedbackId,
+      feedback?.taskId,
     )
     return (
       this.store.updateReceipt(receipt.id, {

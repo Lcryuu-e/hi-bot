@@ -15,6 +15,7 @@ import type { AgentOrchestrator } from './agents.ts'
 import type { TaskService } from './tasks.ts'
 import type { AuditService, ProjectMemoryService } from './memory.ts'
 import type { DefaultsService } from './defaults.ts'
+import type { WorkspaceService } from './workspaces.ts'
 
 export interface ProjectServiceOptions {
   ctx: CordisContextLike
@@ -23,6 +24,7 @@ export interface ProjectServiceOptions {
   memory: ProjectMemoryService
   audit: AuditService
   defaults?: DefaultsService
+  workspace?: WorkspaceService
   /** Late-bound task service: flows are instantiated after the project exists. */
   getTasks?: () => TaskService | undefined
   log?: (...args: unknown[]) => void
@@ -35,6 +37,7 @@ export class ProjectService {
   private readonly memory: ProjectMemoryService
   private readonly audit: AuditService
   private readonly defaults?: DefaultsService
+  private readonly workspaceService?: WorkspaceService
   private readonly getTasks?: () => TaskService | undefined
   private readonly log: (...args: unknown[]) => void
 
@@ -45,6 +48,7 @@ export class ProjectService {
     this.memory = options.memory
     this.audit = options.audit
     this.defaults = options.defaults
+    this.workspaceService = options.workspace
     this.getTasks = options.getTasks
     this.log = options.log ?? (() => {})
   }
@@ -202,6 +206,16 @@ export class ProjectService {
   async update(project: Project, patch: ProjectPatch): Promise<Project> {
     const next = this.store.updateProject(project.id, patch)
     if (!next) throw new Error('Project not found')
+    if (patch.status === 'archived' && this.workspaceService !== undefined) {
+      for (const task of this.getTasks?.()?.list(next) ?? []) {
+        if (task.workspacePath === undefined) continue
+        try {
+          this.workspaceService.remove(next.workspacePath, task.id)
+        } catch (error) {
+          this.log('project workspace cleanup failed', task.id, error)
+        }
+      }
+    }
     if (patch.name) {
       const registry = this.workspaceRegistry()
       try {

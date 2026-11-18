@@ -181,6 +181,7 @@ export class AgentOrchestrator {
         '- 分配任务前不确定谁合适时，先用 bot_list / org_directory / ontology_search 查能力和职责，不要凭印象指派。',
         '- 只根据 Worker 的反馈、任务结果和附件汇总；没有 Worker 回传时明确说明未完成，不要编造结论。',
         '- 项目任务完成进入 review 后，用 task_review 逐条对照验收标准；个人页的一键委派完成即交付，不伪造验收。',
+        '- 用户回复某条交付/反馈时，先读原任务：只是澄清就用 task_steer；范围或验收标准变化就用 task_revise；保持原任务，不要新开 Worker 或新任务。',
         '- 只有阻塞、需要人拍板、验收异常、连续失败或停滞才建 Attention/通知用户；普通进度不要打扰。',
         '',
         '## 上下文纪律',
@@ -938,11 +939,15 @@ export class AgentOrchestrator {
   }
 
   /** Deliver a project user message to the lead only. */
-  async deliverUserMessage(project: Project, message: { id: string; content: string }, replyToFeedbackId?: string): Promise<{ delivered: boolean; sessionId?: string; error?: string }> {
+  async deliverUserMessage(project: Project, message: { id: string; content: string }, replyToFeedbackId?: string, taskId?: string): Promise<{ delivered: boolean; sessionId?: string; error?: string }> {
     try {
       const { sessionId, agent } = await this.ensureProjectLead(project)
       const text = replyToFeedbackId
-        ? `[项目用户消息，回复反馈 ${replyToFeedbackId}]\n${message.content}`
+        ? [
+          `[项目用户消息，回复反馈 ${replyToFeedbackId}${taskId === undefined ? '' : `；涉及任务 ${taskId}`}]`,
+          message.content,
+          '先判断用户是在澄清交付，还是改变范围/验收标准：澄清用 task_steer，范围或验收变化用 task_revise；保持原任务，不要直接新开 Worker 或新任务。',
+        ].join('\n')
         : message.content
       const input = this.userMessage(text, this.source('ea-project-user', {
         projectId: project.id,

@@ -42,6 +42,8 @@ export interface EaHandoffData {
   readonly summary?: string
   readonly status: EaHandoffStatus
   readonly taskId?: string
+  readonly delegationId?: string
+  readonly reviewState?: 'pending' | 'accepted' | 'rework' | 'escalated'
   readonly childSessionId?: string
   readonly artifacts?: readonly EaHandoffArtifact[]
   readonly dispatchedCount?: number

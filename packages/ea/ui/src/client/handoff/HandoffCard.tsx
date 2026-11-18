@@ -1,6 +1,7 @@
 /** Bot handoff card rendered inside the native Chat flow. */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { delegationsApi } from '../api.ts'
 import { formatRelative, handoffStatusLabel } from './labels.ts'
 import type { HandoffTranslate } from './labels.ts'
 
@@ -47,7 +48,7 @@ function sign(payload: { agentName: string; agentRole?: string }): string {
   return payload.agentRole ? `@${payload.agentName} · ${payload.agentRole}` : `@${payload.agentName}`
 }
 
-function cardBadge(payload: { kind: string; status: 'running' | 'done' | 'failed'; dispatchedCount?: number; stepCount?: number }): string {
+function cardBadge(payload: { kind: string; status: 'running' | 'done' | 'failed'; dispatchedCount?: number; stepCount?: number; reviewState?: 'pending' | 'accepted' | 'rework' | 'escalated' }): string {
   if (payload.kind === 'dispatch') {
     const count = payload.dispatchedCount ?? 1
     return payload.stepCount !== undefined && payload.stepCount > 1
@@ -56,12 +57,19 @@ function cardBadge(payload: { kind: string; status: 'running' | 'done' | 'failed
   }
   if (payload.kind === 'accepted') return '已接棒'
   if (payload.status === 'failed') return '失败'
+  if (payload.reviewState === 'pending') return '待验收'
+  if (payload.reviewState === 'accepted') return '验收通过'
+  if (payload.reviewState === 'rework') return '返工中'
+  if (payload.reviewState === 'escalated') return '待人工决定'
   if (payload.kind === 'delivered') return '已交付'
   return handoffStatusLabel(payload.status, T)
 }
 
 export function HandoffCard({ node, openSession, openArtifact }: HandoffCardProps): ReactNode {
   const payload = node.data.payload
+  const [reviewState, setReviewState] = useState(payload.reviewState)
+  const [reviewing, setReviewing] = useState(false)
+  const [reviewError, setReviewError] = useState('')
   const dispatch = payload.kind === 'dispatch'
   const accepted = payload.kind === 'accepted'
   const headerName = dispatch ? payload.fromBotName ?? '主 Bot' : payload.agentName
@@ -74,7 +82,7 @@ export function HandoffCard({ node, openSession, openArtifact }: HandoffCardProp
       <div className="ea-handoff-head">
         <span className="ea-handoff-avatar" style={{ background: tone }} aria-hidden="true">{initials(headerName)}</span>
         <span className="ea-handoff-agent">{headerName}</span>
-        <span className="ea-handoff-badge">{cardBadge(payload)}</span>
+        <span className="ea-handoff-badge">{cardBadge({ ...payload, ...(reviewState === undefined ? {} : { reviewState }) })}</span>
         <span className="ea-handoff-time">{formatRelative(payload.at)}</span>
       </div>
       {dispatch ? (
@@ -95,6 +103,47 @@ export function HandoffCard({ node, openSession, openArtifact }: HandoffCardProp
       {!accepted && payload.summary !== undefined && payload.summary !== '' ? (
         <p className="ea-handoff-summary">{payload.summary}</p>
       ) : null}
+      {payload.kind === 'delivered' && payload.delegationId !== undefined && reviewState === 'pending' ? (
+        <div className="ea-handoff-review">
+          <button
+            className="ea-handoff-review-btn ea-handoff-review-primary"
+            disabled={reviewing}
+            onClick={() => {
+              setReviewing(true)
+              setReviewError('')
+              void delegationsApi.review(payload.delegationId!, { decision: 'accepted', summary: '主 Bot 验收通过' })
+                .then(updated => setReviewState(updated.reviewState ?? 'accepted'))
+                .catch(error => setReviewError(error instanceof Error ? error.message : String(error)))
+                .finally(() => setReviewing(false))
+            }}
+          >验收通过</button>
+          <button
+            className="ea-handoff-review-btn"
+            disabled={reviewing}
+            onClick={() => {
+              setReviewing(true)
+              setReviewError('')
+              void delegationsApi.review(payload.delegationId!, { decision: 'rework', summary: '请按验收标准返工' })
+                .then(updated => setReviewState(updated.reviewState ?? 'rework'))
+                .catch(error => setReviewError(error instanceof Error ? error.message : String(error)))
+                .finally(() => setReviewing(false))
+            }}
+          >返工</button>
+          <button
+            className="ea-handoff-review-btn"
+            disabled={reviewing}
+            onClick={() => {
+              setReviewing(true)
+              setReviewError('')
+              void delegationsApi.review(payload.delegationId!, { decision: 'escalated', summary: '需要人工决定' })
+                .then(updated => setReviewState(updated.reviewState ?? 'escalated'))
+                .catch(error => setReviewError(error instanceof Error ? error.message : String(error)))
+                .finally(() => setReviewing(false))
+            }}
+          >升级人工</button>
+        </div>
+      ) : null}
+      {reviewError ? <p className="ea-handoff-error">{reviewError}</p> : null}
       {(payload.artifacts ?? []).length > 0 ? (
         <div className="ea-handoff-artifacts">
           {(payload.artifacts ?? []).map(artifact => (

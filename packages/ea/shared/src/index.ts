@@ -507,7 +507,7 @@ export const TaskInterruptSchema = z.object({
 /* session-level Bot delegation                                        */
 /* ------------------------------------------------------------------ */
 
-export const DelegationStatus = z.enum(['running', 'done', 'failed', 'cancelled'])
+export const DelegationStatus = z.enum(['running', 'review', 'done', 'failed', 'cancelled'])
 export type DelegationStatus = z.infer<typeof DelegationStatus>
 
 export const DelegationArtifactSchema = z.object({
@@ -525,8 +525,13 @@ export const DelegationSchema = z.object({
   botId: Id,
   title: z.string().min(1).max(200),
   brief: z.string().min(1),
+  acceptance: z.array(z.string()).optional(),
   status: DelegationStatus.default('running'),
   summary: z.string().optional(),
+  review: TaskReviewSchema.optional(),
+  reviewState: z.enum(['pending', 'accepted', 'rework', 'escalated']).optional(),
+  reworkCount: z.number().int().nonnegative().optional(),
+  maxRework: z.number().int().nonnegative().optional(),
   artifacts: z.array(DelegationArtifactSchema).default([]),
   error: z.string().optional(),
   createdAt: IsoDate,
@@ -858,6 +863,7 @@ export const LEAD_ROUTER_TOOLS = [
   'bot_dispatch',
   'bot_delegations',
   'bot_delegation_cancel',
+  'delegation_review',
   'project_memory_read',
   'project_memory_search',
   'project_memory_write',

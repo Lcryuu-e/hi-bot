@@ -137,6 +137,29 @@ describe('delegation service', () => {
     expect(store.getDelegation(delegationId)?.status).toBe('done')
   })
 
+  it('holds an accepted delegation in review and accepts it', async () => {
+    const store = tempStore()
+    const { orchestrator } = recorder()
+    const service = new DelegationsService({ store, orchestrator })
+    const parentSessionId = parent(store)
+    const { childSessionId, delegationId } = await service.dispatch({
+      parentSessionId,
+      botId: 'bot_researcher',
+      title: '查资料',
+      brief: '查 X',
+      acceptance: ['结论有来源'],
+    })
+
+    const delivered = await service.complete(childSessionId, { summary: '结论是 Y' })
+    expect(delivered?.status).toBe('review')
+    expect(delivered?.reviewState).toBe('pending')
+
+    const accepted = await service.review(delegationId, { decision: 'accepted', summary: '来源完整' })
+    expect(accepted.status).toBe('done')
+    expect(accepted.reviewState).toBe('accepted')
+    expect(accepted.review?.summary).toBe('来源完整')
+  })
+
   it('cancels the child session and marks the delegation', async () => {
     const store = tempStore()
     const { orchestrator, rec } = recorder()

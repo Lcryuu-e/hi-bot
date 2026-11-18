@@ -7,7 +7,7 @@
  * transcript keeps only the outcome instead of the child's tool trace.
  * @module @deepseek-ai/dsh-ea-host/delegations
  */
-import type { Bot, Delegation, DelegationArtifact } from '@ea/shared'
+import type { Bot, Delegation, DelegationArtifact, TaskReview } from '@ea/shared'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
 import type { EaHandoffData } from '../handoff.ts'
 
@@ -76,7 +76,7 @@ export class DelegationsService {
    * @param input - parent Session, receiving Bot, title, and brief.
    * @returns the delegation id and the child Session it opened.
    */
-  async dispatch(input: { parentSessionId: string; botId: string; title: string; brief: string }): Promise<{ delegationId: string; childSessionId: string }> {
+  async dispatch(input: { parentSessionId: string; botId: string; title: string; brief: string; acceptance?: readonly string[] }): Promise<{ delegationId: string; childSessionId: string }> {
     const parent = this.store.getSessionLink(input.parentSessionId)
     if (parent === undefined) {
       throw new DelegationError('E_SESSION_LINK', '当前会话未登记为产品会话，无法分派。')
@@ -110,7 +110,10 @@ export class DelegationsService {
       botId: bot.id,
       title,
       brief,
+      ...(input.acceptance !== undefined && input.acceptance.length > 0 ? { acceptance: [...input.acceptance] } : {}),
       status: 'running',
+      reworkCount: 0,
+      maxRework: 3,
       artifacts: [],
       createdAt: now,
       updatedAt: now,
@@ -144,6 +147,7 @@ export class DelegationsService {
       summary: handoffSummary(brief),
       status: 'running',
       childSessionId,
+      delegationId: id,
       dispatchedCount: 1,
       stepCount: 1,
     })
@@ -159,6 +163,7 @@ export class DelegationsService {
       summary: `${bot.name} 已接棒「${title}」`,
       status: 'running',
       childSessionId,
+      delegationId: id,
     })
     this.deliverBrief(delegation, bot)
     void this.monitor(delegation.id, childSessionId, generation)
@@ -175,14 +180,84 @@ export class DelegationsService {
     const delegation = this.store.findDelegation(item => item.childSessionId === childSessionId && item.status === 'running')
     if (delegation === undefined) return undefined
     const status = completion.status ?? 'done'
+    const needsReview = status === 'done' && (delegation.acceptance?.length ?? 0) > 0
     const updated = this.store.updateDelegation(delegation.id, {
-      status,
+      status: needsReview ? 'review' : status,
+      ...(needsReview ? { reviewState: 'pending' as const } : {}),
       ...(completion.summary === '' ? {} : { summary: completion.summary }),
       artifacts: [...(completion.artifacts ?? [])],
       ...(completion.error === undefined ? {} : { error: completion.error }),
     })
     this.bump(delegation.id)
     await this.publishResult(updated ?? delegation, status === 'done' ? 'done' : 'failed', completion.summary, completion.artifacts)
+    return updated
+  }
+
+  /**
+   * Accept, rework, or escalate a delegation that was delivered with acceptance
+   * criteria. A delegation without criteria never enters this state.
+   * @param delegationId - delegation to review.
+   * @param input - decision and optional summary.
+   * @returns the updated delegation.
+   */
+  async review(
+    delegationId: string,
+    input: { decision: 'accepted' | 'rework' | 'escalated'; summary?: string; reviewer?: 'user' | 'lead' },
+  ): Promise<Delegation> {
+    const delegation = this.store.getDelegation(delegationId)
+    if (delegation === undefined) throw new DelegationError('E_NOT_FOUND', `找不到分派：${delegationId}`)
+    if (delegation.status !== 'review') throw new DelegationError('E_STATE', '只有待验收的分派可以验收。')
+    const review: TaskReview = {
+      decision: input.decision,
+      summary: input.summary ?? '',
+      criteria: [],
+      reviewer: input.reviewer ?? 'lead',
+      createdAt: nowIso(),
+    }
+    if (input.decision === 'accepted') {
+      const updated = this.store.updateDelegation(delegationId, {
+        status: 'done',
+        review,
+        reviewState: 'accepted',
+      }) ?? delegation
+      await this.recordReviewState(updated, 'accepted', review.summary)
+      this.notifyParent(updated, `[验收通过：${updated.title}]${review.summary ? `\n${review.summary}` : ''}`)
+      return updated
+    }
+    if (input.decision === 'escalated') {
+      const updated = this.store.updateDelegation(delegationId, { review, reviewState: 'escalated' }) ?? delegation
+      await this.recordReviewState(updated, 'escalated', review.summary)
+      this.notifyParent(updated, `[需要人工决定：${updated.title}]${review.summary ? `\n${review.summary}` : ''}`, true)
+      return updated
+    }
+    const reworkCount = (delegation.reworkCount ?? 0) + 1
+    if (reworkCount > (delegation.maxRework ?? 3)) {
+      return this.review(delegationId, {
+        decision: 'escalated',
+        summary: `已达到最大返工次数 ${delegation.maxRework ?? 3}，需要人工决定。`,
+        reviewer: input.reviewer,
+      })
+    }
+    const updated = this.store.updateDelegation(delegationId, {
+      status: 'running',
+      review,
+      reviewState: 'rework',
+      reworkCount,
+    }) ?? delegation
+    await this.recordReviewState(updated, 'rework', review.summary)
+    this.notifyParent(updated, '[已退回返工：' + updated.title + ']' + (review.summary ? '\n' + review.summary : ''))
+    this.orchestrator.deliverSessionMessage(
+      updated.childSessionId,
+      [
+        '[主 Bot 返工意见]',
+        review.summary || '请按验收意见返工。',
+      ].join('\n'),
+      'ea-delegation-rework',
+      { delegationId: updated.id },
+      true,
+    )
+    const generation = this.bump(updated.id)
+    void this.monitor(updated.id, updated.childSessionId, generation)
     return updated
   }
 
@@ -226,6 +301,9 @@ export class DelegationsService {
       '- 在独立会话中完成，不要直接给项目用户发消息。',
       '- 完成后必须调用 delegation_complete，提交 summary 与产出文件（artifacts），status 取 done 或 failed。',
       '- 需要决策或缺少信息时，在 summary 里说明，不要把半成品当结论。',
+      ...(delegation.acceptance !== undefined && delegation.acceptance.length > 0
+        ? ['## 验收标准', ...delegation.acceptance.map(item => `- ${item}`), '完成后主 Bot 会对照这些标准验收；验收不通过会返工。']
+        : []),
     ].join('\n')
     const delivered = this.orchestrator.deliverSessionMessage(delegation.childSessionId, instruction, 'ea-delegation', {
       delegationId: delegation.id,
@@ -233,6 +311,39 @@ export class DelegationsService {
       botId: bot.id,
     })
     if (!delivered) this.log('delegation brief not delivered', delegation.id, delegation.childSessionId)
+  }
+
+  private async recordReviewState(
+    delegation: Delegation,
+    reviewState: 'accepted' | 'rework' | 'escalated',
+    summary: string,
+  ): Promise<void> {
+    const bot = this.store.getBot(delegation.botId)
+    await this.orchestrator.recordSessionHandoff(delegation.parentSessionId, {
+      id: `${delegation.id}-delivered`,
+      kind: 'delivered',
+      toBotId: delegation.botId,
+      agentName: bot?.name ?? delegation.botId,
+      agentRole: bot?.role,
+      title: delegation.title,
+      summary: summary || (reviewState === 'accepted' ? '验收通过' : reviewState === 'rework' ? '已退回返工' : '需要人工决定'),
+      status: delegation.status === 'done' ? 'done' : 'running',
+      childSessionId: delegation.childSessionId,
+      delegationId: delegation.id,
+      reviewState,
+      artifacts: [...(delegation.artifacts ?? [])],
+    })
+  }
+
+  private notifyParent(delegation: Delegation, text: string, wake = false): void {
+    const delivered = this.orchestrator.deliverSessionMessage(
+      delegation.parentSessionId,
+      text,
+      'ea-delegation-review',
+      { delegationId: delegation.id, childSessionId: delegation.childSessionId },
+      wake,
+    )
+    if (!delivered) this.log('delegation review notice not delivered', delegation.id)
   }
 
   private async publishResult(delegation: Delegation, status: 'done' | 'failed', summary: string, artifacts: readonly DelegationArtifact[] | undefined): Promise<void> {
@@ -245,12 +356,15 @@ export class DelegationsService {
       summary,
       status,
       childSessionId: delegation.childSessionId,
+      delegationId: delegation.id,
+      ...(delegation.reviewState === undefined ? {} : { reviewState: delegation.reviewState }),
       artifacts: [...(artifacts ?? [])],
     })
     const notice = status === 'done'
       ? `[子 Bot 完成：${delegation.title}]\n${summary}\n产物：${(artifacts ?? []).map(item => item.path ?? item.name).join('、') || '无'}\n如需展开细节，打开子会话查看。`
       : `[子 Bot 未完成：${delegation.title}]\n${summary}`
-    const delivered = this.orchestrator.deliverSessionMessage(delegation.parentSessionId, notice, 'ea-delegation-result', {
+    const reviewNotice = '[子 Bot 已交付待验收：' + delegation.title + ']\n' + summary + '\n请用 delegation_review 验收。'
+    const delivered = this.orchestrator.deliverSessionMessage(delegation.parentSessionId, delegation.status === 'review' ? reviewNotice : notice, 'ea-delegation-result', {
       delegationId: delegation.id,
       childSessionId: delegation.childSessionId,
     }, true)

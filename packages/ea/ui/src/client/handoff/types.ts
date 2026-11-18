@@ -27,6 +27,8 @@ export interface HandoffPayload {
   readonly summary?: string
   readonly status: HandoffStatus
   readonly taskId?: string
+  readonly delegationId?: string
+  readonly reviewState?: 'pending' | 'accepted' | 'rework' | 'escalated'
   readonly childSessionId?: string
   readonly artifacts?: readonly HandoffArtifact[]
   readonly dispatchedCount?: number

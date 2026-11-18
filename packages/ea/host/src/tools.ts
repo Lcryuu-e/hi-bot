@@ -720,12 +720,13 @@ export function registerEaTools(deps: ToolDeps): void {
 
   register(
     'bot_dispatch',
-    '把一个小任务直接分派给另一个 Bot，在它自己的独立会话里完成；不需要建项目。完成后会自动把结果和产物带回当前会话。',
+    '把一个小任务直接分派给另一个 Bot，在它自己的独立会话里完成；不需要建项目。完成后会自动把结果和产物带回当前会话。传 acceptance 时分派进入待验收，需用 delegation_review 通过、返工或升级人工。',
     obj({
       botId: sv('接收任务的 Bot ID（与 botName 二选一）'),
       botName: sv('接收任务的 Bot 名称（与 botId 二选一）'),
       title: sv('任务标题，一句话'),
       brief: sv('任务说明：背景、要做什么、交付什么、验收口径'),
+      acceptance: arr('可选验收标准；传了则完成后进入 review，需 delegation_review 通过。'),
     }, ['title', 'brief']),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
@@ -744,6 +745,9 @@ export function registerEaTools(deps: ToolDeps): void {
         botId: bot.id,
         title: String(args.title),
         brief: String(args.brief),
+        ...(Array.isArray(args.acceptance) && args.acceptance.length > 0
+          ? { acceptance: args.acceptance.map(String) }
+          : {}),
       })
       return ok({ ...result, botId: bot.id, botName: bot.name, message: '已分派；子 Bot 完成后会回到当前会话。' })
     },
@@ -758,7 +762,7 @@ export function registerEaTools(deps: ToolDeps): void {
     }),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
-      const status = typeof args.status === 'string' ? args.status as 'running' | 'done' | 'failed' | 'cancelled' : undefined
+      const status = typeof args.status === 'string' ? args.status as 'running' | 'review' | 'done' | 'failed' | 'cancelled' : undefined
       const delegatedChild = scope.link?.kind === 'delegated'
       const delegationId = typeof args.delegationId === 'string' ? args.delegationId : undefined
       const items = deps.delegations.list({
@@ -790,6 +794,37 @@ export function registerEaTools(deps: ToolDeps): void {
       }
       const updated = await deps.delegations.cancel(delegation.id, typeof args.reason === 'string' ? args.reason : '用户取消')
       return ok({ delegationId: updated.id, status: updated.status })
+    },
+  )
+
+  register(
+    'delegation_review',
+    '验收一个待验收的个人页委派：通过、返工或升级人工。只有分派发起会话的主 Bot 可以调用。',
+    obj({
+      delegationId: sv('分派 ID'),
+      decision: sv('accepted=通过 / rework=返工 / escalated=交人工'),
+      summary: sv('验收说明；返工时作为返工意见'),
+    }, ['delegationId', 'decision']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const delegation = store.getDelegation(String(args.delegationId))
+      if (!delegation) throw new EaToolError('E_NOT_FOUND', '找不到该分派。')
+      if (delegation.parentSessionId !== scope.sessionId) {
+        throw new EaToolError('E_SCOPE', '只能验收自己会话派出的分派。')
+      }
+      if (scope.link?.kind !== 'lead' && scope.link?.kind !== 'personal') {
+        throw new EaToolError('E_ROLE', '只有主 Bot 可以验收分派。')
+      }
+      const decision = String(args.decision)
+      if (decision !== 'accepted' && decision !== 'rework' && decision !== 'escalated') {
+        throw new EaToolError('E_INPUT', 'decision 必须是 accepted/rework/escalated。')
+      }
+      const updated = await deps.delegations.review(delegation.id, {
+        decision,
+        ...(args.summary === undefined ? {} : { summary: String(args.summary) }),
+        reviewer: 'lead',
+      })
+      return ok(updated)
     },
   )
 

@@ -359,7 +359,7 @@ async function route(
       const status = query.get('status')
       const items = deps.delegations.list({
         ...(parentSessionId === undefined ? {} : { parentSessionId }),
-        ...(status === null ? {} : { status: status as 'running' | 'done' | 'failed' | 'cancelled' }),
+        ...(status === null ? {} : { status: status as 'running' | 'review' | 'done' | 'failed' | 'cancelled' }),
       })
       sendJson(res, 200, {
         items: items.map(item => ({ ...item, botName: deps.store.getBot(item.botId)?.name ?? item.botId })),
@@ -370,6 +370,20 @@ async function route(
       const item = deps.delegations.list({ delegationId: segments[2] })[0]
       if (item === undefined) throw new HttpError(404, 'DELEGATION_NOT_FOUND', 'Delegation not found')
       sendJson(res, 200, { ...item, botName: deps.store.getBot(item.botId)?.name ?? item.botId })
+      return
+    }
+    if (segments.length === 4 && segments[3] === 'review' && method === 'POST') {
+      const body = await readBody(req)
+      const decision = String(body.decision ?? '')
+      if (decision !== 'accepted' && decision !== 'rework' && decision !== 'escalated') {
+        throw new HttpError(400, 'INVALID_DECISION', 'decision must be accepted, rework or escalated')
+      }
+      const updated = await deps.delegations.review(segments[2]!, {
+        decision,
+        ...(body.summary === undefined ? {} : { summary: String(body.summary) }),
+        reviewer: 'user',
+      })
+      sendJson(res, 200, { ...updated, botName: deps.store.getBot(updated.botId)?.name ?? updated.botId })
       return
     }
   }

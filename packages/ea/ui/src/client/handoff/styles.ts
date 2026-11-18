@@ -51,6 +51,16 @@ export const handoffStyles = String.raw`
 .ea-handoff-file-body { display: flex; flex-direction: column; min-width: 0; }
 .ea-handoff-file-name { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ea-handoff-file-meta { font-size: 11px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-handoff-review { display: flex; gap: 6px; flex-wrap: wrap; }
+.ea-handoff-review-btn {
+  border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); border-radius: 8px;
+  padding: 4px 9px; background: var(--dsw-alias-bg-layer-2, #f7f8fa);
+  color: var(--dsw-alias-label-primary, #1c2026); font: inherit; font-size: 12px; cursor: pointer;
+}
+.ea-handoff-review-btn:hover:not(:disabled) { border-color: var(--dsw-alias-border-l3, #cfd4db); }
+.ea-handoff-review-btn:disabled { cursor: wait; opacity: 0.6; }
+.ea-handoff-review-primary { background: var(--dsw-alias-accent, #3d8bff); border-color: transparent; color: #fff; }
+.ea-handoff-error { margin: 0; font-size: 12px; color: #b42318; }
 .ea-handoff-open {
   align-self: flex-start; border: none; background: transparent; padding: 0; font-size: 12px;
   color: var(--dsw-alias-label-secondary, #5b6470); cursor: pointer; text-decoration: underline;

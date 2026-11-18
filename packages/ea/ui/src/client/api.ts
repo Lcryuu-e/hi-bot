@@ -25,6 +25,7 @@ import type {
   BusinessFlowUpdate,
   ConfigBundle,
   ConfigImportReport,
+  Delegation,
   OntologyDomainSummary,
   OntologyInstanceImportRecord,
   OntologyInstanceImportResult,
@@ -315,6 +316,12 @@ export const tasksApi = {
 /* ------------------------------------------------------------------ */
 /* approvals                                                           */
 /* ------------------------------------------------------------------ */
+
+export const delegationsApi = {
+  get: (id: string) => get<Delegation>(`/api/delegations/${enc(id)}`),
+  review: (id: string, input: { decision: 'accepted' | 'rework' | 'escalated'; summary?: string }) =>
+    post<Delegation>(`/api/delegations/${enc(id)}/review`, input),
+}
 
 export const approvalsApi = {
   list: async (query?: { projectId?: string; status?: ApprovalStatus }) =>

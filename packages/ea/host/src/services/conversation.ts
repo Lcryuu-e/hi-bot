@@ -76,7 +76,7 @@ export class ProjectConversationService {
       project,
       { id: message.id, content: message.content },
       message.replyToFeedbackId,
-      feedback?.taskId,
+      feedback?.taskId ?? message.taskId,
     )
     if (!delivered.delivered) {
       this.store.updateReceipt(receipt.id, {
@@ -121,7 +121,7 @@ export class ProjectConversationService {
       project,
       { id: message.id, content: message.content },
       message.replyToFeedbackId,
-      feedback?.taskId,
+      feedback?.taskId ?? message.taskId,
     )
     return (
       this.store.updateReceipt(receipt.id, {

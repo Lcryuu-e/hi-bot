@@ -24,7 +24,7 @@ import {
   TimeAgo,
 } from './components.ts'
 
-type ControlMode = 'interrupt' | 'steer' | 'revise' | 'reassign' | null
+type ControlMode = 'interrupt' | 'steer' | 'revise' | 'reassign' | 'followup' | null
 
 const STATUS_OPTIONS = [
   { value: 'todo', label: '待办' },
@@ -63,6 +63,7 @@ export function TaskDetailContent({
   const [reason, setReason] = useState('用户要求停止')
   const [clearInbox, setClearInbox] = useState(false)
   const [steerText, setSteerText] = useState('')
+  const [followUpText, setFollowUpText] = useState('')
   const [reviseBrief, setReviseBrief] = useState(task.brief)
   const [reviseAcceptance, setReviseAcceptance] = useState(task.acceptance.join('\n'))
   const [reviseMessage, setReviseMessage] = useState('')
@@ -97,6 +98,18 @@ export function TaskDetailContent({
       onSuccess: () => {
         setSteerText('')
         after('追加指令已发送，Host 会转达给负责的工作 Bot')
+      },
+      onError: message => setError(message),
+    })
+
+  const submitFollowUp = () =>
+    run('followup', () => projectsApi.message(task.projectId, {
+      content: followUpText.trim(),
+      taskId: task.id,
+    }), {
+      onSuccess: () => {
+        setFollowUpText('')
+        after('追问已交给主 Bot；澄清会转给 Worker，范围变化会改任务书或转人工。')
       },
       onError: message => setError(message),
     })
@@ -213,6 +226,9 @@ export function TaskDetailContent({
             <button className={`ea-btn ea-btn-sm${mode === 'interrupt' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'interrupt' ? null : 'interrupt'); setError(undefined) }}>
               停止任务
             </button>
+            <button className={`ea-btn ea-btn-sm${mode === 'followup' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'followup' ? null : 'followup'); setError(undefined) }}>
+              追问
+            </button>
             <button className={`ea-btn ea-btn-sm${mode === 'steer' ? ' ea-btn-active' : ''}`} onClick={() => { setMode(mode === 'steer' ? null : 'steer'); setError(undefined) }}>
               追加指令
             </button>
@@ -245,6 +261,20 @@ export function TaskDetailContent({
               <div className="ea-control-actions">
                 <button className="ea-btn ea-btn-danger" onClick={() => void submitInterrupt()} disabled={pending === 'interrupt'}>
                   {pending === 'interrupt' ? '停止中…' : '确认停止'}
+                </button>
+                <button className="ea-btn" onClick={close}>取消</button>
+              </div>
+            </div>
+          ) : null}
+
+          {mode === 'followup' ? (
+            <div className="ea-control-form">
+              <Field label="追问（先交给主 Bot；纯澄清会转给 Worker，范围/验收变化会改任务书或转人工）">
+                <TextArea value={followUpText} onChange={setFollowUpText} rows={3} placeholder="例如：续航口径为什么不用快充协议？请按这个口径再对一遍。" />
+              </Field>
+              <div className="ea-control-actions">
+                <button className="ea-btn ea-btn-primary" onClick={() => void submitFollowUp()} disabled={!followUpText.trim() || pending === 'followup'}>
+                  {pending === 'followup' ? '发送中…' : '把追问交给主 Bot'}
                 </button>
                 <button className="ea-btn" onClick={close}>取消</button>
               </div>

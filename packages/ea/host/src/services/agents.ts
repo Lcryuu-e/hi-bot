@@ -942,17 +942,27 @@ export class AgentOrchestrator {
   async deliverUserMessage(project: Project, message: { id: string; content: string }, replyToFeedbackId?: string, taskId?: string): Promise<{ delivered: boolean; sessionId?: string; error?: string }> {
     try {
       const { sessionId, agent } = await this.ensureProjectLead(project)
+      const task = taskId === undefined ? undefined : this.store.getTask(project.id, taskId)
+      const taskLabel = task === undefined ? (taskId ?? '') : `${task.id}「${task.title}」`
+      const followUpRule = '先判断用户是在澄清交付，还是改变范围/验收标准：澄清用 task_steer，范围或验收变化用 task_revise；保持原任务，不要直接新开 Worker 或新任务。'
       const text = replyToFeedbackId
         ? [
-          `[项目用户消息，回复反馈 ${replyToFeedbackId}${taskId === undefined ? '' : `；涉及任务 ${taskId}`}]`,
+          `[项目用户消息，回复反馈 ${replyToFeedbackId}${taskId === undefined ? '' : `；涉及任务 ${taskLabel}`}]`,
           message.content,
-          '先判断用户是在澄清交付，还是改变范围/验收标准：澄清用 task_steer，范围或验收变化用 task_revise；保持原任务，不要直接新开 Worker 或新任务。',
+          followUpRule,
         ].join('\n')
-        : message.content
+        : taskId === undefined
+          ? message.content
+          : [
+            `[项目用户消息，涉及任务 ${taskLabel}]`,
+            message.content,
+            followUpRule,
+          ].join('\n')
       const input = this.userMessage(text, this.source('ea-project-user', {
         projectId: project.id,
         messageId: message.id,
         replyToFeedbackId,
+        taskId,
       }))
       if (agent.status === 'running') {
         agent.steer?.(input)

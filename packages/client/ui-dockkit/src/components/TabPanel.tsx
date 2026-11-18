@@ -27,7 +27,7 @@ import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import clsx from 'clsx'
 import { IconCloseFillRegular, IconPlusOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { DockZone, LayoutState, PaneId, PaneNode, TabId } from '../contract/types.ts'
+import type { DockZone, LayoutState, PaneId, PaneNode, TabId, TabRecord } from '../contract/types.ts'
 import { getTab } from '../engine/tree.ts'
 import type { PaneCallbacks, SplitBlock } from './render.ts'
 import { TabBody } from './TabBody.tsx'
@@ -102,6 +102,8 @@ export interface TabPanelProps {
   readonly state: LayoutState
   readonly pane: PaneNode
   readonly callbacks: PaneCallbacks
+  /** Whether the active tab renders as a dedicated page without the tab strip. */
+  readonly standalone?: ((tab: TabRecord) => boolean) | undefined
 }
 
 /**
@@ -480,19 +482,21 @@ export function PaneDropHints({ pane, callbacks }: Pick<TabPanelProps, 'pane' | 
 }
 
 /** @param props - pane state and gestures. @returns one pane in the recursive, visibility-mounted layout. */
-export function TabPanel({ state, pane, callbacks }: TabPanelProps): ReactNode {
+export function TabPanel({ state, pane, callbacks, standalone }: TabPanelProps): ReactNode {
   const active = pane.activeTabId === undefined ? undefined : getTab(state, pane.activeTabId)
+  const dedicated = active !== undefined && standalone?.(active) === true
   return (
     <section
       className={css.pane}
       data-dockkit-pane={pane.id}
+      data-dockkit-standalone={dedicated || undefined}
       tabIndex={-1}
       data-dockkit-pane-active={state.activePaneId === pane.id || undefined}
       onClick={() => {
         if (state.activePaneId !== pane.id) callbacks.onFocusPane(pane.id)
       }}
     >
-      <TabStrip state={state} pane={pane} callbacks={callbacks} />
+      {!dedicated && <TabStrip state={state} pane={pane} callbacks={callbacks} />}
       <div className={css.paneBody}>
         {active === undefined
           ? <p className={css.empty}>{callbacks.labels.emptyPane}</p>

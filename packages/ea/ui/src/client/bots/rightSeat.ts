@@ -37,6 +37,8 @@ export interface BotSeatHost {
       readonly subscribe: (listener: () => void) => () => void
     }
     openTab: (kind: string, options?: { params?: unknown }) => void
+    close: (tabId: string) => void
+    active: () => { readonly id: string; readonly kind: string } | undefined
   }
   readonly slots: {
     inject: (name: string, callback: () => Disposer) => Disposer
@@ -58,6 +60,7 @@ export function installBotRightSeat(
     id: BOT_TAB_ID,
     kind: BOT_TAB_KIND,
     keepMounted: true,
+    standalone: true,
     priority: 'extension',
     title: () => '机器人',
   }))
@@ -70,7 +73,11 @@ export function installBotRightSeat(
     (props: { sessionId?: string }) => {
       const botId = props.sessionId === undefined ? undefined : resolveBotId(props.sessionId)
       if (botId === undefined) return '当前会话不属于任何机器人'
-      return BotProfilePanel({ botId })
+      const close = (): void => {
+        const active = host.sidebarRight.active()
+        if (active?.kind === BOT_TAB_KIND) host.sidebarRight.close(active.id)
+      }
+      return BotProfilePanel({ botId, onClose: close })
     },
   )))
 

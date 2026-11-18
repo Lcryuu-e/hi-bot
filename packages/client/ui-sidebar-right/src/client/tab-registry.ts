@@ -107,6 +107,12 @@ export interface SidebarRightTabDefinition {
   /** Lazily keep a visited body mounted through hiding, Session changes and docking; default false. */
   readonly keepMounted?: boolean
   /**
+   * Render this type as a dedicated page: while its tab is active, the pane's
+   * tab strip is hidden so the column reads as one standalone panel. The body
+   * is responsible for its own close affordance.
+   */
+  readonly standalone?: boolean
+  /**
    * Resource-address globs this type recognizes; omit for a page type, which is
    * opened by kind and recognizes no address.
    *

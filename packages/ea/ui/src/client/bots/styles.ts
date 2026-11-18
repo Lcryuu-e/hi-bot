@@ -21,7 +21,13 @@ export const botPanelStyles = String.raw`
   outline-offset: -2px;
 }
 
-.ea-bot-panel { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 16px; min-height: 0; }
+.ea-bot-panel { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 16px; min-height: 0; }
+.ea-bot-close {
+  position: absolute; top: -2px; right: -2px; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; border: none; border-radius: 7px; background: transparent;
+  color: var(--dsw-alias-label-tertiary, #7c8590); cursor: pointer;
+}
+.ea-bot-close:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.12)); color: var(--dsw-alias-label-primary, #14181d); }
 .ea-bot-panel-empty { padding: 24px 8px; font-size: 12.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-bot-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0 4px; }
 .ea-bot-hero .ea-glyph { margin-bottom: 2px; }

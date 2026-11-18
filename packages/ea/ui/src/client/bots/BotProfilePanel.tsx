@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Bot, BotLibraryFile, BotRoutine } from '@ea/shared'
 import { botsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
-import { EditIcon } from '../icons.tsx'
+import { CloseIcon, EditIcon } from '../icons.tsx'
 import { invalidate, useApiData } from '../data.ts'
 import { BotEditDialog } from './BotEditDialog.tsx'
 import { BotLibraryFileDialog, LIBRARY_GROUP_LABELS, type LibraryGroup } from './BotLibraryFileDialog.tsx'
@@ -17,6 +17,8 @@ import { BotLibraryFileDialog, LIBRARY_GROUP_LABELS, type LibraryGroup } from '.
 /** Props supplied by the right Sidebar tab body registration. */
 export interface BotProfilePanelProps {
   readonly botId: string
+  /** Close the dedicated Bot sidebar and return to the native tabs. */
+  readonly onClose?: () => void
 }
 
 function formatUpdated(iso: string | undefined): string {
@@ -66,7 +68,7 @@ function RoutineRow({ routine, onToggle, pending }: {
 }
 
 /** The two-tab Bot profile body. */
-export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
+export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): ReactNode {
   const [tab, setTab] = useState<'detail' | 'library'>('detail')
   const [editOpen, setEditOpen] = useState(false)
   const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
@@ -132,6 +134,11 @@ export function BotProfilePanel({ botId }: BotProfilePanelProps): ReactNode {
 
   return (
     <div className="ea-bot-panel" data-bot-id={bot.id}>
+      {onClose === undefined ? null : (
+        <button type="button" className="ea-bot-close" aria-label="关闭 Bot 详情" title="关闭" onClick={onClose}>
+          <CloseIcon size={14} />
+        </button>
+      )}
       <div className="ea-bot-hero">
         <BotGlyph color={bot.avatarColor ?? avatarTone(bot.id)} size={56} />
         <span className="ea-bot-hero-name">{bot.name}</span>

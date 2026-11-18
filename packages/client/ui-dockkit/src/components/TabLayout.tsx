@@ -18,6 +18,8 @@ export interface TabRetention {
   readonly keepMounted?: (tab: TabRecord) => boolean
   /** Whether this layout's Session is on screen; defaults to true. */
   readonly active?: boolean
+  /** Whether an active tab draws as a dedicated page without the pane tab strip. */
+  readonly standalone?: (tab: TabRecord) => boolean
 }
 
 interface LayoutProps extends TabRetention {
@@ -38,10 +40,11 @@ interface TabHostProps extends LayoutProps {
 }
 
 /** A tab's ancestors stay identical across selection, pane moves and floating. */
-function TabHost({ state, callbacks, intents, tab, pane, column, floats, focusRequest, offsets, keepMounted,
+function TabHost({ state, callbacks, intents, tab, pane, column, floats, focusRequest, offsets, keepMounted, standalone,
   active = true }: TabHostProps): ReactNode {
   const floating = pane.host === 'float'
   const selected = floating || pane.activeTabId === tab.id
+  const dedicated = !floating && selected && standalone?.(tab) === true
   const visible = active && selected && (floating || state.expanded)
   const retained = keepMounted?.(tab) ?? false
   const [visited, setVisited] = useState(visible)
@@ -94,7 +97,7 @@ function TabHost({ state, callbacks, intents, tab, pane, column, floats, focusRe
         onPointerDown={() => { if (floating) floats.raise(pane.id) }}
         onClick={() => { if (!floating && state.activePaneId !== pane.id) callbacks.onFocusPane(pane.id) }}>
         <div className={css.tabHostHeader}>
-          {selected && (floating
+          {selected && !dedicated && (floating
             ? <FloatHeader paneId={pane.id} tab={tab} labels={callbacks.labels} intents={intents}
               renderTabTitle={callbacks.renderTabTitle} canCloseTab={callbacks.canCloseTab} drag={floats.drag} />
             : <TabStrip state={state} pane={pane} callbacks={callbacks} offsets={offsets} />)}
@@ -149,7 +152,7 @@ export function TabLayout(props: LayoutProps): ReactNode {
       })}
       {panes.filter(pane => pane.tabs.length === 0).map(pane => (
         <div key={pane.id} className={css.emptyTabHost} data-dockkit-empty style={{ gridColumn: panes.indexOf(pane) * 2 + 1, gridRow: 1 }}>
-          <TabPanel state={state} pane={pane} callbacks={callbacks} />
+          <TabPanel state={state} pane={pane} callbacks={callbacks} standalone={props.standalone} />
         </div>
       ))}
       {root.kind === 'split' && <div className={clsx(css.divider, css.tabLayoutDivider)}

@@ -56,6 +56,16 @@ export const botPanelStyles = String.raw`
   font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-tertiary, #7c8590);
 }
 .ea-bot-link { border: none; background: transparent; color: #147a4e; font-size: 11px; cursor: pointer; }
+.ea-bot-bindings { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.ea-bot-binding {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 9px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2, rgba(127, 137, 150, 0.08));
+  font-size: 11.5px;
+}
+.ea-bot-binding-main { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.ea-bot-binding-command { display: block; padding: 6px 8px; border-radius: 7px; font-family: var(--dsw-font-mono, monospace); font-size: 11px; overflow-x: auto; background: var(--dsw-alias-bg-layer-1, rgba(0, 0, 0, 0.18)); }
+.ea-bot-binding-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ea-bot-binding-form .ea-input { min-width: 0; flex: 1; }
 .ea-bot-routines { display: flex; flex-direction: column; gap: 6px; }
 .ea-bot-routine {
   display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;

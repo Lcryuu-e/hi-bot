@@ -39,6 +39,7 @@ import type { DelegationsService } from './services/delegations.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
+import { ImBindingError, type ImBindingService } from './services/im-bindings.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import type { DefaultsService } from './services/defaults.ts'
 import type { BackupService } from './services/backup.ts'
@@ -58,6 +59,7 @@ export interface ApiDeps {
   delegations: DelegationsService
   attention: AttentionService
   topics: TopicService
+  imBindings: ImBindingService
   botMemory: BotMemoryService
   audit: AuditService
   ontology?: OntologyRuntimeLike
@@ -320,6 +322,31 @@ async function route(
       sendJson(res, 200, next)
       return
     }
+    if (segments.length === 4 && segments[2] && segments[3] === 'im-bindings' && method === 'GET') {
+      sendJson(res, 200, { items: deps.imBindings.list(segments[2]!) })
+      return
+    }
+    if (segments.length === 4 && segments[2] && segments[3] === 'im-bindings' && method === 'POST') {
+      const body = await readBody(req)
+      try {
+        const binding = deps.imBindings.create({
+          botId: segments[2]!,
+          channel: String(body.channel ?? '') as never,
+          imBotId: String(body.imBotId ?? ''),
+          sessionId: String(body.sessionId ?? ''),
+          ...(body.targetId === undefined ? {} : { targetId: String(body.targetId) }),
+          ...(body.conversationKey === undefined ? {} : { conversationKey: String(body.conversationKey) }),
+          direction: body.direction as never,
+          scope: body.scope as never,
+          enabled: body.enabled === undefined ? undefined : Boolean(body.enabled),
+        })
+        sendJson(res, 201, binding)
+      } catch (error) {
+        if (error instanceof ImBindingError) throw new HttpError(400, error.code, error.message)
+        throw error
+      }
+      return
+    }
     if (segments.length === 4 && segments[2] && segments[3] === 'session' && method === 'GET') {
       const bot = deps.store.getBot(segments[2]!)
       if (!bot) throw new HttpError(404, 'BOT_NOT_FOUND', 'Unknown bot')
@@ -394,6 +421,34 @@ async function route(
       const updated = deps.attention.cancel(segments[2]!)
       if (updated === undefined) throw new HttpError(404, 'ATTENTION_NOT_FOUND', 'Attention not found')
       sendJson(res, 200, updated)
+      return
+    }
+  }
+
+  /* IM bindings */
+  if (segments[0] === 'api' && segments[1] === 'im-bindings' && segments[2] !== undefined) {
+    if (segments.length === 3 && method === 'PATCH') {
+      const body = await readBody(req)
+      try {
+        const binding = deps.imBindings.update(segments[2]!, {
+          ...(body.channel === undefined ? {} : { channel: body.channel as never }),
+          ...(body.imBotId === undefined ? {} : { imBotId: String(body.imBotId) }),
+          ...(body.sessionId === undefined ? {} : { sessionId: String(body.sessionId) }),
+          ...(body.targetId === undefined ? {} : { targetId: body.targetId === null ? undefined : String(body.targetId) }),
+          ...(body.conversationKey === undefined ? {} : { conversationKey: body.conversationKey === null ? undefined : String(body.conversationKey) }),
+          ...(body.direction === undefined ? {} : { direction: body.direction as never }),
+          ...(body.scope === undefined ? {} : { scope: body.scope as never }),
+          ...(body.enabled === undefined ? {} : { enabled: Boolean(body.enabled) }),
+        })
+        sendJson(res, 200, binding)
+      } catch (error) {
+        if (error instanceof ImBindingError) throw new HttpError(400, error.code, error.message)
+        throw error
+      }
+      return
+    }
+    if (segments.length === 3 && method === 'DELETE') {
+      sendJson(res, deps.imBindings.remove(segments[2]!) ? 200 : 404, { ok: true })
       return
     }
   }

@@ -20,6 +20,7 @@ import {
   TaskSchema,
   AttentionSchema,
   ApprovalSchema,
+  ImBindingSchema,
   TriggerSchema,
   WorkspaceDefaultsSchema,
   BusinessFlowSchema,
@@ -29,6 +30,7 @@ import {
   type AuditEvent,
   type Attention,
   type Bot,
+  type ImBinding,
   type Delegation,
   type Feedback,
   type MemoryEntry,
@@ -51,6 +53,7 @@ export interface EnterprisePaths {
   receipts: string
   approvals: string
   attention: string
+  imBindings: string
   triggers: string
   audit: string
   sessions: string
@@ -105,6 +108,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     receipts: join(root, 'receipts.jsonl'),
     approvals: join(root, 'approvals.json'),
     attention: join(root, 'attention.jsonl'),
+    imBindings: join(root, 'im-bindings.json'),
     triggers: join(root, 'triggers.json'),
     audit: join(root, 'audit.jsonl'),
     sessions: join(root, 'sessions.json'),
@@ -303,6 +307,7 @@ export class EnterpriseStore {
   private receipts: MessageReceipt[] = []
   private delegations = new Map<string, Delegation>()
   private attentions = new Map<string, Attention>()
+  private imBindings = new Map<string, ImBinding>()
   private initialized = false
 
   constructor(root = defaultDataDir()) {
@@ -380,6 +385,9 @@ export class EnterpriseStore {
     }
     for (const attention of readJsonl<Attention>(this.paths.attention)) {
       this.attentions.set(attention.id, attention)
+    }
+    for (const binding of readJson<ImBinding[]>(this.paths.imBindings, [])) {
+      this.imBindings.set(binding.id, ImBindingSchema.parse(binding))
     }
     this.initialized = true
   }
@@ -895,6 +903,76 @@ export class EnterpriseStore {
       if (predicate(link)) return link
     }
     return undefined
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* IM bindings                                                         */
+  /* ------------------------------------------------------------------ */
+
+  private saveImBindings(): void {
+    this.init()
+    writeJsonAtomic(this.paths.imBindings, [...this.imBindings.values()])
+  }
+
+  /**
+   * Insert or replace one IM binding.
+   * @param binding - complete binding document.
+   * @returns the stored binding.
+   */
+  setImBinding(binding: ImBinding): ImBinding {
+    this.init()
+    const parsed = ImBindingSchema.parse(binding)
+    this.imBindings.set(parsed.id, parsed)
+    this.saveImBindings()
+    return parsed
+  }
+
+  /**
+   * Read one IM binding by id.
+   * @param id - binding identity.
+   * @returns the binding, or undefined.
+   */
+  getImBinding(id: string): ImBinding | undefined {
+    this.init()
+    return this.imBindings.get(id)
+  }
+
+  /**
+   * List IM bindings, optionally for one EA Bot or Session.
+   * @param filter - optional Bot/session/scope filter.
+   * @returns matching bindings.
+   */
+  listImBindings(filter: { botId?: string; sessionId?: string; scope?: 'personal' | 'project' } = {}): ImBinding[] {
+    this.init()
+    return [...this.imBindings.values()].filter(binding =>
+      (filter.botId === undefined || binding.botId === filter.botId)
+      && (filter.sessionId === undefined || binding.sessionId === filter.sessionId)
+      && (filter.scope === undefined || binding.scope === filter.scope),
+    )
+  }
+
+  /**
+   * Update one IM binding.
+   * @param id - binding identity.
+   * @param patch - fields to replace.
+   * @returns the updated binding, or undefined.
+   */
+  updateImBinding(id: string, patch: Partial<Omit<ImBinding, 'id' | 'createdAt'>>): ImBinding | undefined {
+    const current = this.getImBinding(id)
+    if (current === undefined) return undefined
+    return this.setImBinding({ ...current, ...patch, id: current.id, createdAt: current.createdAt, updatedAt: nowIso() })
+  }
+
+  /**
+   * Remove one IM binding.
+   * @param id - binding identity.
+   * @returns whether a binding was removed.
+   */
+  removeImBinding(id: string): boolean {
+    this.init()
+    if (!this.imBindings.delete(id)) return false
+    this.saveImBindings()
+    return true
   }
 
   /* ------------------------------------------------------------------ */

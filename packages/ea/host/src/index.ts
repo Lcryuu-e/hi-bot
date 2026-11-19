@@ -20,6 +20,7 @@ import { ApprovalService } from './services/approvals.ts'
 import { ProjectConversationService } from './services/conversation.ts'
 import { FeedbackService } from './services/feedback.ts'
 import { AttentionService } from './services/attention.ts'
+import { ImBindingService } from './services/im-bindings.ts'
 import { WorkspaceService } from './services/workspaces.ts'
 import { AuditService, ProjectMemoryService } from './services/memory.ts'
 import { ProjectService } from './services/projects.ts'
@@ -65,6 +66,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
 
   const store = createStore(dataDir)
   const audit = new AuditService(store)
+  const imBindings = new ImBindingService({ store })
   const defaults = new DefaultsService({ store, audit, log: (...args) => logger.warn(...args) })
   const backup = new BackupService({ store, appVersion: version, log: (...args) => logger.warn(...args) })
   const flows = new FlowService({ store, audit, log: (...args) => logger.warn(...args) })
@@ -325,6 +327,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     delegations,
     attention,
     topics,
+    imBindings,
     audit,
     defaults,
     backup,

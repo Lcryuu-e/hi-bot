@@ -249,6 +249,25 @@ export type ToolPolicy = z.infer<typeof ToolPolicy>
 export const ApprovalPolicy = z.enum(['inherit', 'strict', 'auto'])
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
+/** One IM chat bound to an EA Bot Session. */
+export const ImBindingSchema = z.object({
+  ...EntityMeta,
+  botId: Id,
+  channel: z.enum(['feishu', 'dingtalk', 'wecom', 'wecom-app', 'weixin']),
+  /** dsh-im bot id, not the EA Bot id. */
+  imBotId: z.string().min(1).max(160),
+  sessionId: z.string().min(1),
+  /** Saved proactive-delivery target, when one exists. */
+  targetId: z.string().min(1).max(160).optional(),
+  /** Channel conversation key, when known. */
+  conversationKey: z.string().min(1).optional(),
+  direction: z.enum(['inbound', 'outbound', 'both']).default('both'),
+  /** Project bindings may only point at the project lead. */
+  scope: z.enum(['personal', 'project']).default('personal'),
+  enabled: z.boolean().default(true),
+})
+export type ImBinding = z.infer<typeof ImBindingSchema>
+
 /** One recurring routine shown on the Bot profile panel. */
 export const BotRoutineSchema = z.object({
   id: Id,

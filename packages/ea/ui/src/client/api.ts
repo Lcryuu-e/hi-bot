@@ -27,6 +27,7 @@ import type {
   ConfigImportReport,
   Attention,
   Delegation,
+  ImBinding,
   OntologyDomainSummary,
   OntologyInstanceImportRecord,
   OntologyInstanceImportResult,
@@ -241,6 +242,18 @@ export const botsApi = {
   /** List the personal sessions already created for one bot. */
   personalSessions: async (id: string) =>
     normalizeList(await get<BotSessionListResponse>(`/api/bots/${enc(id)}/sessions`)),
+  /** IM chats currently bound to this Bot. */
+  imBindings: async (id: string) =>
+    normalizeList(await get<{ items: ImBinding[] }>(`/api/bots/${enc(id)}/im-bindings`)),
+  /** Register one IM chat binding for this Bot. */
+  createImBinding: (id: string, input: Omit<ImBinding, 'id' | 'createdAt' | 'updatedAt'>) =>
+    post<ImBinding>(`/api/bots/${enc(id)}/im-bindings`, input),
+  /** Change one IM binding. */
+  updateImBinding: (bindingId: string, input: Partial<ImBinding>) =>
+    patch<ImBinding>(`/api/im-bindings/${enc(bindingId)}`, input),
+  /** Remove one IM binding. */
+  removeImBinding: (bindingId: string) =>
+    del<{ ok: true }>(`/api/im-bindings/${enc(bindingId)}`),
   /** Session→Bot links the right Sidebar uses to resolve the on-screen Bot. */
   sessionLinks: async () => {
     const response = await get<{ items: Array<{ sessionId: string; botId: string; kind: string; projectId?: string | null }> }>('/api/bots/session-links')

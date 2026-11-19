@@ -184,11 +184,11 @@ export function registerEaTools(deps: ToolDeps): void {
     }
   }
 
-  const requireProject = (scope: Scope, options: { allowWorkerPersonal?: boolean } = {}): Project => {
+  const requireProject = (scope: Scope): Project => {
     if (!scope.projectId) throw new EaToolError('E_PROJECT_REQUIRED', 'projectId is required; call project_list/project_create first.')
     const project = store.getProject(scope.projectId)
     if (!project) throw new EaToolError('E_PROJECT_NOT_FOUND', `Unknown project: ${scope.projectId}`)
-    if (scope.link?.kind === 'personal' && scope.bot?.kind === 'worker' && !options.allowWorkerPersonal) {
+    if (scope.link?.kind === 'personal' && scope.bot?.kind === 'worker') {
       throw new EaToolError('E_PROJECT_SCOPE', '工作 Bot 的个人对话不能访问项目；请在主 Bot 分配的项目任务里操作。')
     }
     return project
@@ -314,7 +314,10 @@ export function registerEaTools(deps: ToolDeps): void {
   )
 
   register('project_list', '列出当前企业工作台的全部项目。', obj({}), async (_args, exec) => {
-    resolveScope(exec, _args)
+    const scope = resolveScope(exec, _args)
+    if (scope.link?.kind === 'personal' && scope.bot?.kind === 'worker') {
+      throw new EaToolError('E_PROJECT_SCOPE', '工作 Bot 的个人对话不能访问项目；请回主 Bot。')
+    }
     return ok(deps.projects.list().map(project => ({
       id: project.id,
       name: project.name,
@@ -641,13 +644,13 @@ export function registerEaTools(deps: ToolDeps): void {
 
   register('project_memory_read', '读取项目共享记忆（事实/决策/交付/交接）。', obj({ ...projectArgs, limit: num('最多返回条数，默认 20') }), async (args, exec) => {
     const scope = resolveScope(exec, args)
-    const project = requireProject(scope, { allowWorkerPersonal: true })
+    const project = requireProject(scope)
     return ok(deps.memory.list(project.id, typeof args.limit === 'number' ? args.limit : 20))
   })
 
   register('project_memory_search', '按关键词搜索项目共享记忆。', obj({ ...projectArgs, query: sv('关键词'), limit: num('最多返回条数，默认 20') }, ['query']), async (args, exec) => {
     const scope = resolveScope(exec, args)
-    const project = requireProject(scope, { allowWorkerPersonal: true })
+    const project = requireProject(scope)
     return ok(deps.memory.search(project.id, String(args.query), typeof args.limit === 'number' ? args.limit : 20))
   })
 
@@ -663,7 +666,7 @@ export function registerEaTools(deps: ToolDeps): void {
     }, ['kind', 'content']),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
-      const project = requireProject(scope, { allowWorkerPersonal: true })
+      const project = requireProject(scope)
       return ok(deps.memory.add(
         project,
         {
@@ -694,7 +697,7 @@ export function registerEaTools(deps: ToolDeps): void {
     }, ['kind', 'content']),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
-      const project = requireProject(scope, { allowWorkerPersonal: true })
+      const project = requireProject(scope)
       const author = scope.bot
       if (!author || author.kind !== 'worker') throw new EaToolError('E_WORKER_ONLY', '阶段反馈由工作 Bot 发起；主 Bot 请直接回复用户。')
       return ok(await deps.feedback.create(project, {
@@ -711,7 +714,7 @@ export function registerEaTools(deps: ToolDeps): void {
 
   register('project_feedback_read', '读取项目阶段反馈；可按状态过滤。', obj({ ...projectArgs, status: sv('状态：new/seen/handled/closed，可选'), limit: num('最多返回条数，默认 50') }), async (args, exec) => {
     const scope = resolveScope(exec, args)
-    const project = requireProject(scope, { allowWorkerPersonal: true })
+    const project = requireProject(scope)
     let items = deps.feedback.list(project.id)
     if (args.status) items = items.filter(item => item.status === String(args.status))
     if (typeof args.limit === 'number') items = items.slice(-args.limit)
@@ -720,7 +723,7 @@ export function registerEaTools(deps: ToolDeps): void {
 
   register('project_feedback_ack', '把一条阶段反馈标记为已处理。', obj({ ...projectArgs, feedbackId: sv('反馈 ID') }, ['feedbackId']), async (args, exec) => {
     const scope = resolveScope(exec, args)
-    const project = requireProject(scope, { allowWorkerPersonal: true })
+    const project = requireProject(scope)
     const feedback = deps.feedback.ack(project.id, String(args.feedbackId), scope.bot?.id)
     if (!feedback) throw new EaToolError('E_FEEDBACK_NOT_FOUND', 'Unknown feedback')
     return ok(feedback)
@@ -728,7 +731,7 @@ export function registerEaTools(deps: ToolDeps): void {
 
   register('project_message', '在项目内给另一个 Bot 留言（不经过用户对话入口）。', obj({ ...projectArgs, toBotId: sv('目标 Bot ID'), content: sv('留言内容'), taskId: sv('关联任务 ID，可选') }, ['toBotId', 'content']), async (args, exec) => {
     const scope = resolveScope(exec, args)
-    const project = requireProject(scope, { allowWorkerPersonal: true })
+    const project = requireProject(scope)
     const author = scope.bot
     if (!author) throw new EaToolError('E_NO_BOT', 'No bot identity')
     const now = nowIso()
@@ -1135,7 +1138,7 @@ export function registerEaTools(deps: ToolDeps): void {
     }, ['action']),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
-      const project = scope.projectId ? requireProject(scope, { allowWorkerPersonal: true }) : undefined
+      const project = scope.projectId ? requireProject(scope) : undefined
       const domain = String(args.domain ?? project?.ontologyDomain ?? defaultDomain())
       const floor = scope.bot === undefined
         ? undefined
@@ -1182,7 +1185,7 @@ export function registerEaTools(deps: ToolDeps): void {
     }, ['action', 'reason']),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
-      const project = scope.projectId ? requireProject(scope, { allowWorkerPersonal: true }) : undefined
+      const project = scope.projectId ? requireProject(scope) : undefined
       const approval = deps.approvals.create({
         projectId: project?.id,
         taskId: scope.taskId || undefined,
@@ -1203,7 +1206,7 @@ export function registerEaTools(deps: ToolDeps): void {
 
   register('notify_user', '向项目动态发一条通知/摘要（不唤醒用户）。', obj({ ...projectArgs, title: sv('标题'), body: sv('内容'), level: sv('info/warn/error，可选') }, ['title', 'body']), async (args, exec) => {
     const scope = resolveScope(exec, args)
-    const project = scope.projectId ? requireProject(scope, { allowWorkerPersonal: true }) : undefined
+    const project = scope.projectId ? requireProject(scope) : undefined
     if (!project) return ok({ delivered: false })
     const message = deps.conversation.systemEvent(project, `[${args.title}] ${args.body}`, {
       level: args.level ?? 'info',

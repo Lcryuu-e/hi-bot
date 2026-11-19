@@ -154,20 +154,27 @@ export class ImDeliveryService {
       if (artifact.path === undefined) continue
       try {
         const bytes = readFileSync(artifact.path)
+        const fileName = basename(artifact.path)
+        const image = /\.(?:png|jpe?g|webp|gif)$/i.test(fileName)
         const form = new FormData()
-        form.append('media', new Blob([bytes], { type: 'application/octet-stream' }), basename(artifact.path))
-        const upload = await fetch(`https://oapi.dingtalk.com/media/upload?access_token=${encodeURIComponent(token)}&type=file`, { method: 'POST', body: form })
+        form.append('media', new Blob([bytes], { type: image ? 'image/png' : 'application/octet-stream' }), fileName)
+        const upload = await fetch(`https://oapi.dingtalk.com/media/upload?access_token=${encodeURIComponent(token)}&type=${image ? 'image' : 'file'}`, { method: 'POST', body: form })
         const media = await upload.json() as { media_id?: string }
         if (!upload.ok || media.media_id === undefined) continue
+        const message = image
+          ? { msgKey: 'sampleImageMsg', msgParam: JSON.stringify({ photoURL: media.media_id }) }
+          : {
+            msgKey: 'sampleFile',
+            msgParam: JSON.stringify({
+              mediaId: media.media_id,
+              fileName,
+              fileType: fileName.split('.').pop()?.toLowerCase() ?? 'file',
+            }),
+          }
         const send = await fetch('https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend', {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-acs-dingtalk-access-token': token },
-          body: JSON.stringify({
-            robotCode: bot.clientId,
-            userIds: [staffId],
-            msgKey: 'sampleFile',
-            msgParam: JSON.stringify({ mediaId: media.media_id, fileName: basename(artifact.path), fileType: basename(artifact.path).split('.').pop()?.toLowerCase() ?? 'file' }),
-          }),
+          body: JSON.stringify({ robotCode: bot.clientId, userIds: [staffId], ...message }),
         })
         if (send.ok) sentFiles += 1
       } catch (error) {

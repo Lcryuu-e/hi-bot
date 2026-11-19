@@ -13,6 +13,8 @@ import { Badge, Section } from '../components.ts'
 interface DshImClientPanel {
   version: number
   render(props?: { preferredSectionId?: string }): ReactNode
+  /** Hide the duplicate dsh-im settings section; EA owns the External IM page. */
+  setSettingsVisible?: (visible: boolean) => void
 }
 
 interface DiscoveredBinding {
@@ -64,6 +66,10 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
   } catch {
     im = undefined
   }
+
+  useEffect(() => {
+    im?.setSettingsVisible?.(false)
+  }, [im])
 
   const prepare = (bot: Bot): void => {
     setPending(bot.id)

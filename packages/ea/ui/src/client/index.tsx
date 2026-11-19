@@ -501,6 +501,22 @@ function installSettings(ctx: ClientContext): void {
     { name: 'settings.section', id: 'external-im', order: 40, label: () => '外部 IM' },
     (() => <ImSettings ctx={ctx} />) as never,
   )), 'ea-ui: external IM settings')
+
+  // dsh-im registers its own settings section. EA owns the External IM page, so
+  // hide the duplicate as soon as the client service becomes available.
+  ctx.effect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined
+    const hide = (): void => {
+      const client = ctx.get?.('dshImClient') as { setSettingsVisible?: (visible: boolean) => void } | undefined
+      if (client?.setSettingsVisible === undefined) return
+      client.setSettingsVisible(false)
+      if (timer !== undefined) clearInterval(timer)
+      timer = undefined
+    }
+    hide()
+    if (timer === undefined) timer = setInterval(hide, 250)
+    return () => { if (timer !== undefined) clearInterval(timer) }
+  }, 'ea-ui: hide duplicate IM settings')
   ctx.effect(() => ctx.slots.inject('settings.general.item', () => ctx.slots.register(
     { name: 'settings.general.item', id: 'ea-defaults', order: 60 },
     GeneralDefaults as never,

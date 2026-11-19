@@ -121,7 +121,9 @@ describe('delegation service', () => {
   it('delivers a completion report and notifies the parent', async () => {
     const store = tempStore()
     const { orchestrator, rec } = recorder()
-    const service = new DelegationsService({ store, orchestrator })
+    let deliveredId = ''
+    const imDelivery = { deliverDelegation: async (delegation: { id: string }) => { deliveredId = delegation.id } }
+    const service = new DelegationsService({ store, orchestrator, imDelivery })
     const parentSessionId = parent(store)
     const { childSessionId, delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '查资料', brief: '查 X' })
 
@@ -136,6 +138,8 @@ describe('delegation service', () => {
     expect(delivered?.payload.artifacts?.[0]?.name).toBe('report.md')
     expect(rec.messages.some(item => item.sourceKind === 'ea-delegation-result' && item.sessionId === parentSessionId)).toBe(true)
     expect(store.getDelegation(delegationId)?.status).toBe('done')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(deliveredId).toBe(delegationId)
   })
 
   it('reopens a completed delegation in its original child session', async () => {

@@ -49,6 +49,7 @@ export interface DelegationsOptions {
   maxActivePerParent?: number | (() => number)
   attention?: AttentionService
   workspace?: WorkspaceService
+  imDelivery?: { deliverDelegation: (delegation: Delegation) => Promise<unknown> }
   log?: (...args: unknown[]) => void
 }
 
@@ -69,6 +70,7 @@ export class DelegationsService {
   private readonly maxActive: () => number
   private readonly attention?: AttentionService
   private readonly workspaceService?: WorkspaceService
+  private readonly imDelivery?: DelegationsOptions['imDelivery']
   private readonly log: (...args: unknown[]) => void
   private readonly generations = new Map<string, number>()
 
@@ -79,6 +81,7 @@ export class DelegationsService {
     this.maxActive = typeof limit === 'function' ? limit : () => limit ?? DEFAULT_MAX_ACTIVE
     this.attention = options.attention
     this.workspaceService = options.workspace
+    this.imDelivery = options.imDelivery
     this.log = options.log ?? (() => {})
   }
 
@@ -213,6 +216,11 @@ export class DelegationsService {
     })
     this.bump(delegation.id)
     await this.publishResult(updated ?? delegation, status === 'done' ? 'done' : 'failed', completion.summary, completion.artifacts)
+    if (updated !== undefined && this.imDelivery !== undefined) {
+      void this.imDelivery.deliverDelegation(updated).catch((error: unknown) => {
+        this.log('async IM delivery failed', updated.id, error)
+      })
+    }
     return updated
   }
 

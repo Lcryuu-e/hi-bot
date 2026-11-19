@@ -925,7 +925,6 @@ export const LEAD_ROUTER_TOOLS = [
   'approval_request',
   'notify_user',
   'todo_write',
-  'dsh_im_return_file',
 ] as const
 
 export const ONTOLOGY_DOMAIN_PROJECT_DELIVERY = 'project-delivery'

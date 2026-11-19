@@ -34,6 +34,19 @@ interface DingtalkBotConfig {
   secretRef: string
 }
 
+interface FeishuBotConfig {
+  appId: string
+  secretRef: string
+  domain?: string
+}
+
+interface WecomAppBotConfig {
+  corpId: string
+  agentId: string
+  secretRef: string
+  apiBaseUrl?: string
+}
+
 /** Result of one asynchronous delivery attempt. */
 export interface ImDeliveryResult {
   delivered: boolean
@@ -48,6 +61,8 @@ export class ImDeliveryService {
   private readonly log: (...args: unknown[]) => void
   private readonly markerFile: string
   private dingtalkToken?: { value: string; expiresAt: number }
+  private feishuToken?: { value: string; expiresAt: number }
+  private wecomToken?: { value: string; expiresAt: number }
 
   constructor(options: { ctx: CordisContextLike; store: EnterpriseStore; log?: (...args: unknown[]) => void }) {
     this.ctx = options.ctx
@@ -86,9 +101,14 @@ export class ImDeliveryService {
       const dshIm = this.ctx.get?.('dshIm') as DshImLike | undefined
       const info = await dshIm?.describeConversation?.(delegation.parentSessionId)
       if (info === null || info === undefined) return { delivered: false, reason: 'unbound', sentFiles: 0 }
-      if (info.channel !== 'dingtalk') return { delivered: false, reason: `unsupported:${info.channel}`, sentFiles: 0 }
       if (info.chatType !== 'dm') return { delivered: false, reason: 'only-dm', sentFiles: 0 }
-      const result = await this.deliverDingtalk(info, delegation)
+      const result = info.channel === 'dingtalk'
+        ? await this.deliverDingtalk(info, delegation)
+        : info.channel === 'feishu'
+          ? await this.deliverFeishu(info, delegation)
+          : info.channel === 'wecom-app' || info.channel === 'wecom'
+            ? await this.deliverWecomApp(info, delegation)
+            : { delivered: false, reason: `unsupported:${info.channel}`, sentFiles: 0 }
       if (result.delivered) this.mark(key)
       return result
     } catch (error) {
@@ -107,10 +127,10 @@ export class ImDeliveryService {
     }
   }
 
-  private dingtalkSecret(bot: DingtalkBotConfig): string | undefined {
+  private credentialSecret(ref: string): string | undefined {
     try {
       const path = join(homedir(), '.dsh', '.credentials.yaml')
-      const line = readFileSync(path, 'utf8').split('\n').find(item => item.includes(bot.secretRef))
+      const line = readFileSync(path, 'utf8').split('\n').find(item => item.includes(ref))
       if (line === undefined) return undefined
       return line.split(':').slice(1).join(':').trim().replace(/^['"]|['"]$/g, '')
     } catch {
@@ -120,7 +140,7 @@ export class ImDeliveryService {
 
   private async dingtalkAccessToken(bot: DingtalkBotConfig): Promise<string | undefined> {
     if (this.dingtalkToken !== undefined && this.dingtalkToken.expiresAt > Date.now()) return this.dingtalkToken.value
-    const secret = this.dingtalkSecret(bot)
+    const secret = this.credentialSecret(bot.secretRef)
     if (secret === undefined) return undefined
     const response = await fetch('https://api.dingtalk.com/v1.0/oauth2/accessToken', {
       method: 'POST',
@@ -131,6 +151,144 @@ export class ImDeliveryService {
     if (body.accessToken === undefined) return undefined
     this.dingtalkToken = { value: body.accessToken, expiresAt: Date.now() + Math.max(60, (body.expireIn ?? 7200) - 60) * 1000 }
     return body.accessToken
+  }
+
+  private feishuConfig(): FeishuBotConfig | undefined {
+    try {
+      const path = join(homedir(), '.dsh', 'integrations', 'dsh-feishu', 'config.json')
+      const config = JSON.parse(readFileSync(path, 'utf8')) as { bots?: FeishuBotConfig[] }
+      return config.bots?.[0]
+    } catch {
+      return undefined
+    }
+  }
+
+  private async feishuAccessToken(bot: FeishuBotConfig): Promise<{ token: string; base: string } | undefined> {
+    const base = bot.domain === 'lark' ? 'https://open.larksuite.com' : 'https://open.feishu.cn'
+    if (this.feishuToken !== undefined && this.feishuToken.expiresAt > Date.now()) {
+      return { token: this.feishuToken.value, base }
+    }
+    const secret = this.credentialSecret(bot.secretRef)
+    if (secret === undefined) return undefined
+    const response = await fetch(`${base}/open-apis/auth/v3/tenant_access_token/internal`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ app_id: bot.appId, app_secret: secret }),
+    })
+    const body = await response.json() as { code?: number; tenant_access_token?: string; expire?: number }
+    if (body.code !== 0 || body.tenant_access_token === undefined) return undefined
+    this.feishuToken = { value: body.tenant_access_token, expiresAt: Date.now() + Math.max(60, (body.expire ?? 7200) - 60) * 1000 }
+    return { token: body.tenant_access_token, base }
+  }
+
+  private async deliverFeishu(info: DshImInfo, delegation: Delegation): Promise<ImDeliveryResult> {
+    const bot = this.feishuConfig()
+    if (bot === undefined) return { delivered: false, reason: 'feishu-config-missing', sentFiles: 0 }
+    const openId = info.conversationKey.startsWith('p2p:') ? info.conversationKey.slice(4) : ''
+    if (openId === '') return { delivered: false, reason: 'feishu-target-unsupported', sentFiles: 0 }
+    const auth = await this.feishuAccessToken(bot)
+    if (auth === undefined) return { delivered: false, reason: 'feishu-auth-failed', sentFiles: 0 }
+    const title = delegation.status === 'review' ? '待验收' : '已完成'
+    const summary = (delegation.summary ?? delegation.brief).replace(/\s+/g, ' ').slice(0, 1200)
+    const sendMessage = async (msgType: string, content: Record<string, unknown>): Promise<boolean> => {
+      const response = await fetch(`${auth.base}/open-apis/im/v1/messages?receive_id_type=open_id`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${auth.token}` },
+        body: JSON.stringify({ receive_id: openId, msg_type: msgType, content: JSON.stringify(content) }),
+      })
+      const body = await response.json() as { code?: number }
+      return response.ok && body.code === 0
+    }
+    if (!await sendMessage('text', { text: `[${title}] ${delegation.title}\n${summary}` })) {
+      return { delivered: false, reason: 'feishu-text-failed', sentFiles: 0 }
+    }
+    let sentFiles = 0
+    for (const artifact of delegation.artifacts) {
+      if (artifact.path === undefined) continue
+      try {
+        const bytes = readFileSync(artifact.path)
+        const fileName = basename(artifact.path)
+        const ext = fileName.split('.').pop()?.toLowerCase() ?? ''
+        const fileType = ext === 'pdf' ? 'pdf' : ext === 'doc' || ext === 'docx' ? 'doc' : ext === 'xls' || ext === 'xlsx' ? 'xls' : ext === 'ppt' || ext === 'pptx' ? 'ppt' : ext === 'mp4' ? 'mp4' : ext === 'opus' ? 'opus' : 'stream'
+        const form = new FormData()
+        form.append('file_type', fileType)
+        form.append('file_name', fileName)
+        form.append('file', new Blob([bytes], { type: 'application/octet-stream' }), fileName)
+        const upload = await fetch(`${auth.base}/open-apis/im/v1/files`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${auth.token}` },
+          body: form,
+        })
+        const uploaded = await upload.json() as { code?: number; data?: { file_key?: string } }
+        if (!upload.ok || uploaded.code !== 0 || uploaded.data?.file_key === undefined) continue
+        if (await sendMessage('file', { file_key: uploaded.data.file_key })) sentFiles += 1
+      } catch (error) {
+        this.log('async Feishu artifact send failed', artifact.path, error)
+      }
+    }
+    return { delivered: true, sentFiles }
+  }
+
+  private wecomConfig(): WecomAppBotConfig | undefined {
+    try {
+      const path = join(homedir(), '.dsh', 'integrations', 'dsh-wecom-app', 'config.json')
+      const config = JSON.parse(readFileSync(path, 'utf8')) as { bots?: WecomAppBotConfig[] }
+      return config.bots?.[0]
+    } catch {
+      return undefined
+    }
+  }
+
+  private async wecomAccessToken(bot: WecomAppBotConfig): Promise<{ token: string; base: string } | undefined> {
+    const base = (bot.apiBaseUrl ?? 'https://qyapi.weixin.qq.com').replace(/\/+$/, '')
+    if (this.wecomToken !== undefined && this.wecomToken.expiresAt > Date.now()) return { token: this.wecomToken.value, base }
+    const secret = this.credentialSecret(bot.secretRef)
+    if (secret === undefined) return undefined
+    const response = await fetch(`${base}/cgi-bin/gettoken?corpid=${encodeURIComponent(bot.corpId)}&corpsecret=${encodeURIComponent(secret)}`)
+    const body = await response.json() as { errcode?: number; access_token?: string; expires_in?: number }
+    if (body.errcode !== 0 || body.access_token === undefined) return undefined
+    this.wecomToken = { value: body.access_token, expiresAt: Date.now() + Math.max(60, (body.expires_in ?? 7200) - 60) * 1000 }
+    return { token: body.access_token, base }
+  }
+
+  private async deliverWecomApp(info: DshImInfo, delegation: Delegation): Promise<ImDeliveryResult> {
+    const bot = this.wecomConfig()
+    if (bot === undefined) return { delivered: false, reason: 'wecom-config-missing', sentFiles: 0 }
+    const userId = info.conversationKey.startsWith('p2p:') ? info.conversationKey.slice(4) : ''
+    if (userId === '') return { delivered: false, reason: 'wecom-target-unsupported', sentFiles: 0 }
+    const auth = await this.wecomAccessToken(bot)
+    if (auth === undefined) return { delivered: false, reason: 'wecom-auth-failed', sentFiles: 0 }
+    const title = delegation.status === 'review' ? '待验收' : '已完成'
+    const summary = (delegation.summary ?? delegation.brief).replace(/\s+/g, ' ').slice(0, 1200)
+    const send = async (payload: Record<string, unknown>): Promise<boolean> => {
+      const response = await fetch(`${auth.base}/cgi-bin/message/send?access_token=${encodeURIComponent(auth.token)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ touser: userId, agentid: bot.agentId, ...payload }),
+      })
+      const body = await response.json() as { errcode?: number }
+      return response.ok && body.errcode === 0
+    }
+    if (!await send({ msgtype: 'text', text: { content: `[${title}] ${delegation.title}\n${summary}` } })) {
+      return { delivered: false, reason: 'wecom-text-failed', sentFiles: 0 }
+    }
+    let sentFiles = 0
+    for (const artifact of delegation.artifacts) {
+      if (artifact.path === undefined) continue
+      try {
+        const bytes = readFileSync(artifact.path)
+        const fileName = basename(artifact.path)
+        const form = new FormData()
+        form.append('media', new Blob([bytes], { type: 'application/octet-stream' }), fileName)
+        const upload = await fetch(`${auth.base}/cgi-bin/media/upload?access_token=${encodeURIComponent(auth.token)}&type=file`, { method: 'POST', body: form })
+        const media = await upload.json() as { errcode?: number; media_id?: string }
+        if (!upload.ok || media.errcode !== 0 || media.media_id === undefined) continue
+        if (await send({ msgtype: 'file', file: { media_id: media.media_id } })) sentFiles += 1
+      } catch (error) {
+        this.log('async WeCom artifact send failed', artifact.path, error)
+      }
+    }
+    return { delivered: true, sentFiles }
   }
 
   private async deliverDingtalk(info: DshImInfo, delegation: Delegation): Promise<ImDeliveryResult> {

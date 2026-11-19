@@ -21,15 +21,15 @@ export const botPanelStyles = String.raw`
   outline-offset: -2px;
 }
 
-.ea-bot-panel { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 16px; min-height: 0; }
+.ea-bot-panel { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 8px 14px 20px; min-height: 0; }
 .ea-bot-close {
-  position: absolute; top: -2px; right: -2px; display: inline-flex; align-items: center; justify-content: center;
+  position: absolute; top: 0; right: 4px; display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; padding: 0; border: none; border-radius: 7px; background: transparent;
   color: var(--dsw-alias-label-tertiary, #7c8590); cursor: pointer;
 }
 .ea-bot-close:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.12)); color: var(--dsw-alias-label-primary, #14181d); }
 .ea-bot-panel-empty { padding: 24px 8px; font-size: 12.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
-.ea-bot-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0 4px; }
+.ea-bot-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 4px 6px; }
 .ea-bot-hero .ea-glyph { margin-bottom: 2px; }
 .ea-bot-hero-name { font-size: 16px; font-weight: 650; }
 .ea-bot-hero-role { font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #7c8590); text-align: center; }
@@ -49,7 +49,7 @@ export const botPanelStyles = String.raw`
 }
 .ea-bot-tab-active { background: var(--dsw-alias-card-fill, #fff); color: var(--dsw-alias-label-primary, #14181d); font-weight: 600; }
 .ea-bot-error { font-size: 11.5px; color: #b42318; }
-.ea-bot-detail, .ea-bot-library { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.ea-bot-detail, .ea-bot-library { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .ea-bot-profile { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--dsw-alias-label-secondary, #5b6470); white-space: pre-wrap; }
 .ea-bot-section-head {
   display: flex; align-items: center; justify-content: space-between;
@@ -70,7 +70,7 @@ export const botPanelStyles = String.raw`
 .ea-bot-routine-form .ea-input { flex: 1; min-width: 110px; }
 .ea-bot-routines { display: flex; flex-direction: column; gap: 6px; }
 .ea-bot-routine {
-  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px;
   border: 1px solid var(--dsw-alias-border-l2, #e3e6ea);
   background: var(--dsw-alias-card-fill, #fff);
 }

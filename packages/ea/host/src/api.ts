@@ -320,6 +320,16 @@ async function route(
       sendJson(res, 200, next)
       return
     }
+    if (segments.length === 4 && segments[2] && segments[3] === 'session' && method === 'GET') {
+      const bot = deps.store.getBot(segments[2]!)
+      if (!bot) throw new HttpError(404, 'BOT_NOT_FOUND', 'Unknown bot')
+      const existing = deps.store
+        .listSessionLinks()
+        .filter(link => link.kind === 'personal' && link.botId === bot.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+      sendJson(res, 200, existing === undefined ? { sessionId: null } : { sessionId: existing.sessionId })
+      return
+    }
     if (segments.length === 4 && segments[2] && segments[3] === 'session' && method === 'POST') {
       const bot = deps.store.getBot(segments[2]!)
       if (!bot) throw new HttpError(404, 'BOT_NOT_FOUND', 'Unknown bot')

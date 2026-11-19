@@ -24,8 +24,13 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
 
   useEffect(() => {
     let active = true
-    void botsApi.list().then((bots) => {
-      if (active) setLead(bots.find(bot => bot.kind === 'lead'))
+    void botsApi.list().then(async (bots) => {
+      const leadBot = bots.find(bot => bot.kind === 'lead')
+      if (!active) return
+      setLead(leadBot)
+      if (leadBot === undefined) return
+      const sessions = await botsApi.personalSessions(leadBot.id)
+      if (active && sessions[0] !== undefined) setSessionId(sessions[0].sessionId)
     }).catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : String(cause))
     })
@@ -75,8 +80,8 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
             {lead === undefined ? null : <Badge tone="ok">Router</Badge>}
           </div>
           <div>
-            <span className="ea-muted">状态：</span>
-            {sessionId === undefined ? <Badge tone="muted">未绑定</Badge> : <Badge tone="ok">已生成绑定命令</Badge>}
+            <span className="ea-muted">绑定命令：</span>
+            {sessionId === undefined ? <Badge tone="muted">未生成</Badge> : <Badge tone="ok">已有主 Bot 会话</Badge>}
           </div>
           {command === undefined ? (
             <button className="ea-btn ea-btn-primary" onClick={prepareBinding} disabled={lead === undefined || pending}>
@@ -90,7 +95,7 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
                 <button className="ea-btn" onClick={prepareBinding} disabled={pending}>重新生成</button>
               </div>
               <p className="ea-role">
-                在 IM 私聊里发送上面这条命令，之后该私聊的消息会进入主 Bot。一个私聊只绑定一个主 Bot 会话。
+                在 IM 私聊里发送上面这条命令，之后该私聊的消息会进入主 Bot。一个私聊只绑定一个主 Bot 会话。此页不读取每个私聊的绑定状态；渠道显示“在线”只表示机器人连接正常。
               </p>
             </>
           )}

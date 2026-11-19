@@ -49,6 +49,15 @@ interface WecomAppBotConfig {
   apiBaseUrl?: string
 }
 
+/** Channel-independent content sent by a delegation or an on-demand artifact request. */
+interface DeliveryPayload {
+  title: string
+  summary?: string
+  brief?: string
+  status?: string
+  artifacts: readonly { path?: string; name?: string }[]
+}
+
 /** Result of one asynchronous delivery attempt. */
 export interface ImDeliveryResult {
   delivered: boolean
@@ -129,19 +138,50 @@ export class ImDeliveryService {
       const info = await dshIm?.describeConversation?.(delegation.parentSessionId)
       if (info === null || info === undefined) return { delivered: false, reason: 'unbound', sentFiles: 0 }
       if (info.chatType !== 'dm') return { delivered: false, reason: 'only-dm', sentFiles: 0 }
-      const result = info.channel === 'dingtalk'
-        ? await this.deliverDingtalk(info, delegation)
-        : info.channel === 'feishu'
-          ? await this.deliverFeishu(info, delegation)
-          : info.channel === 'wecom'
-            ? await this.deliverWecomRobot(info, delegation)
-            : info.channel === 'wecom-app'
-              ? await this.deliverWecomApp(info, delegation)
-              : { delivered: false, reason: `unsupported:${info.channel}`, sentFiles: 0 }
+      const result = await this.deliverPayload(info, {
+        title: delegation.title,
+        ...(delegation.summary === undefined ? {} : { summary: delegation.summary }),
+        brief: delegation.brief,
+        status: delegation.status,
+        artifacts: delegation.artifacts,
+      })
       if (result.delivered) this.mark(key)
       return result
     } catch (error) {
       this.log('async IM delivery failed', delegation.id, error)
+      return { delivered: false, reason: error instanceof Error ? error.message : String(error), sentFiles: 0 }
+    }
+  }
+
+  private async deliverPayload(info: DshImInfo, payload: DeliveryPayload): Promise<ImDeliveryResult> {
+    return info.channel === 'dingtalk'
+      ? this.deliverDingtalk(info, payload)
+      : info.channel === 'feishu'
+        ? this.deliverFeishu(info, payload)
+        : info.channel === 'wecom'
+          ? this.deliverWecomRobot(info, payload)
+          : info.channel === 'wecom-app'
+            ? this.deliverWecomApp(info, payload)
+            : { delivered: false, reason: `unsupported:${info.channel}`, sentFiles: 0 }
+  }
+
+  /**
+   * Deliver explicitly requested artifacts to the current Session's IM chat.
+   * This is the lazy project-artifact bridge; it never scans or mirrors a project.
+   * @param sessionId - Session whose IM binding receives the files.
+   * @param title - message title.
+   * @param summary - short summary.
+   * @param artifacts - validated artifact paths.
+   * @returns delivery result.
+   */
+  async deliverArtifacts(sessionId: string, title: string, summary: string, artifacts: readonly { path?: string; name?: string }[]): Promise<ImDeliveryResult> {
+    try {
+      const dshIm = this.ctx.get?.('dshIm') as DshImLike | undefined
+      const info = await dshIm?.describeConversation?.(sessionId)
+      if (info === null || info === undefined) return { delivered: false, reason: 'unbound', sentFiles: 0 }
+      if (info.chatType !== 'dm') return { delivered: false, reason: 'only-dm', sentFiles: 0 }
+      return await this.deliverPayload(info, { title, summary, artifacts })
+    } catch (error) {
       return { delivered: false, reason: error instanceof Error ? error.message : String(error), sentFiles: 0 }
     }
   }
@@ -210,15 +250,15 @@ export class ImDeliveryService {
     return { token: body.tenant_access_token, base }
   }
 
-  private async deliverFeishu(info: DshImInfo, delegation: Delegation): Promise<ImDeliveryResult> {
+  private async deliverFeishu(info: DshImInfo, payload: DeliveryPayload): Promise<ImDeliveryResult> {
     const bot = this.feishuConfig()
     if (bot === undefined) return { delivered: false, reason: 'feishu-config-missing', sentFiles: 0 }
     const openId = info.conversationKey.startsWith('p2p:') ? info.conversationKey.slice(4) : ''
     if (openId === '') return { delivered: false, reason: 'feishu-target-unsupported', sentFiles: 0 }
     const auth = await this.feishuAccessToken(bot)
     if (auth === undefined) return { delivered: false, reason: 'feishu-auth-failed', sentFiles: 0 }
-    const title = delegation.status === 'review' ? '待验收' : '已完成'
-    const summary = (delegation.summary ?? delegation.brief).replace(/\s+/g, ' ').slice(0, 1200)
+    const title = payload.status === 'review' ? '待验收' : '已完成'
+    const summary = (payload.summary ?? payload.brief ?? '').replace(/\s+/g, ' ').slice(0, 1200)
     const sendMessage = async (msgType: string, content: Record<string, unknown>): Promise<boolean> => {
       const response = await fetch(`${auth.base}/open-apis/im/v1/messages?receive_id_type=open_id`, {
         method: 'POST',
@@ -228,11 +268,11 @@ export class ImDeliveryService {
       const body = await response.json() as { code?: number }
       return response.ok && body.code === 0
     }
-    if (!await sendMessage('text', { text: `[${title}] ${delegation.title}\n${summary}` })) {
+    if (!await sendMessage('text', { text: `[${title}] ${payload.title}\n${summary}` })) {
       return { delivered: false, reason: 'feishu-text-failed', sentFiles: 0 }
     }
     let sentFiles = 0
-    for (const artifact of delegation.artifacts) {
+    for (const artifact of payload.artifacts) {
       if (artifact.path === undefined) continue
       try {
         const bytes = readFileSync(artifact.path)
@@ -280,17 +320,17 @@ export class ImDeliveryService {
     return { token: body.access_token, base }
   }
 
-  private async deliverWecomRobot(info: DshImInfo, delegation: Delegation): Promise<ImDeliveryResult> {
+  private async deliverWecomRobot(info: DshImInfo, payload: DeliveryPayload): Promise<ImDeliveryResult> {
     const dshIm = this.ctx.get?.('dshIm') as DshImLike | undefined
     if (dshIm?.send === undefined || dshIm.sendFile === undefined) return { delivered: false, reason: 'wecom-delivery-unavailable', sentFiles: 0 }
     const chatId = info.chatId ?? (info.conversationKey.includes(':') ? info.conversationKey.split(':').pop() : '')
     if (chatId === undefined || chatId === '') return { delivered: false, reason: 'wecom-target-unsupported', sentFiles: 0 }
     const target = { kind: 'user', route: { chatId } }
-    const title = delegation.status === 'review' ? '待验收' : '已完成'
-    const summary = (delegation.summary ?? delegation.brief).replace(/\s+/g, ' ').slice(0, 1200)
-    await dshIm.send(info.botId, target, `[${title}] ${delegation.title}\n${summary}`)
+    const title = payload.status === 'review' ? '待验收' : '已完成'
+    const summary = (payload.summary ?? payload.brief ?? '').replace(/\s+/g, ' ').slice(0, 1200)
+    await dshIm.send(info.botId, target, `[${title}] ${payload.title}\n${summary}`)
     let sentFiles = 0
-    for (const artifact of delegation.artifacts) {
+    for (const artifact of payload.artifacts) {
       if (artifact.path === undefined) continue
       try {
         await dshIm.sendFile(info.botId, target, { bytes: readFileSync(artifact.path), fileName: basename(artifact.path) })
@@ -302,15 +342,15 @@ export class ImDeliveryService {
     return { delivered: true, sentFiles }
   }
 
-  private async deliverWecomApp(info: DshImInfo, delegation: Delegation): Promise<ImDeliveryResult> {
+  private async deliverWecomApp(info: DshImInfo, payload: DeliveryPayload): Promise<ImDeliveryResult> {
     const bot = this.wecomConfig()
     if (bot === undefined) return { delivered: false, reason: 'wecom-config-missing', sentFiles: 0 }
     const userId = info.conversationKey.startsWith('p2p:') ? info.conversationKey.slice(4) : ''
     if (userId === '') return { delivered: false, reason: 'wecom-target-unsupported', sentFiles: 0 }
     const auth = await this.wecomAccessToken(bot)
     if (auth === undefined) return { delivered: false, reason: 'wecom-auth-failed', sentFiles: 0 }
-    const title = delegation.status === 'review' ? '待验收' : '已完成'
-    const summary = (delegation.summary ?? delegation.brief).replace(/\s+/g, ' ').slice(0, 1200)
+    const title = payload.status === 'review' ? '待验收' : '已完成'
+    const summary = (payload.summary ?? payload.brief ?? '').replace(/\s+/g, ' ').slice(0, 1200)
     const send = async (payload: Record<string, unknown>): Promise<boolean> => {
       const response = await fetch(`${auth.base}/cgi-bin/message/send?access_token=${encodeURIComponent(auth.token)}`, {
         method: 'POST',
@@ -320,11 +360,11 @@ export class ImDeliveryService {
       const body = await response.json() as { errcode?: number }
       return response.ok && body.errcode === 0
     }
-    if (!await send({ msgtype: 'text', text: { content: `[${title}] ${delegation.title}\n${summary}` } })) {
+    if (!await send({ msgtype: 'text', text: { content: `[${title}] ${payload.title}\n${summary}` } })) {
       return { delivered: false, reason: 'wecom-text-failed', sentFiles: 0 }
     }
     let sentFiles = 0
-    for (const artifact of delegation.artifacts) {
+    for (const artifact of payload.artifacts) {
       if (artifact.path === undefined) continue
       try {
         const bytes = readFileSync(artifact.path)
@@ -342,16 +382,16 @@ export class ImDeliveryService {
     return { delivered: true, sentFiles }
   }
 
-  private async deliverDingtalk(info: DshImInfo, delegation: Delegation): Promise<ImDeliveryResult> {
+  private async deliverDingtalk(info: DshImInfo, payload: DeliveryPayload): Promise<ImDeliveryResult> {
     const bot = this.dingtalkConfig()
     if (bot === undefined) return { delivered: false, reason: 'dingtalk-config-missing', sentFiles: 0 }
     const staffId = info.conversationKey.startsWith('p2p:') ? info.conversationKey.slice(4) : ''
     if (staffId === '') return { delivered: false, reason: 'dingtalk-target-unsupported', sentFiles: 0 }
     const token = await this.dingtalkAccessToken(bot)
     if (token === undefined) return { delivered: false, reason: 'dingtalk-auth-failed', sentFiles: 0 }
-    const title = delegation.status === 'review' ? '待验收' : '已完成'
-    const summary = (delegation.summary ?? delegation.brief).replace(/\s+/g, ' ').slice(0, 1200)
-    const text = `[${title}] ${delegation.title}\n${summary}`
+    const title = payload.status === 'review' ? '待验收' : '已完成'
+    const summary = (payload.summary ?? payload.brief ?? '').replace(/\s+/g, ' ').slice(0, 1200)
+    const text = `[${title}] ${payload.title}\n${summary}`
     const textResponse = await fetch('https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-acs-dingtalk-access-token': token },
@@ -359,7 +399,7 @@ export class ImDeliveryService {
     })
     if (!textResponse.ok) return { delivered: false, reason: `dingtalk-text-${textResponse.status}`, sentFiles: 0 }
     let sentFiles = 0
-    for (const artifact of delegation.artifacts) {
+    for (const artifact of payload.artifacts) {
       if (artifact.path === undefined) continue
       try {
         const bytes = readFileSync(artifact.path)

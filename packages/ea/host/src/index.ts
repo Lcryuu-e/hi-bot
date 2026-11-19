@@ -335,6 +335,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     delegations,
     attention,
     routines,
+    imDelivery,
     audit,
     defaults,
     flows,

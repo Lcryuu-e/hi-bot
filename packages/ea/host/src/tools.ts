@@ -32,6 +32,7 @@ import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { approvalFloor } from './services/policy.ts'
 import type { DefaultsService } from './services/defaults.ts'
 import type { RoutineService } from './services/routines.ts'
+import type { ImDeliveryService } from './services/im-delivery.ts'
 import type { FlowService } from './services/flows.ts'
 import { buildOrgDirectory } from './services/org-directory.ts'
 
@@ -47,6 +48,7 @@ export interface ToolDeps {
   orchestrator: AgentOrchestrator
   delegations: DelegationsService
   routines?: RoutineService
+  imDelivery?: ImDeliveryService
   attention?: AttentionService
   botMemory: BotMemoryService
   proposals: ProjectProposalService
@@ -427,6 +429,35 @@ export function registerEaTools(deps: ToolDeps): void {
             : resolve(task.workspacePath ?? project.workspacePath, artifact),
         ),
       })))
+    },
+  )
+
+  register(
+    'project_artifact_deliver',
+    '按需把项目中已登记的任务产物发送到当前 IM 会话。只允许任务/委派产物；不扫描、不镜像项目。',
+    obj({ ...projectArgs, taskId: sv('可选：只交付某个任务'), paths: arr('可选：指定 artifact 路径') }),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      requireLead(scope, project)
+      if (deps.imDelivery === undefined) throw new EaToolError('E_IM_DELIVERY_UNAVAILABLE', 'IM delivery is unavailable')
+      const tasks = args.taskId ? [requireTask(scope, project)] : deps.tasks.list(project)
+      const allowed = new Map<string, { path: string; name?: string }>()
+      for (const task of tasks) {
+        for (const artifact of task.result?.artifacts ?? []) {
+          const path = isAbsolute(artifact) ? artifact : resolve(task.workspacePath ?? project.workspacePath, artifact)
+          allowed.set(path, { path })
+        }
+      }
+      const requested = Array.isArray(args.paths) ? args.paths.map(String) : undefined
+      const selected = requested === undefined
+        ? [...allowed.values()].slice(0, 20)
+        : requested.map(path => allowed.get(path)).filter((item): item is { path: string } => item !== undefined)
+      if (requested !== undefined && selected.length !== requested.length) {
+        throw new EaToolError('E_ARTIFACT_NOT_RECORDED', '请求的产物不在该项目已登记的任务产物中')
+      }
+      if (selected.length === 0) throw new EaToolError('E_ARTIFACT_EMPTY', '项目没有可交付的已登记产物')
+      return ok(await deps.imDelivery.deliverArtifacts(scope.sessionId, `项目产物：${project.name}`, `按需交付 ${selected.length} 个文件`, selected))
     },
   )
 

@@ -386,9 +386,7 @@ async function route(
         type: body.type === 'event' ? 'event' : 'cron',
         ...(body.cron === undefined ? {} : { cron: String(body.cron) }),
         ...(body.event === undefined ? {} : { event: String(body.event) }),
-        ...(body.delegateBotId === undefined
-          ? (body.prompt === undefined ? {} : { action: { kind: 'wake_session', prompt: String(body.prompt) } })
-          : { action: { kind: 'delegate', botId: String(body.delegateBotId), prompt: String(body.prompt ?? '') } }),
+        ...(body.prompt === undefined ? {} : { action: { kind: 'wake_session', prompt: String(body.prompt) } }),
         ...(body.deliveryChannel === undefined ? {} : { delivery: { channel: body.deliveryChannel as never } }),
         ...(body.confirmBeforeMinutes === undefined ? {} : { confirmBeforeMinutes: Number(body.confirmBeforeMinutes) }),
       })

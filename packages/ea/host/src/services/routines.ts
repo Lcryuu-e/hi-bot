@@ -53,7 +53,6 @@ export class RoutineService {
     tasks: TaskService
     conversation: ProjectConversationService
     imDelivery?: { deliverRoutine: (sessionId: string, text: string, channel?: string) => Promise<boolean> }
-    delegations?: { dispatch: (input: { parentSessionId: string; botId: string; title: string; brief: string; acceptance?: readonly string[] }) => Promise<{ delegationId: string; childSessionId: string }> }
     attention?: { create: (input: { routineId: string; kind: 'decision'; question: string; context: string; parentSessionId?: string }) => { id: string; status: string; answer?: string } }
     log?: (...args: unknown[]) => void
   }
@@ -65,7 +64,6 @@ export class RoutineService {
     tasks: TaskService
     conversation: ProjectConversationService
     imDelivery?: { deliverRoutine: (sessionId: string, text: string, channel?: string) => Promise<boolean> }
-    delegations?: { dispatch: (input: { parentSessionId: string; botId: string; title: string; brief: string; acceptance?: readonly string[] }) => Promise<{ delegationId: string; childSessionId: string }> }
     attention?: { create: (input: { routineId: string; kind: 'decision'; question: string; context: string; parentSessionId?: string }) => { id: string; status: string; answer?: string } }
     log?: (...args: unknown[]) => void
   }) {
@@ -258,16 +256,6 @@ export class RoutineService {
       const delivered = this.deps.orchestrator.deliverSessionMessage(live.sessionId, `${action.prompt || routine.title}${eventContext}`, 'routine', { routineId })
       if (!delivered) throw new RoutineError('E_ROUTINE_WAKE', 'Routine Session could not be woken')
       result = { woke: true, sessionId: live.sessionId }
-    } else if (action.kind === 'delegate') {
-      if (action.botId === undefined) throw new RoutineError('E_ROUTINE_BOT', 'delegate needs a botId')
-      if (this.deps.delegations === undefined) throw new RoutineError('E_ROUTINE_UNAVAILABLE', 'Delegation service is unavailable')
-      const delegated = await this.deps.delegations.dispatch({
-        parentSessionId: action.sessionId ?? '',
-        botId: action.botId,
-        title: action.title ?? routine.title,
-        brief: action.brief ?? action.prompt ?? routine.title,
-      })
-      result = delegated
     } else if (action.kind === 'create_task') {
       if (action.projectId === undefined) throw new RoutineError('E_ROUTINE_PROJECT', 'create_task needs a project')
       const project = this.deps.store.getProject(action.projectId)
@@ -285,7 +273,7 @@ export class RoutineService {
       const message = this.deps.conversation.systemEvent(project, action.prompt || routine.title)
       result = { messageId: message.id }
     }
-    if (routine.delivery !== undefined && action.kind !== 'delegate') {
+    if (routine.delivery !== undefined) {
       const text = `例行任务「${routine.title}」已执行：${JSON.stringify(result).slice(0, 500)}`
       await this.deps.imDelivery?.deliverRoutine(routine.action?.sessionId ?? '', text, routine.delivery.channel)
     }

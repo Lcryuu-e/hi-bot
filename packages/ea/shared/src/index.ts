@@ -270,9 +270,8 @@ export type ImBinding = z.infer<typeof ImBindingSchema>
 
 /** Action a real routine performs when its Trigger fires. */
 export const RoutineActionSchema = z.object({
-  kind: z.enum(['wake_session', 'create_task', 'notify', 'delegate']).default('wake_session'),
+  kind: z.enum(['wake_session', 'create_task', 'notify']).default('wake_session'),
   sessionId: z.string().optional(),
-  botId: Id.optional(),
   projectId: Id.optional(),
   prompt: z.string().default(''),
   title: z.string().optional(),

@@ -779,6 +779,7 @@ export function registerEaTools(deps: ToolDeps): void {
     prompt: sv('触发时发给 Bot 的指令，可选'),
     deliveryChannel: sv('可选：feishu/dingtalk/wecom，把执行结果发到该渠道的 IM 绑定'),
     confirmBeforeMinutes: num('可选：提前多少分钟生成待确认项；到点未确认不执行'),
+    delegateBotId: sv('可选：触发时直接分派给该工作 Bot；产物完成后自动异步回传'),
   }, ['title']), async (args, exec) => {
     if (deps.routines === undefined) throw new EaToolError('E_ROUTINE_UNAVAILABLE', 'Routine service is unavailable')
     const scope = resolveScope(exec, args)
@@ -792,11 +793,18 @@ export function registerEaTools(deps: ToolDeps): void {
       type: args.type === 'event' ? 'event' : 'cron',
       ...(args.cron === undefined ? {} : { cron: String(args.cron) }),
       ...(args.event === undefined ? {} : { event: String(args.event) }),
-      action: {
-        kind: 'wake_session',
-        sessionId: scope.sessionId,
-        prompt: args.prompt === undefined ? String(args.title) : String(args.prompt),
-      },
+      action: args.delegateBotId === undefined
+        ? {
+          kind: 'wake_session',
+          sessionId: scope.sessionId,
+          prompt: args.prompt === undefined ? String(args.title) : String(args.prompt),
+        }
+        : {
+          kind: 'delegate',
+          sessionId: scope.sessionId,
+          botId: String(args.delegateBotId),
+          prompt: args.prompt === undefined ? String(args.title) : String(args.prompt),
+        },
       ...(args.deliveryChannel === undefined ? {} : { delivery: { channel: String(args.deliveryChannel) as never } }),
       ...(typeof args.confirmBeforeMinutes === 'number' ? { confirmBeforeMinutes: args.confirmBeforeMinutes } : {}),
     }))

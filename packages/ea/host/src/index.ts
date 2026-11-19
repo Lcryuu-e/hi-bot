@@ -303,6 +303,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     conversation,
     imDelivery,
     attention,
+    delegations,
     log: (...args) => logger.warn(...args),
   })
   effect(() => () => triggers?.stop(), 'ea-host: triggers')

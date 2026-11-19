@@ -49,7 +49,7 @@ describe('ImBindingService', () => {
   it('allows one binding per channel per Bot, but different Bots may share a channel', () => {
     const { lead, worker, service } = setup()
     service.create({ botId: worker.id, channel: 'feishu', imBotId: 'im-a', conversationKey: 'p2p:one', sessionId: 'session-worker-personal', scope: 'personal' })
-    expect(() => service.create({ botId: worker.id, channel: 'feishu', imBotId: 'im-b', conversationKey: 'p2p:two', sessionId: 'session-worker-personal', scope: 'personal' })).toThrow(/already/)
+    expect(() => service.create({ botId: worker.id, channel: 'feishu', imBotId: 'im-b', conversationKey: 'p2p:two', sessionId: 'session-worker-personal', scope: 'personal' })).toThrow(/已绑定此渠道/)
     const dingtalk = service.create({ botId: worker.id, channel: 'dingtalk', imBotId: 'im-a', conversationKey: 'p2p:one', sessionId: 'session-worker-personal', scope: 'personal' })
     expect(dingtalk.channel).toBe('dingtalk')
     const leadBinding = service.create({ botId: lead.id, channel: 'feishu', imBotId: 'im-c', conversationKey: 'p2p:three', sessionId: 'session-lead', scope: 'project' })

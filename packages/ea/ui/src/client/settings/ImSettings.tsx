@@ -215,6 +215,7 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
         <p className="ea-role">
           绑定登记会优先从 dsh-im 已接入机器人中选择 botId，不需要手填。
           {imBots.length === 0 ? ' 当前未读到 dsh-im 机器人列表；请先在下方渠道面板接入机器人。' : ''}
+          绑定命令只包含会话 ID，不是一次性令牌；重新生成命令不会让旧命令自动失效。
         </p>
         {message === undefined ? null : <p className="ea-role">{message}</p>}
         {error === undefined ? null : <p className="ea-im-error">{error}</p>}

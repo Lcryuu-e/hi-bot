@@ -74,7 +74,7 @@ export class ImBindingService {
     const scope = input.scope ?? 'personal'
     this.validate(input.botId, input.sessionId, scope)
     if (this.duplicate(input.botId, input.channel, input.conversationKey)) {
-      throw new ImBindingError('E_BINDING_EXISTS', 'This Bot already has a binding for this channel')
+      throw new ImBindingError('E_BINDING_EXISTS', '该 Bot 已绑定此渠道，请先解绑；同一 Bot 的不同渠道仍可绑定')
     }
     const now = nowIso()
     return this.store.setImBinding(ImBindingSchema.parse({
@@ -123,7 +123,7 @@ export class ImBindingService {
       updatedAt: nowIso(),
     }
     if (this.duplicate(current.botId, next.channel, next.conversationKey, id)) {
-      throw new ImBindingError('E_BINDING_EXISTS', 'This Bot already has a binding for this channel')
+      throw new ImBindingError('E_BINDING_EXISTS', '该 Bot 已绑定此渠道，请先解绑；同一 Bot 的不同渠道仍可绑定')
     }
     return this.store.setImBinding(next)
   }

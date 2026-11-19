@@ -13,6 +13,7 @@ export interface FeedbackServiceOptions {
   store: EnterpriseStore
   orchestrator: AgentOrchestrator
   audit: AuditService
+  onEvent?: (event: string, project: Project, feedback: Feedback) => void | Promise<void>
   log?: (...args: unknown[]) => void
 }
 
@@ -24,12 +25,14 @@ export class FeedbackService {
   private readonly store: EnterpriseStore
   private readonly orchestrator: AgentOrchestrator
   private readonly audit: AuditService
+  private readonly onEvent?: (event: string, project: Project, feedback: Feedback) => void | Promise<void>
   private readonly log: (...args: unknown[]) => void
 
   constructor(options: FeedbackServiceOptions) {
     this.store = options.store
     this.orchestrator = options.orchestrator
     this.audit = options.audit
+    this.onEvent = options.onEvent
     this.log = options.log ?? (() => {})
   }
 
@@ -85,6 +88,8 @@ export class FeedbackService {
     if (feedback.targetBotId && feedback.targetBotId !== authorBotId) {
       await this.notifyTarget(project, feedback, feedback.targetBotId)
     }
+    await this.onEvent?.(`feedback.${feedback.kind}`, project, feedback)
+    if (feedback.kind === 'delivery') await this.onEvent?.('report.submitted', project, feedback)
     return feedback
   }
 

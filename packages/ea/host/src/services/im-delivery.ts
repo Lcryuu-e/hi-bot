@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import type { Delegation } from '@ea/shared'
 import type { EnterpriseStore } from '../store.ts'
 import type { CordisContextLike } from '../dsh.ts'
+import { ImBindingDiscovery } from './im-binding-discovery.ts'
 
 interface DshImInfo {
   channel: string
@@ -86,6 +87,31 @@ export class ImDeliveryService {
       appendFileSync(this.markerFile, JSON.stringify({ key, at: new Date().toISOString() }) + '\n')
     } catch (error) {
       this.log('im delivery marker write failed', error)
+    }
+  }
+
+  /**
+   * Send a routine notification to one discovered IM binding.
+   * @param sessionId - Bot personal Session whose bindings are read.
+   * @param text - notification body.
+   * @param channel - preferred channel; omitted means the first binding.
+   * @returns whether the message was accepted by dsh-im.
+   */
+  async deliverRoutine(sessionId: string, text: string, channel?: string): Promise<boolean> {
+    const dshIm = this.ctx.get?.('dshIm') as DshImLike | undefined
+    if (dshIm?.send === undefined) return false
+    const rows = new ImBindingDiscovery().discover(sessionId)
+    const row = rows.find(item => channel === undefined || item.channel === channel)
+    if (row === undefined) return false
+    const separator = row.conversationKey.indexOf(':')
+    const chatId = separator < 0 ? row.conversationKey : row.conversationKey.slice(separator + 1)
+    if (chatId === '') return false
+    try {
+      await dshIm.send(row.imBotId, { kind: 'user', route: { chatId } }, text)
+      return true
+    } catch (error) {
+      this.log('routine IM delivery failed', error)
+      return false
     }
   }
 

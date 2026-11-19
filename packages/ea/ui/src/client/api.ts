@@ -279,7 +279,7 @@ export const botsApi = {
       { fromSessionId },
     ),
   /** Create a real routine backed by a TriggerService trigger. */
-  createRoutine: (id: string, input: { title: string; type: 'cron' | 'event'; cron?: string; event?: string; prompt?: string }) =>
+  createRoutine: (id: string, input: { title: string; type: 'cron' | 'event'; cron?: string; event?: string; prompt?: string; deliveryChannel?: string; confirmBeforeMinutes?: number }) =>
     post<BotRoutine>(`/api/bots/${enc(id)}/routines`, input),
   /** Toggle one routine on or off. */
   updateRoutine: (id: string, routineId: string, input: { enabled: boolean }) =>

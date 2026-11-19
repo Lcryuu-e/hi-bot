@@ -387,6 +387,8 @@ async function route(
         ...(body.cron === undefined ? {} : { cron: String(body.cron) }),
         ...(body.event === undefined ? {} : { event: String(body.event) }),
         ...(body.prompt === undefined ? {} : { action: { kind: 'wake_session', prompt: String(body.prompt) } }),
+        ...(body.deliveryChannel === undefined ? {} : { delivery: { channel: body.deliveryChannel as never } }),
+        ...(body.confirmBeforeMinutes === undefined ? {} : { confirmBeforeMinutes: Number(body.confirmBeforeMinutes) }),
       })
       sendJson(res, 201, created)
       return

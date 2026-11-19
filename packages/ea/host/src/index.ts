@@ -184,6 +184,9 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     store,
     orchestrator,
     audit,
+    onEvent: async (event, project, item) => {
+      await triggers?.emit(event, { projectId: project.id, taskId: item.taskId, summary: item.content.slice(0, 200) })
+    },
     log: (...args) => logger.warn(...args),
   })
   const projects = new ProjectService({
@@ -298,6 +301,8 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     orchestrator,
     tasks,
     conversation,
+    imDelivery,
+    attention,
     log: (...args) => logger.warn(...args),
   })
   effect(() => () => triggers?.stop(), 'ea-host: triggers')

@@ -28,7 +28,7 @@ export interface TriggerServiceOptions {
   ontology?: OntologyRuntimeLike
   defaults?: DefaultsService
   /** RoutineService executes a routine when its Trigger fires. */
-  runRoutine?: (trigger: Trigger, phase: 'prepare' | 'dispatch') => Promise<unknown>
+  runRoutine?: (trigger: Trigger, phase: 'prepare' | 'dispatch', payload?: { projectId?: string; taskId?: string; summary?: string }) => Promise<unknown>
   log?: (...args: unknown[]) => void
 }
 
@@ -133,13 +133,13 @@ export class TriggerService {
       if (!trigger.enabled || trigger.type !== 'event' || trigger.expression !== event) continue
       if (trigger.projectId && payload.projectId && trigger.projectId !== payload.projectId) continue
       if (!this.withinRateLimit(trigger)) continue
-      await this.run(trigger, `event:${event}`)
+      await this.run(trigger, `event:${event}`, payload)
     }
   }
 
-  async run(trigger: Trigger, source: string): Promise<unknown> {
+  async run(trigger: Trigger, source: string, payload?: { projectId?: string; taskId?: string; summary?: string }): Promise<unknown> {
     try {
-      const result = await this.executeAction(trigger)
+      const result = await this.executeAction(trigger, payload)
       this.deps.store.updateTrigger(trigger.id, {
         lastRunAt: nowIso(),
         lastResult: `[${source}] ${JSON.stringify(result).slice(0, 1000)}`,
@@ -170,7 +170,7 @@ export class TriggerService {
     }
   }
 
-  private async executeAction(trigger: Trigger): Promise<unknown> {
+  private async executeAction(trigger: Trigger, payload?: { projectId?: string; taskId?: string; summary?: string }): Promise<unknown> {
     const action = trigger.action
     const projectId = action.projectId ?? trigger.projectId
     const project = projectId ? this.deps.store.getProject(projectId) : undefined
@@ -196,7 +196,7 @@ export class TriggerService {
     if (action.kind === 'run_routine') {
       if (this.deps.runRoutine === undefined) throw new Error('Routine runner is not configured')
       if (action.routineId === undefined) throw new Error('run_routine needs a routineId')
-      return this.deps.runRoutine(trigger, action.phase ?? 'dispatch')
+      return this.deps.runRoutine(trigger, action.phase ?? 'dispatch', payload)
     }
     if (action.kind === 'run_action') {
       if (!this.deps.ontology) throw new Error('Ontology runtime is not loaded')

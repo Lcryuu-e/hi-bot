@@ -75,7 +75,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
   const [editOpen, setEditOpen] = useState(false)
   const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
-  const [routineForm, setRoutineForm] = useState<{ title: string; type: 'cron' | 'event'; cron: string; event: string; prompt: string } | undefined>(undefined)
+  const [routineForm, setRoutineForm] = useState<{ title: string; type: 'cron' | 'event'; cron: string; event: string; prompt: string; deliveryChannel: string; confirmMinutes: string } | undefined>(undefined)
   const [routineSaving, setRoutineSaving] = useState(false)
   const [fileEditor, setFileEditor] = useState<{ file?: BotLibraryFile; group: LibraryGroup } | undefined>(undefined)
   const [fileSaving, setFileSaving] = useState(false)
@@ -142,6 +142,8 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
       type: routineForm.type,
       ...(routineForm.type === 'cron' ? { cron: routineForm.cron } : { event: routineForm.event }),
       ...(routineForm.prompt === '' ? {} : { prompt: routineForm.prompt }),
+      ...(routineForm.deliveryChannel === '' ? {} : { deliveryChannel: routineForm.deliveryChannel }),
+      ...(routineForm.confirmMinutes === '' ? {} : { confirmBeforeMinutes: Number(routineForm.confirmMinutes) }),
     }).then(() => {
       setRoutineForm(undefined)
       botRes.refresh()
@@ -203,7 +205,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
           {bot.profile !== '' ? <p className="ea-bot-profile">{bot.profile}</p> : null}
           <div className="ea-bot-section-head">
             <span>例行任务</span>
-            <button type="button" className="ea-bot-link" onClick={() => setRoutineForm({ title: '', type: 'cron', cron: '0 8 * * *', event: '', prompt: '' })}>新建</button>
+            <button type="button" className="ea-bot-link" onClick={() => setRoutineForm({ title: '', type: 'cron', cron: '0 8 * * *', event: '', prompt: '', deliveryChannel: '', confirmMinutes: '' })}>新建</button>
           </div>
           {routineForm === undefined ? null : (
             <div className="ea-bot-routine-form">
@@ -218,6 +220,14 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
                 <input className="ea-input" value={routineForm.event} onChange={event => setRoutineForm({ ...routineForm, event: event.target.value })} placeholder="事件名，例如 report.submitted" />
               )}
               <input className="ea-input" value={routineForm.prompt} onChange={event => setRoutineForm({ ...routineForm, prompt: event.target.value })} placeholder="触发指令，可留空" />
+              <select className="ea-select" value={routineForm.deliveryChannel} onChange={event => setRoutineForm({ ...routineForm, deliveryChannel: event.target.value })}>
+                <option value="">不投递 IM</option>
+                <option value="feishu">飞书</option>
+                <option value="dingtalk">钉钉</option>
+                <option value="wecom">企业微信</option>
+                <option value="weixin">微信</option>
+              </select>
+              <input className="ea-input" type="number" min="1" value={routineForm.confirmMinutes} onChange={event => setRoutineForm({ ...routineForm, confirmMinutes: event.target.value })} placeholder="提前确认分钟" />
               <button type="button" className="ea-btn ea-btn-primary ea-btn-sm" onClick={createRoutine} disabled={routineSaving || routineForm.title.trim() === ''}>创建</button>
               <button type="button" className="ea-btn ea-btn-sm" onClick={() => setRoutineForm(undefined)} disabled={routineSaving}>取消</button>
             </div>

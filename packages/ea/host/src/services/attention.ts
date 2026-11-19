@@ -15,6 +15,7 @@ export interface AttentionInput {
   taskId?: string
   delegationId?: string
   parentSessionId?: string
+  routineId?: string
   authorBotId?: string
   kind: Attention['kind']
   question: string
@@ -53,7 +54,8 @@ export class AttentionService {
       && (input.projectId === undefined ? item.projectId === undefined : item.projectId === input.projectId)
       && (input.taskId === undefined ? item.taskId === undefined : item.taskId === input.taskId)
       && (input.delegationId === undefined ? item.delegationId === undefined : item.delegationId === input.delegationId)
-      && (input.parentSessionId === undefined ? item.parentSessionId === undefined : item.parentSessionId === input.parentSessionId),
+      && (input.parentSessionId === undefined ? item.parentSessionId === undefined : item.parentSessionId === input.parentSessionId)
+      && (input.routineId === undefined ? item.routineId === undefined : item.routineId === input.routineId),
     )
     if (existing !== undefined) return existing
     const now = nowIso()
@@ -63,6 +65,7 @@ export class AttentionService {
       ...(input.taskId === undefined ? {} : { taskId: input.taskId }),
       ...(input.delegationId === undefined ? {} : { delegationId: input.delegationId }),
       ...(input.parentSessionId === undefined ? {} : { parentSessionId: input.parentSessionId }),
+      ...(input.routineId === undefined ? {} : { routineId: input.routineId }),
       ...(input.authorBotId === undefined ? {} : { authorBotId: input.authorBotId }),
       kind: input.kind,
       question: input.question,

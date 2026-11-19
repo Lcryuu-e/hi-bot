@@ -30,6 +30,18 @@ export interface RoutineCreate {
   event?: string
   timezone?: string
   action?: BotRoutine['action']
+  delivery?: BotRoutine['delivery']
+  confirmBeforeMinutes?: number
+}
+
+function shiftCron(expression: string, minutes: number): string | undefined {
+  const parts = expression.trim().split(/\s+/)
+  if (parts.length !== 5) return undefined
+  const minute = Number(parts[0])
+  const hour = Number(parts[1])
+  if (!Number.isInteger(minute) || !Number.isInteger(hour)) return undefined
+  const total = (hour * 60 + minute - minutes + 1440) % 1440
+  return `${total % 60} ${Math.floor(total / 60)} ${parts.slice(2).join(' ')}`
 }
 
 /** Own routine lifecycle and execution. */
@@ -40,6 +52,8 @@ export class RoutineService {
     orchestrator: AgentOrchestrator
     tasks: TaskService
     conversation: ProjectConversationService
+    imDelivery?: { deliverRoutine: (sessionId: string, text: string, channel?: string) => Promise<boolean> }
+    attention?: { create: (input: { routineId: string; kind: 'decision'; question: string; context: string; parentSessionId?: string }) => { id: string; status: string; answer?: string } }
     log?: (...args: unknown[]) => void
   }
 
@@ -49,6 +63,8 @@ export class RoutineService {
     orchestrator: AgentOrchestrator
     tasks: TaskService
     conversation: ProjectConversationService
+    imDelivery?: { deliverRoutine: (sessionId: string, text: string, channel?: string) => Promise<boolean> }
+    attention?: { create: (input: { routineId: string; kind: 'decision'; question: string; context: string; parentSessionId?: string }) => { id: string; status: string; answer?: string } }
     log?: (...args: unknown[]) => void
   }) {
     this.deps = options
@@ -97,6 +113,13 @@ export class RoutineService {
     const routineId = makeId('routine')
     const triggerId = makeId('trigger')
     const now = nowIso()
+    const prepareExpression = input.confirmBeforeMinutes === undefined || type !== 'cron'
+      ? undefined
+      : shiftCron(expression, input.confirmBeforeMinutes)
+    if (input.confirmBeforeMinutes !== undefined && type === 'cron' && prepareExpression === undefined) {
+      throw new RoutineError('E_ROUTINE_CRON', 'Confirmation needs a fixed-minute cron expression')
+    }
+    const prepareTriggerId = prepareExpression === undefined ? undefined : makeId('trigger')
     const routine = BotRoutineSchema.parse({
       id: routineId,
       title: input.title,
@@ -106,6 +129,9 @@ export class RoutineService {
       event: type === 'event' ? input.event : '',
       timezone: input.timezone ?? 'Asia/Shanghai',
       action: { ...action, sessionId, prompt: action.prompt === '' ? input.title : action.prompt },
+      ...(input.delivery === undefined ? {} : { delivery: input.delivery }),
+      ...(input.confirmBeforeMinutes === undefined ? {} : { confirmBeforeMinutes: input.confirmBeforeMinutes }),
+      ...(prepareTriggerId === undefined ? {} : { prepareTriggerId }),
       triggerId,
       source: 'bot',
       enabled: true,
@@ -125,11 +151,26 @@ export class RoutineService {
       createdAt: now,
       updatedAt: now,
     })
+    const prepareTrigger = prepareExpression === undefined || prepareTriggerId === undefined ? undefined : TriggerSchema.parse({
+      id: prepareTriggerId,
+      name: `routine:prepare:${routine.title}`,
+      scope: 'bot',
+      botId: bot.id,
+      type: 'cron',
+      expression: prepareExpression,
+      timezone: routine.timezone,
+      action: { kind: 'run_routine', routineId, phase: 'prepare' },
+      enabled: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+    if (prepareTrigger !== undefined) this.deps.store.createTrigger(prepareTrigger)
     this.deps.store.createTrigger(trigger)
     try {
       this.saveRoutine(bot, routine)
     } catch (error) {
       this.deps.store.deleteTrigger(triggerId)
+      if (prepareTriggerId !== undefined) this.deps.store.deleteTrigger(prepareTriggerId)
       throw error
     }
     return routine
@@ -157,6 +198,7 @@ export class RoutineService {
     const routine = bot.routines.find(item => item.id === routineId)
     if (routine === undefined) throw new RoutineError('E_ROUTINE_NOT_FOUND', 'Unknown routine')
     if (routine.triggerId !== undefined) this.deps.store.updateTrigger(routine.triggerId, { enabled })
+    if (routine.prepareTriggerId !== undefined) this.deps.store.updateTrigger(routine.prepareTriggerId, { enabled })
     return this.saveRoutine(bot, { ...routine, enabled })
   }
 
@@ -172,6 +214,7 @@ export class RoutineService {
     const routine = bot.routines.find(item => item.id === routineId)
     if (routine === undefined) return false
     if (routine.triggerId !== undefined) this.deps.store.deleteTrigger(routine.triggerId)
+    if (routine.prepareTriggerId !== undefined) this.deps.store.deleteTrigger(routine.prepareTriggerId)
     this.deps.store.updateBot(bot.id, { routines: bot.routines.filter(item => item.id !== routineId) })
     return true
   }
@@ -182,18 +225,35 @@ export class RoutineService {
    * @param _phase - reserved for the two-phase confirmation flow.
    * @returns execution result.
    */
-  async execute(trigger: Trigger, _phase: 'prepare' | 'dispatch' = 'dispatch'): Promise<unknown> {
+  async execute(trigger: Trigger, _phase: 'prepare' | 'dispatch' = 'dispatch', payload?: { projectId?: string; taskId?: string; summary?: string }): Promise<unknown> {
     const routineId = trigger.action.routineId
     if (routineId === undefined) throw new RoutineError('E_ROUTINE_ACTION', 'Trigger has no routineId')
     const found = this.findRoutine(routineId)
     if (found === undefined) throw new RoutineError('E_ROUTINE_NOT_FOUND', 'Routine no longer exists')
     const { bot, routine } = found
     if (!routine.enabled) return { skipped: true }
+    if (_phase === 'prepare') {
+      const attention = this.deps.attention?.create({
+        routineId: routine.id,
+        kind: 'decision',
+        question: `例行任务《${routine.title}》待确认`,
+        context: routine.action?.prompt ?? routine.title,
+        ...(routine.action?.sessionId === undefined ? {} : { parentSessionId: routine.action.sessionId }),
+      })
+      return { prepared: true, attentionId: attention?.id }
+    }
+    if (routine.confirmBeforeMinutes !== undefined) {
+      const attention = this.deps.store.listAttention({ status: 'open' }).find(item => item.routineId === routine.id)
+      if (attention !== undefined) {
+        return { skipped: true, reason: 'awaiting-confirmation', attentionId: attention.id }
+      }
+    }
     const action = routine.action ?? { kind: 'wake_session' as const, prompt: routine.title }
     let result: unknown
     if (action.kind === 'wake_session') {
       const live = await this.deps.orchestrator.ensurePersonalSession(bot)
-      const delivered = this.deps.orchestrator.deliverSessionMessage(live.sessionId, action.prompt || routine.title, 'routine', { routineId })
+      const eventContext = payload?.summary === undefined ? '' : `\n事件摘要：${payload.summary}`
+      const delivered = this.deps.orchestrator.deliverSessionMessage(live.sessionId, `${action.prompt || routine.title}${eventContext}`, 'routine', { routineId })
       if (!delivered) throw new RoutineError('E_ROUTINE_WAKE', 'Routine Session could not be woken')
       result = { woke: true, sessionId: live.sessionId }
     } else if (action.kind === 'create_task') {
@@ -212,6 +272,10 @@ export class RoutineService {
       if (project === undefined) throw new RoutineError('E_PROJECT_NOT_FOUND', 'Unknown project')
       const message = this.deps.conversation.systemEvent(project, action.prompt || routine.title)
       result = { messageId: message.id }
+    }
+    if (routine.delivery !== undefined) {
+      const text = `例行任务「${routine.title}」已执行：${JSON.stringify(result).slice(0, 500)}`
+      await this.deps.imDelivery?.deliverRoutine(routine.action?.sessionId ?? '', text, routine.delivery.channel)
     }
     this.saveRoutine(bot, { ...routine, lastRunAt: nowIso(), lastResult: JSON.stringify(result).slice(0, 500) })
     return result

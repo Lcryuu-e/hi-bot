@@ -290,8 +290,16 @@ export const BotRoutineSchema = z.object({
   event: z.string().default(''),
   timezone: z.string().default('Asia/Shanghai'),
   action: RoutineActionSchema.optional(),
+  /** IM channel that receives the routine outcome. */
+  delivery: z.object({
+    channel: z.enum(['feishu', 'dingtalk', 'wecom', 'wecom-app', 'weixin']),
+  }).optional(),
   /** Trigger created by RoutineService; absent on legacy prompt-only rows. */
   triggerId: z.string().optional(),
+  /** Prepare trigger for two-phase confirmation. */
+  prepareTriggerId: z.string().optional(),
+  /** Minutes before the dispatch time to prepare and ask for confirmation. */
+  confirmBeforeMinutes: z.number().int().positive().max(1440).optional(),
   /** Who created it; the panel shows the label verbatim. */
   source: z.enum(['bot', 'admin']).default('bot'),
   enabled: z.boolean().default(true),
@@ -664,6 +672,7 @@ export const AttentionSchema = z.object({
   taskId: Id.optional(),
   delegationId: Id.optional(),
   parentSessionId: z.string().optional(),
+  routineId: z.string().optional(),
   authorBotId: Id.optional(),
   kind: AttentionKind,
   question: z.string().min(1),

@@ -44,6 +44,7 @@ function recorder(childPrefix = 'child'): { orchestrator: DelegationOrchestrator
       rec.created.push({ parentSessionId: params.parentSessionId, botId: params.bot.id, title: params.title })
       return { sessionId: `${childPrefix}-${sequence}`, agent: {} }
     },
+    resumeDelegatedSession: async () => ({}),
     recordSessionHandoff: async (sessionId: string, payload: Omit<EaHandoffData, 'at'> & { at?: string }) => {
       rec.handoffs.push({ sessionId, payload })
     },
@@ -135,6 +136,26 @@ describe('delegation service', () => {
     expect(delivered?.payload.artifacts?.[0]?.name).toBe('report.md')
     expect(rec.messages.some(item => item.sourceKind === 'ea-delegation-result' && item.sessionId === parentSessionId)).toBe(true)
     expect(store.getDelegation(delegationId)?.status).toBe('done')
+  })
+
+  it('reopens a completed delegation in its original child session', async () => {
+    const store = tempStore()
+    const { orchestrator, rec } = recorder()
+    const service = new DelegationsService({ store, orchestrator })
+    const parentSessionId = parent(store)
+    const { childSessionId, delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '写文档', brief: '写初稿' })
+    await service.complete(childSessionId, { summary: '初稿', artifacts: [{ name: 'doc.md', path: '/tmp/doc.md' }] })
+
+    const revised = await service.revise(delegationId, { message: '第二段改短', acceptance: ['内容准确'] })
+
+    expect(revised.status).toBe('running')
+    expect(revised.childSessionId).toBe(childSessionId)
+    expect(revised.reworkCount).toBe(1)
+    expect(revised.acceptance).toEqual(['内容准确'])
+    expect(revised.artifacts[0]?.name).toBe('doc.md')
+    const message = rec.messages.find(item => item.sourceKind === 'ea-delegation-revise')
+    expect(message?.sessionId).toBe(childSessionId)
+    expect(message?.text).toContain('第二段改短')
   })
 
   it('holds an accepted delegation in review and accepts it', async () => {

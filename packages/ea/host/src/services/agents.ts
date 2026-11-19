@@ -12,7 +12,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Bot, Project, Task } from '@ea/shared'
+import type { Bot, Delegation, Project, Task } from '@ea/shared'
 import { libraryPromptSection, routinePromptSection } from './bot-context.ts'
 import type {
   AgentHandleLike,
@@ -182,6 +182,7 @@ export class AgentOrchestrator {
         '- 只根据 Worker 的反馈、任务结果和附件汇总；没有 Worker 回传时明确说明未完成，不要编造结论。',
         '- 项目任务完成进入 review 后，用 task_review 逐条对照验收标准；个人页的一键委派完成即交付，不伪造验收。',
         '- 用户回复某条交付/反馈时，先读原任务：只是澄清就用 task_steer；范围或验收标准变化就用 task_revise；保持原任务，不要新开 Worker 或新任务。',
+        '- 用户对已完成的个人委派提出修改时，用 delegation_revise 恢复原子会话和原工作区，不要 bot_dispatch 新单；修改完成后再取新 artifact 回传。',
         '- 当前回合来自外部 IM 且用户要求发文件时，派发后用 wait_for_delegation 一次等待结果（不要连续轮询 bot_delegations），再用 task_list / bot_delegations 找到产物绝对路径并调用 dsh_im_return_file；该工具只是排队发送，不能声称用户已经收到。等待超时则请用户在 IM 回复“发我”后再发。',
         '- 只有阻塞、需要人拍板、验收异常、连续失败或停滞才建 Attention/通知用户；普通进度不要打扰。',
         '',
@@ -525,6 +526,37 @@ export class AgentOrchestrator {
       await workspace.attachSession?.(sessionId)
     } catch (error) {
       this.log('session workspace attach failed', path, error)
+    }
+  }
+
+  /**
+   * Resume a delegated child Session without creating a replacement.
+   *
+   * A completed delegation keeps its child id and workspace. Revision must
+   * continue in that exact Session, so a failed resume reports undefined
+   * instead of falling back to a fresh conversation.
+   * @param delegation - delegation whose child Session should be resumed.
+   * @returns the live Agent, or undefined when it cannot be resumed.
+   */
+  async resumeDelegatedSession(delegation: Delegation): Promise<AgentLike | undefined> {
+    const bot = this.store.getBot(delegation.botId)
+    if (bot === undefined) return undefined
+    const live = this.ctx.agents.get?.(delegation.childSessionId)
+    if (live) {
+      this.handles.set(delegation.childSessionId, { agent: live, dispose: async () => {} })
+      return live
+    }
+    try {
+      const handle = await this.ctx.agents.resume({
+        resumeSessionId: delegation.childSessionId,
+        agentOptions: this.agentOptionsFor(bot),
+        setup: this.makeSetup(bot, undefined, undefined, 'delegated'),
+      })
+      this.handles.set(delegation.childSessionId, handle)
+      return handle.agent
+    } catch (error) {
+      this.log('delegated revision resume failed', delegation.childSessionId, error)
+      return undefined
     }
   }
 

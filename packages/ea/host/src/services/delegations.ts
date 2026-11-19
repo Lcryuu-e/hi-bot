@@ -35,6 +35,7 @@ export class DelegationError extends Error {
 /** Orchestrator operations the delegation service needs. */
 export interface DelegationOrchestrator {
   createDelegatedSession: (params: { parentSessionId: string; bot: Bot; title: string; workspacePath?: string }) => Promise<{ sessionId: string; agent: unknown }>
+  resumeDelegatedSession?: (delegation: Delegation) => Promise<unknown>
   recordSessionHandoff: (sessionId: string, payload: Omit<EaHandoffData, 'at'> & { at?: string }) => Promise<void>
   deliverSessionMessage: (sessionId: string, text: string, sourceKind: string, extra?: Record<string, unknown>, wake?: boolean) => boolean
   whenSessionIdle: (sessionId: string) => Promise<boolean>
@@ -290,6 +291,61 @@ export class DelegationsService {
       { delegationId: updated.id },
       true,
     )
+    const generation = this.bump(updated.id)
+    void this.monitor(updated.id, updated.childSessionId, generation)
+    return updated
+  }
+
+  /**
+   * Reopen a completed delegation in its original child Session and workspace.
+   *
+   * A done delegation has no review state, so this path is separate from
+   * review rework: it resumes the same child, sends the user's revision, and
+   * reuses the existing workspace. Review-state delegations go through their
+   * normal rework path.
+   * @param delegationId - terminal delegation to reopen.
+   * @param input - user's revision and optional updated acceptance criteria.
+   * @returns the reopened delegation.
+   */
+  async revise(delegationId: string, input: { message: string; acceptance?: string[] }): Promise<Delegation> {
+    const delegation = this.store.getDelegation(delegationId)
+    if (delegation === undefined) throw new DelegationError('E_NOT_FOUND', `找不到分派：${delegationId}`)
+    const message = input.message.trim()
+    if (message === '') throw new DelegationError('E_MESSAGE_REQUIRED', '修改意见不能为空。')
+    if (delegation.status === 'review') {
+      return this.review(delegationId, { decision: 'rework', summary: message, reviewer: 'lead' })
+    }
+    if (delegation.status !== 'done') {
+      throw new DelegationError('E_STATE', '只有已完成或待验收的分派可以继续修改。')
+    }
+    if (delegation.childSessionId === '') throw new DelegationError('E_CHILD_SESSION', '该分派没有子会话。')
+    const reworkCount = (delegation.reworkCount ?? 0) + 1
+    if (reworkCount > (delegation.maxRework ?? 3)) {
+      throw new DelegationError('E_REWORK_LIMIT', `该分派已达到最大修改次数 ${delegation.maxRework ?? 3}。`)
+    }
+    const agent = await this.orchestrator.resumeDelegatedSession?.(delegation)
+    if (agent === undefined) throw new DelegationError('E_CHILD_SESSION', '子 Bot 会话无法恢复，不能原地修改。')
+    const delivered = this.orchestrator.deliverSessionMessage(
+      delegation.childSessionId,
+      [
+        '[用户修改意见]',
+        message,
+        input.acceptance === undefined ? '' : `更新后的验收标准：${input.acceptance.join('；')}`,
+        '请继续在原来的任务工作区修改，完成后重新调用 delegation_complete。',
+      ].filter(Boolean).join('\n'),
+      'ea-delegation-revise',
+      { delegationId: delegation.id },
+      true,
+    )
+    if (!delivered) throw new DelegationError('E_CHILD_SESSION', '修改意见未能送达子 Bot。')
+    const updated = this.store.updateDelegation(delegation.id, {
+      status: 'running',
+      reviewState: 'rework',
+      reworkCount,
+      ...(input.acceptance === undefined ? {} : { acceptance: input.acceptance }),
+    }) ?? delegation
+    await this.recordReviewState(updated, 'rework', message)
+    this.notifyParent(updated, `[已重新打开：${updated.title}]\n${message}`, true)
     const generation = this.bump(updated.id)
     void this.monitor(updated.id, updated.childSessionId, generation)
     return updated

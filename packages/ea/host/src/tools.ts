@@ -830,6 +830,35 @@ export function registerEaTools(deps: ToolDeps): void {
   )
 
   register(
+    'delegation_revise',
+    '让一个已完成或待验收的个人委派在原工作区继续修改。会恢复原子会话，不新建任务；适合用户对文档提出多轮修改意见。',
+    obj({
+      delegationId: sv('要修改的分派 ID'),
+      message: sv('用户的修改意见'),
+      acceptance: arr('可选：更新后的验收标准'),
+    }, ['delegationId', 'message']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const delegation = store.getDelegation(String(args.delegationId))
+      if (delegation === undefined) throw new EaToolError('E_NOT_FOUND', '找不到该分派。')
+      if (delegation.parentSessionId !== scope.sessionId) throw new EaToolError('E_SCOPE', '只能修改自己会话派出的分派。')
+      try {
+        return ok(await deps.delegations.revise(delegation.id, {
+          message: String(args.message),
+          ...(Array.isArray(args.acceptance) && args.acceptance.length > 0
+            ? { acceptance: args.acceptance.map(String) }
+            : {}),
+        }))
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
+          throw new EaToolError(error.code, error.message)
+        }
+        throw error
+      }
+    },
+  )
+
+  register(
     'wait_for_delegation',
     '等待一个已派发的子任务完成，最多等待指定秒数。需要把子任务产物发回 IM 时先用它等待，不要连续轮询 bot_delegations。',
     obj({ delegationId: sv('要等待的分派 ID'), timeoutSeconds: num('最多等待秒数，默认 120，最大 180') }, ['delegationId']),

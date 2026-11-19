@@ -61,8 +61,8 @@ describe('routinePromptSection', () => {
   it('includes enabled routines and omits disabled ones', () => {
     const section = routinePromptSection(bot({
       routines: [
-        { id: 'on', title: '每日巡检', schedule: '每日 09:00', type: 'cron', cron: '0 9 * * *', event: '', timezone: 'Asia/Shanghai', source: 'bot', enabled: true },
-        { id: 'off', title: '隐藏任务', schedule: '', type: 'cron', cron: '', event: '', timezone: 'Asia/Shanghai', source: 'admin', enabled: false },
+        { id: 'on', title: '每日巡检', schedule: '每日 09:00', type: 'cron', cron: '0 9 * * *', event: '', timezone: 'Asia/Shanghai', captureArtifacts: false, source: 'bot', enabled: true },
+        { id: 'off', title: '隐藏任务', schedule: '', type: 'cron', cron: '', event: '', timezone: 'Asia/Shanghai', captureArtifacts: false, source: 'admin', enabled: false },
       ],
     }))
     expect(section).toContain('每日巡检（每日 09:00）')

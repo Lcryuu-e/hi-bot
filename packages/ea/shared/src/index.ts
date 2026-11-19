@@ -300,6 +300,8 @@ export const BotRoutineSchema = z.object({
   prepareTriggerId: z.string().optional(),
   /** Minutes before the dispatch time to prepare and ask for confirmation. */
   confirmBeforeMinutes: z.number().int().positive().max(1440).optional(),
+  /** Scan the Bot workspace after the run and deliver newly created artifacts. */
+  captureArtifacts: z.boolean().default(false),
   /** Who created it; the panel shows the label verbatim. */
   source: z.enum(['bot', 'admin']).default('bot'),
   enabled: z.boolean().default(true),

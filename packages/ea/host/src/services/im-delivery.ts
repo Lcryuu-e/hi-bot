@@ -174,10 +174,20 @@ export class ImDeliveryService {
    * @param artifacts - validated artifact paths.
    * @returns delivery result.
    */
-  async deliverArtifacts(sessionId: string, title: string, summary: string, artifacts: readonly { path?: string; name?: string }[]): Promise<ImDeliveryResult> {
+  async deliverArtifacts(sessionId: string, title: string, summary: string, artifacts: readonly { path?: string; name?: string }[], channel?: string): Promise<ImDeliveryResult> {
     try {
+      const rows = new ImBindingDiscovery().discover(sessionId)
+      const row = rows.find(item => channel === undefined || item.channel === channel) ?? rows[0]
+      const separator = row?.conversationKey.indexOf(':') ?? -1
+      const discovered: DshImInfo | undefined = row === undefined ? undefined : {
+        channel: row.channel,
+        botId: row.imBotId,
+        conversationKey: row.conversationKey,
+        chatType: 'dm',
+        chatId: separator < 0 ? row.conversationKey : row.conversationKey.slice(separator + 1),
+      }
       const dshIm = this.ctx.get?.('dshIm') as DshImLike | undefined
-      const info = await dshIm?.describeConversation?.(sessionId)
+      const info = discovered ?? await dshIm?.describeConversation?.(sessionId)
       if (info === null || info === undefined) return { delivered: false, reason: 'unbound', sentFiles: 0 }
       if (info.chatType !== 'dm') return { delivered: false, reason: 'only-dm', sentFiles: 0 }
       return await this.deliverPayload(info, { title, summary, artifacts })
@@ -186,11 +196,11 @@ export class ImDeliveryService {
     }
   }
 
-  private dingtalkConfig(): DingtalkBotConfig | undefined {
+  private dingtalkConfig(botId?: string): DingtalkBotConfig | undefined {
     try {
       const path = join(homedir(), '.dsh', 'integrations', 'dsh-dingtalk', 'config.json')
       const config = JSON.parse(readFileSync(path, 'utf8')) as { bots?: DingtalkBotConfig[] }
-      return config.bots?.[0]
+      return config.bots?.find(bot => botId !== undefined && (bot as { id?: string }).id === botId) ?? config.bots?.[0]
     } catch {
       return undefined
     }
@@ -222,11 +232,11 @@ export class ImDeliveryService {
     return body.accessToken
   }
 
-  private feishuConfig(): FeishuBotConfig | undefined {
+  private feishuConfig(botId?: string): FeishuBotConfig | undefined {
     try {
       const path = join(homedir(), '.dsh', 'integrations', 'dsh-feishu', 'config.json')
       const config = JSON.parse(readFileSync(path, 'utf8')) as { bots?: FeishuBotConfig[] }
-      return config.bots?.[0]
+      return config.bots?.find(bot => botId !== undefined && (bot as { id?: string }).id === botId) ?? config.bots?.[0]
     } catch {
       return undefined
     }
@@ -251,7 +261,7 @@ export class ImDeliveryService {
   }
 
   private async deliverFeishu(info: DshImInfo, payload: DeliveryPayload): Promise<ImDeliveryResult> {
-    const bot = this.feishuConfig()
+    const bot = this.feishuConfig(info.botId)
     if (bot === undefined) return { delivered: false, reason: 'feishu-config-missing', sentFiles: 0 }
     const openId = info.conversationKey.startsWith('p2p:') ? info.conversationKey.slice(4) : ''
     if (openId === '') return { delivered: false, reason: 'feishu-target-unsupported', sentFiles: 0 }
@@ -298,11 +308,11 @@ export class ImDeliveryService {
     return { delivered: true, sentFiles }
   }
 
-  private wecomConfig(): WecomAppBotConfig | undefined {
+  private wecomConfig(botId?: string): WecomAppBotConfig | undefined {
     try {
       const path = join(homedir(), '.dsh', 'integrations', 'dsh-wecom-app', 'config.json')
       const config = JSON.parse(readFileSync(path, 'utf8')) as { bots?: WecomAppBotConfig[] }
-      return config.bots?.[0]
+      return config.bots?.find(bot => botId !== undefined && (bot as { id?: string }).id === botId) ?? config.bots?.[0]
     } catch {
       return undefined
     }
@@ -343,7 +353,7 @@ export class ImDeliveryService {
   }
 
   private async deliverWecomApp(info: DshImInfo, payload: DeliveryPayload): Promise<ImDeliveryResult> {
-    const bot = this.wecomConfig()
+    const bot = this.wecomConfig(info.botId)
     if (bot === undefined) return { delivered: false, reason: 'wecom-config-missing', sentFiles: 0 }
     const userId = info.conversationKey.startsWith('p2p:') ? info.conversationKey.slice(4) : ''
     if (userId === '') return { delivered: false, reason: 'wecom-target-unsupported', sentFiles: 0 }
@@ -383,7 +393,7 @@ export class ImDeliveryService {
   }
 
   private async deliverDingtalk(info: DshImInfo, payload: DeliveryPayload): Promise<ImDeliveryResult> {
-    const bot = this.dingtalkConfig()
+    const bot = this.dingtalkConfig(info.botId)
     if (bot === undefined) return { delivered: false, reason: 'dingtalk-config-missing', sentFiles: 0 }
     const staffId = info.conversationKey.startsWith('p2p:') ? info.conversationKey.slice(4) : ''
     if (staffId === '') return { delivered: false, reason: 'dingtalk-target-unsupported', sentFiles: 0 }

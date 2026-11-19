@@ -810,6 +810,7 @@ export function registerEaTools(deps: ToolDeps): void {
     prompt: sv('触发时发给 Bot 的指令，可选'),
     deliveryChannel: sv('可选：feishu/dingtalk/wecom，把执行结果发到该渠道的 IM 绑定'),
     confirmBeforeMinutes: num('可选：提前多少分钟生成待确认项；到点未确认不执行'),
+    captureArtifacts: bool('是否在运行结束后扫描 Bot 工作区并把新增产物发到 IM'),
   }, ['title']), async (args, exec) => {
     if (deps.routines === undefined) throw new EaToolError('E_ROUTINE_UNAVAILABLE', 'Routine service is unavailable')
     const scope = resolveScope(exec, args)
@@ -830,6 +831,7 @@ export function registerEaTools(deps: ToolDeps): void {
       },
       ...(args.deliveryChannel === undefined ? {} : { delivery: { channel: String(args.deliveryChannel) as never } }),
       ...(typeof args.confirmBeforeMinutes === 'number' ? { confirmBeforeMinutes: args.confirmBeforeMinutes } : {}),
+      captureArtifacts: args.captureArtifacts === true,
     }))
   })
 

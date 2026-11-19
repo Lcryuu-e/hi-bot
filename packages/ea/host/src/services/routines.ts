@@ -6,6 +6,8 @@
  * post a project notification.
  * @module @deepseek-ai/dsh-ea-host/routines
  */
+import { readdirSync, statSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { BotRoutineSchema, TriggerSchema, type Bot, type BotRoutine, type Trigger } from '@ea/shared'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
 import type { AgentOrchestrator } from './agents.ts'
@@ -32,6 +34,7 @@ export interface RoutineCreate {
   action?: BotRoutine['action']
   delivery?: BotRoutine['delivery']
   confirmBeforeMinutes?: number
+  captureArtifacts?: boolean
 }
 
 function shiftCron(expression: string, minutes: number): string | undefined {
@@ -52,7 +55,10 @@ export class RoutineService {
     orchestrator: AgentOrchestrator
     tasks: TaskService
     conversation: ProjectConversationService
-    imDelivery?: { deliverRoutine: (sessionId: string, text: string, channel?: string) => Promise<boolean> }
+    imDelivery?: {
+      deliverRoutine: (sessionId: string, text: string, channel?: string) => Promise<boolean>
+      deliverArtifacts: (sessionId: string, title: string, summary: string, artifacts: readonly { path?: string; name?: string }[], channel?: string) => Promise<{ delivered: boolean; sentFiles: number }>
+    }
     attention?: { create: (input: { routineId: string; kind: 'decision'; question: string; context: string; parentSessionId?: string }) => { id: string; status: string; answer?: string } }
     log?: (...args: unknown[]) => void
   }
@@ -63,7 +69,10 @@ export class RoutineService {
     orchestrator: AgentOrchestrator
     tasks: TaskService
     conversation: ProjectConversationService
-    imDelivery?: { deliverRoutine: (sessionId: string, text: string, channel?: string) => Promise<boolean> }
+    imDelivery?: {
+      deliverRoutine: (sessionId: string, text: string, channel?: string) => Promise<boolean>
+      deliverArtifacts: (sessionId: string, title: string, summary: string, artifacts: readonly { path?: string; name?: string }[], channel?: string) => Promise<{ delivered: boolean; sentFiles: number }>
+    }
     attention?: { create: (input: { routineId: string; kind: 'decision'; question: string; context: string; parentSessionId?: string }) => { id: string; status: string; answer?: string } }
     log?: (...args: unknown[]) => void
   }) {
@@ -78,6 +87,40 @@ export class RoutineService {
     else routines[index] = parsed
     this.deps.store.updateBot(bot.id, { routines })
     return parsed
+  }
+
+  private recentArtifacts(botId: string, sinceMs: number): Array<{ path: string; name: string }> {
+    const root = join(this.deps.store.paths.botWorkspacesDir, botId)
+    const allowed = new Set(['.pdf', '.docx', '.xlsx', '.pptx', '.md', '.txt', '.csv'])
+    const found: Array<{ path: string; name: string }> = []
+    const walk = (dir: string, depth: number): void => {
+      if (depth > 5 || found.length >= 20) return
+      let entries
+      try {
+        entries = readdirSync(dir, { withFileTypes: true })
+      } catch {
+        return
+      }
+      for (const entry of entries) {
+        if (found.length >= 20) return
+        const path = join(dir, entry.name)
+        if (entry.isDirectory()) {
+          if (entry.name !== 'node_modules' && entry.name !== '.git') walk(path, depth + 1)
+          continue
+        }
+        if (!entry.isFile()) continue
+        const ext = entry.name.slice(entry.name.lastIndexOf('.')).toLowerCase()
+        if (!allowed.has(ext)) continue
+        try {
+          if (statSync(path).mtimeMs < sinceMs) continue
+        } catch {
+          continue
+        }
+        found.push({ path, name: basename(path) })
+      }
+    }
+    walk(root, 0)
+    return found
   }
 
   private findRoutine(routineId: string): { bot: Bot; routine: BotRoutine } | undefined {
@@ -131,6 +174,7 @@ export class RoutineService {
       action: { ...action, sessionId, prompt: action.prompt === '' ? input.title : action.prompt },
       ...(input.delivery === undefined ? {} : { delivery: input.delivery }),
       ...(input.confirmBeforeMinutes === undefined ? {} : { confirmBeforeMinutes: input.confirmBeforeMinutes }),
+      captureArtifacts: input.captureArtifacts ?? false,
       ...(prepareTriggerId === undefined ? {} : { prepareTriggerId }),
       triggerId,
       source: 'bot',
@@ -252,10 +296,22 @@ export class RoutineService {
     let result: unknown
     if (action.kind === 'wake_session') {
       const live = await this.deps.orchestrator.ensurePersonalSession(bot)
+      const startedAt = Date.now()
       const eventContext = payload?.summary === undefined ? '' : `\n事件摘要：${payload.summary}`
       const delivered = this.deps.orchestrator.deliverSessionMessage(live.sessionId, `${action.prompt || routine.title}${eventContext}`, 'routine', { routineId })
       if (!delivered) throw new RoutineError('E_ROUTINE_WAKE', 'Routine Session could not be woken')
       result = { woke: true, sessionId: live.sessionId }
+      if (routine.captureArtifacts) {
+        await Promise.race([
+          this.deps.orchestrator.whenSessionIdle(live.sessionId),
+          new Promise(resolve => setTimeout(resolve, 5 * 60 * 1000)),
+        ])
+        const artifacts = this.recentArtifacts(bot.id, startedAt - 2_000)
+        if (artifacts.length > 0) {
+          const delivery = await this.deps.imDelivery?.deliverArtifacts(live.sessionId, `例行任务产物：${routine.title}`, `共 ${artifacts.length} 个文件`, artifacts, routine.delivery?.channel)
+          result = { ...(result as Record<string, unknown>), artifacts, delivered: delivery?.delivered ?? false }
+        }
+      }
     } else if (action.kind === 'create_task') {
       if (action.projectId === undefined) throw new RoutineError('E_ROUTINE_PROJECT', 'create_task needs a project')
       const project = this.deps.store.getProject(action.projectId)

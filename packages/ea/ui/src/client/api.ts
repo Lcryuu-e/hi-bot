@@ -13,6 +13,7 @@ import type {
   AuditEvent,
   Bot,
   BotCreate,
+  BotRoutine,
   BotPatch,
   Feedback,
   FeedItem,
@@ -277,9 +278,15 @@ export const botsApi = {
       `/api/bots/${enc(id)}/sessions/new-topic`,
       { fromSessionId },
     ),
+  /** Create a real routine backed by a TriggerService trigger. */
+  createRoutine: (id: string, input: { title: string; type: 'cron' | 'event'; cron?: string; event?: string; prompt?: string }) =>
+    post<BotRoutine>(`/api/bots/${enc(id)}/routines`, input),
   /** Toggle one routine on or off. */
   updateRoutine: (id: string, routineId: string, input: { enabled: boolean }) =>
     patch<Bot>(`/api/bots/${enc(id)}/routines/${enc(routineId)}`, input),
+  /** Delete a routine and its trigger. */
+  deleteRoutine: (id: string, routineId: string) =>
+    del<{ ok: true }>(`/api/bots/${enc(id)}/routines/${enc(routineId)}`),
 }
 
 /* ------------------------------------------------------------------ */

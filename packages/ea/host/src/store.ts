@@ -808,6 +808,19 @@ export class EnterpriseStore {
   }
 
   /**
+   * Remove one trigger.
+   * @param id - trigger identity.
+   * @returns whether a trigger was removed.
+   */
+  deleteTrigger(id: string): boolean {
+    const index = this.triggers.findIndex(trigger => trigger.id === id)
+    if (index < 0) return false
+    this.triggers.splice(index, 1)
+    writeJsonAtomic(this.paths.triggers, this.triggers)
+    return true
+  }
+
+  /**
    * Upsert one trigger with its file identity preserved (config import).
    * @param trigger - complete trigger document from a config bundle.
    * @returns the stored trigger.

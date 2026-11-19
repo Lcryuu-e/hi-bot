@@ -268,15 +268,36 @@ export const ImBindingSchema = z.object({
 })
 export type ImBinding = z.infer<typeof ImBindingSchema>
 
+/** Action a real routine performs when its Trigger fires. */
+export const RoutineActionSchema = z.object({
+  kind: z.enum(['wake_session', 'create_task', 'notify']).default('wake_session'),
+  sessionId: z.string().optional(),
+  projectId: Id.optional(),
+  prompt: z.string().default(''),
+  title: z.string().optional(),
+  brief: z.string().optional(),
+})
+export type RoutineAction = z.infer<typeof RoutineActionSchema>
+
 /** One recurring routine shown on the Bot profile panel. */
 export const BotRoutineSchema = z.object({
   id: Id,
   title: z.string().min(1).max(160),
   /** Trigger line rendered under the title, e.g. "工作日 09:51". */
   schedule: z.string().default(''),
+  type: z.enum(['cron', 'event']).default('cron'),
+  cron: z.string().default(''),
+  event: z.string().default(''),
+  timezone: z.string().default('Asia/Shanghai'),
+  action: RoutineActionSchema.optional(),
+  /** Trigger created by RoutineService; absent on legacy prompt-only rows. */
+  triggerId: z.string().optional(),
   /** Who created it; the panel shows the label verbatim. */
   source: z.enum(['bot', 'admin']).default('bot'),
   enabled: z.boolean().default(true),
+  lastRunAt: IsoDate.optional(),
+  nextRunAt: IsoDate.optional(),
+  lastResult: z.string().optional(),
 })
 export type BotRoutine = z.infer<typeof BotRoutineSchema>
 
@@ -790,7 +811,9 @@ export const TriggerType = z.enum(['cron', 'event', 'webhook', 'manual'])
 export type TriggerType = z.infer<typeof TriggerType>
 
 export const TriggerActionSchema = z.object({
-  kind: z.enum(['create_task', 'wake_bot', 'run_action', 'notify']),
+  kind: z.enum(['create_task', 'wake_bot', 'run_action', 'notify', 'run_routine']),
+  routineId: z.string().optional(),
+  phase: z.enum(['prepare', 'dispatch']).optional(),
   projectId: Id.optional(),
   botId: Id.optional(),
   title: z.string().optional(),
@@ -927,6 +950,10 @@ export const LEAD_ROUTER_TOOLS = [
   'bot_delegation_cancel',
   'delegation_revise',
   'delegation_review',
+  'routine_create',
+  'routine_list',
+  'routine_toggle',
+  'routine_delete',
   'project_memory_read',
   'project_memory_search',
   'project_memory_write',
@@ -1117,6 +1144,10 @@ export const EA_TOOL_NAMES = [
   'bot_delegations',
   'bot_delegation_cancel',
   'delegation_complete',
+  'routine_create',
+  'routine_list',
+  'routine_toggle',
+  'routine_delete',
   'ontology_schema',
   'ontology_search',
   'ontology_get',

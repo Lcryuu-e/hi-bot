@@ -31,6 +31,7 @@ import { BotMemoryService } from './services/bot-memory.ts'
 import { TopicService } from './services/topics.ts'
 import { ProjectProposalService } from './services/project-proposals.ts'
 import { TriggerService } from './services/triggers.ts'
+import { RoutineService } from './services/routines.ts'
 import { RouterService } from './services/router.ts'
 import { DefaultsService } from './services/defaults.ts'
 import { BackupService } from './services/backup.ts'
@@ -271,6 +272,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     },
   })
 
+  let routines: RoutineService | undefined
   triggers = new TriggerService({
     store,
     projects,
@@ -283,9 +285,21 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     get ontology() {
       return ontology
     },
+    runRoutine: async (trigger, phase) => {
+      if (routines === undefined) throw new Error('Routine service is not ready')
+      return routines.execute(trigger, phase)
+    },
     log: (...args) => logger.warn(...args),
   })
   triggers.start()
+  routines = new RoutineService({
+    store,
+    triggers,
+    orchestrator,
+    tasks,
+    conversation,
+    log: (...args) => logger.warn(...args),
+  })
   effect(() => () => triggers?.stop(), 'ea-host: triggers')
 
   const router = new RouterService({
@@ -315,6 +329,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     orchestrator,
     delegations,
     attention,
+    routines,
     audit,
     defaults,
     flows,
@@ -338,6 +353,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     delegations,
     attention,
     topics,
+    routines,
     imBindings,
     imDiscovery,
     listImBots,

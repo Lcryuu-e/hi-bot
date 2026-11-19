@@ -38,9 +38,10 @@ function avatarTone(seed: string): string {
 }
 
 /** One routine row with its enable switch. */
-function RoutineRow({ routine, onToggle, pending }: {
+function RoutineRow({ routine, onToggle, onDelete, pending }: {
   routine: BotRoutine
   onToggle: (next: boolean) => void
+  onDelete: () => void
   pending: boolean
 }): ReactNode {
   return (
@@ -52,6 +53,7 @@ function RoutineRow({ routine, onToggle, pending }: {
       <span className={`ea-bot-routine-source${routine.source === 'admin' ? ' ea-bot-routine-source-admin' : ''}`}>
         {routine.source === 'admin' ? '后台配置' : 'Bot 创建'}
       </span>
+      <button type="button" className="ea-bot-link" onClick={onDelete} disabled={pending}>删除</button>
       <button
         type="button"
         role="switch"
@@ -73,6 +75,8 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
   const [editOpen, setEditOpen] = useState(false)
   const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
+  const [routineForm, setRoutineForm] = useState<{ title: string; type: 'cron' | 'event'; cron: string; event: string; prompt: string } | undefined>(undefined)
+  const [routineSaving, setRoutineSaving] = useState(false)
   const [fileEditor, setFileEditor] = useState<{ file?: BotLibraryFile; group: LibraryGroup } | undefined>(undefined)
   const [fileSaving, setFileSaving] = useState(false)
   const [fileError, setFileError] = useState<string | undefined>(undefined)
@@ -85,6 +89,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
     setFileEditor(undefined)
     setFileError(undefined)
     setFileSaving(false)
+    setRoutineForm(undefined)
   }, [botId])
 
   const grouped = useMemo(() => {
@@ -126,6 +131,31 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
     }).catch((cause: unknown) => {
       setFileError(cause instanceof Error ? cause.message : String(cause))
     }).finally(() => { setFileSaving(false) })
+  }
+
+  const createRoutine = (): void => {
+    if (bot === undefined || routineForm === undefined) return
+    setRoutineSaving(true)
+    setError(undefined)
+    void botsApi.createRoutine(bot.id, {
+      title: routineForm.title,
+      type: routineForm.type,
+      ...(routineForm.type === 'cron' ? { cron: routineForm.cron } : { event: routineForm.event }),
+      ...(routineForm.prompt === '' ? {} : { prompt: routineForm.prompt }),
+    }).then(() => {
+      setRoutineForm(undefined)
+      botRes.refresh()
+    }).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    }).finally(() => setRoutineSaving(false))
+  }
+
+  const deleteRoutine = (routine: BotRoutine): void => {
+    if (bot === undefined) return
+    setPendingRoutine(routine.id)
+    void botsApi.deleteRoutine(bot.id, routine.id).then(() => botRes.refresh()).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    }).finally(() => setPendingRoutine(undefined))
   }
 
   if (bot === undefined) {
@@ -173,8 +203,25 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
           {bot.profile !== '' ? <p className="ea-bot-profile">{bot.profile}</p> : null}
           <div className="ea-bot-section-head">
             <span>例行任务</span>
-            <button type="button" className="ea-bot-link" onClick={() => setTab('library')}>新建</button>
+            <button type="button" className="ea-bot-link" onClick={() => setRoutineForm({ title: '', type: 'cron', cron: '0 8 * * *', event: '', prompt: '' })}>新建</button>
           </div>
+          {routineForm === undefined ? null : (
+            <div className="ea-bot-routine-form">
+              <input className="ea-input" value={routineForm.title} onChange={event => setRoutineForm({ ...routineForm, title: event.target.value })} placeholder="任务标题" />
+              <select className="ea-select" value={routineForm.type} onChange={event => setRoutineForm({ ...routineForm, type: event.target.value as 'cron' | 'event' })}>
+                <option value="cron">定时</option>
+                <option value="event">事件</option>
+              </select>
+              {routineForm.type === 'cron' ? (
+                <input className="ea-input" value={routineForm.cron} onChange={event => setRoutineForm({ ...routineForm, cron: event.target.value })} placeholder="cron，例如 0 8 * * *" />
+              ) : (
+                <input className="ea-input" value={routineForm.event} onChange={event => setRoutineForm({ ...routineForm, event: event.target.value })} placeholder="事件名，例如 report.submitted" />
+              )}
+              <input className="ea-input" value={routineForm.prompt} onChange={event => setRoutineForm({ ...routineForm, prompt: event.target.value })} placeholder="触发指令，可留空" />
+              <button type="button" className="ea-btn ea-btn-primary ea-btn-sm" onClick={createRoutine} disabled={routineSaving || routineForm.title.trim() === ''}>创建</button>
+              <button type="button" className="ea-btn ea-btn-sm" onClick={() => setRoutineForm(undefined)} disabled={routineSaving}>取消</button>
+            </div>
+          )}
           <div className="ea-bot-routines">
             {bot.routines.length === 0 ? <div className="ea-bot-muted">暂无例行任务</div> : null}
             {bot.routines.map(routine => (
@@ -183,6 +230,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
                 routine={routine}
                 pending={pendingRoutine === routine.id}
                 onToggle={(next) => { void toggleRoutine(routine, next) }}
+                onDelete={() => deleteRoutine(routine)}
               />
             ))}
           </div>

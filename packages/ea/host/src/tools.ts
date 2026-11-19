@@ -31,6 +31,7 @@ import { ProjectProposalError, type ProjectProposalService } from './services/pr
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { approvalFloor } from './services/policy.ts'
 import type { DefaultsService } from './services/defaults.ts'
+import type { RoutineService } from './services/routines.ts'
 import type { FlowService } from './services/flows.ts'
 import { buildOrgDirectory } from './services/org-directory.ts'
 
@@ -45,6 +46,7 @@ export interface ToolDeps {
   approvals: ApprovalService
   orchestrator: AgentOrchestrator
   delegations: DelegationsService
+  routines?: RoutineService
   attention?: AttentionService
   botMemory: BotMemoryService
   proposals: ProjectProposalService
@@ -765,6 +767,55 @@ export function registerEaTools(deps: ToolDeps): void {
       role: bot.role,
       model: bot.model,
     })))
+  })
+
+  /* ------------------------------ routines ------------------------------ */
+
+  register('routine_create', '创建一个真实例行任务（cron 或 event）。定时任务到点会唤醒当前 Bot 的个人会话；事件任务按事件名触发。', obj({
+    title: sv('任务标题'),
+    type: sv('cron 或 event，默认 cron'),
+    cron: sv('五段 cron；type=cron 时必填'),
+    event: sv('事件名；type=event 时必填'),
+    prompt: sv('触发时发给 Bot 的指令，可选'),
+  }, ['title']), async (args, exec) => {
+    if (deps.routines === undefined) throw new EaToolError('E_ROUTINE_UNAVAILABLE', 'Routine service is unavailable')
+    const scope = resolveScope(exec, args)
+    if (scope.bot === undefined) throw new EaToolError('E_BOT_REQUIRED', 'A Bot Session is required')
+    if (scope.link?.kind !== 'personal' && scope.link?.kind !== 'lead') {
+      throw new EaToolError('E_ROUTINE_SCOPE', 'Routine creation is only available from a Bot personal Session')
+    }
+    return ok(await deps.routines.create({
+      botId: scope.bot.id,
+      title: String(args.title),
+      type: args.type === 'event' ? 'event' : 'cron',
+      ...(args.cron === undefined ? {} : { cron: String(args.cron) }),
+      ...(args.event === undefined ? {} : { event: String(args.event) }),
+      action: {
+        kind: 'wake_session',
+        sessionId: scope.sessionId,
+        prompt: args.prompt === undefined ? String(args.title) : String(args.prompt),
+      },
+    }))
+  })
+
+  register('routine_list', '列出当前 Bot 的例行任务。', obj({}), async (_args, exec) => {
+    const scope = resolveScope(exec, _args)
+    if (scope.bot === undefined) throw new EaToolError('E_BOT_REQUIRED', 'A Bot Session is required')
+    return ok(deps.routines?.list(scope.bot.id) ?? scope.bot.routines)
+  })
+
+  register('routine_toggle', '开启或关闭一个例行任务，并同步停用它的触发器。', obj({ routineId: sv('例行任务 ID'), enabled: bool('是否启用') }, ['routineId']), async (args, exec) => {
+    if (deps.routines === undefined) throw new EaToolError('E_ROUTINE_UNAVAILABLE', 'Routine service is unavailable')
+    const scope = resolveScope(exec, args)
+    if (scope.bot === undefined) throw new EaToolError('E_BOT_REQUIRED', 'A Bot Session is required')
+    return ok(deps.routines.toggle(scope.bot.id, String(args.routineId), args.enabled === true))
+  })
+
+  register('routine_delete', '删除一个例行任务及其触发器。', obj({ routineId: sv('例行任务 ID') }, ['routineId']), async (args, exec) => {
+    if (deps.routines === undefined) throw new EaToolError('E_ROUTINE_UNAVAILABLE', 'Routine service is unavailable')
+    const scope = resolveScope(exec, args)
+    if (scope.bot === undefined) throw new EaToolError('E_BOT_REQUIRED', 'A Bot Session is required')
+    return ok({ deleted: deps.routines.delete(scope.bot.id, String(args.routineId)) })
   })
 
   /* ---------------------------- delegation ------------------------------ */

@@ -66,6 +66,8 @@ export const botPanelStyles = String.raw`
 .ea-bot-binding-command { display: block; padding: 6px 8px; border-radius: 7px; font-family: var(--dsw-font-mono, monospace); font-size: 11px; overflow-x: auto; background: var(--dsw-alias-bg-layer-1, rgba(0, 0, 0, 0.18)); }
 .ea-bot-binding-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ea-bot-binding-form .ea-input { min-width: 0; flex: 1; }
+.ea-bot-routine-form { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.ea-bot-routine-form .ea-input { flex: 1; min-width: 110px; }
 .ea-bot-routines { display: flex; flex-direction: column; gap: 6px; }
 .ea-bot-routine {
   display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;

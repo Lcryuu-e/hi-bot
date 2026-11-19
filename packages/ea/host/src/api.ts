@@ -39,6 +39,7 @@ import type { DelegationsService } from './services/delegations.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
+import type { RoutineService } from './services/routines.ts'
 import { ImBindingError, type ImBindingService } from './services/im-bindings.ts'
 import type { ImBindingDiscovery } from './services/im-binding-discovery.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
@@ -60,6 +61,7 @@ export interface ApiDeps {
   delegations: DelegationsService
   attention: AttentionService
   topics: TopicService
+  routines: RoutineService
   imBindings: ImBindingService
   imDiscovery: ImBindingDiscovery
   listImBots?: () => Promise<Array<{ botId: string; channel: string }>>
@@ -376,19 +378,31 @@ async function route(
       sendJson(res, 200, { sessionId, created: existing.length === 0 })
       return
     }
+    if (segments.length === 4 && segments[2] && segments[3] === 'routines' && method === 'POST') {
+      const body = await readBody(req)
+      const created = await deps.routines.create({
+        botId: segments[2]!,
+        title: String(body.title ?? ''),
+        type: body.type === 'event' ? 'event' : 'cron',
+        ...(body.cron === undefined ? {} : { cron: String(body.cron) }),
+        ...(body.event === undefined ? {} : { event: String(body.event) }),
+        ...(body.prompt === undefined ? {} : { action: { kind: 'wake_session', prompt: String(body.prompt) } }),
+      })
+      sendJson(res, 201, created)
+      return
+    }
+    if (segments.length === 5 && segments[2] && segments[3] === 'routines' && segments[4] && method === 'DELETE') {
+      deps.routines.delete(segments[2]!, segments[4]!)
+      sendJson(res, 200, { ok: true })
+      return
+    }
     if (segments.length === 5 && segments[2] && segments[3] === 'routines' && segments[4] && method === 'PATCH') {
       const bot = deps.store.getBot(segments[2]!)
       if (!bot) throw new HttpError(404, 'BOT_NOT_FOUND', 'Unknown bot')
       const routineId = segments[4]!
-      const routine = bot.routines.find(item => item.id === routineId)
-      if (!routine) throw new HttpError(404, 'ROUTINE_NOT_FOUND', `Unknown routine: ${routineId}`)
       const body = await readBody(req)
-      const enabled = body.enabled === true
-      const next = deps.store.updateBot(bot.id, {
-        routines: bot.routines.map(item => (item.id === routineId ? { ...item, enabled } : item)),
-      })
-      if (!next) throw new HttpError(500, 'BOT_UPDATE_FAILED', 'Routine update failed')
-      sendJson(res, 200, next)
+      deps.routines.toggle(bot.id, routineId, body.enabled === true)
+      sendJson(res, 200, deps.store.getBot(bot.id))
       return
     }
     if (segments.length === 4 && segments[2] && segments[3] === 'sessions' && method === 'GET') {

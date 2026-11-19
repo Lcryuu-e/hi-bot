@@ -27,6 +27,8 @@ export interface TriggerServiceOptions {
   audit: AuditService
   ontology?: OntologyRuntimeLike
   defaults?: DefaultsService
+  /** RoutineService executes a routine when its Trigger fires. */
+  runRoutine?: (trigger: Trigger, phase: 'prepare' | 'dispatch') => Promise<unknown>
   log?: (...args: unknown[]) => void
 }
 
@@ -190,6 +192,11 @@ export class TriggerService {
       if (!project) throw new Error('Trigger notify needs a project')
       const message = this.deps.conversation.systemEvent(project, action.prompt ?? `[自动化] ${trigger.name}`)
       return { messageId: message.id }
+    }
+    if (action.kind === 'run_routine') {
+      if (this.deps.runRoutine === undefined) throw new Error('Routine runner is not configured')
+      if (action.routineId === undefined) throw new Error('run_routine needs a routineId')
+      return this.deps.runRoutine(trigger, action.phase ?? 'dispatch')
     }
     if (action.kind === 'run_action') {
       if (!this.deps.ontology) throw new Error('Ontology runtime is not loaded')

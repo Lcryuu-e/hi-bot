@@ -26,6 +26,7 @@ interface DshImInfo {
 interface DshImLike {
   describeConversation?: (sessionId: string) => Promise<DshImInfo | null>
   send?: (botId: string, target: string | Record<string, unknown>, text: string, options?: Record<string, unknown>) => Promise<unknown>
+  sendFile?: (botId: string, target: string | Record<string, unknown>, file: { bytes: Buffer; fileName: string }) => Promise<unknown>
 }
 
 interface DingtalkBotConfig {
@@ -106,9 +107,11 @@ export class ImDeliveryService {
         ? await this.deliverDingtalk(info, delegation)
         : info.channel === 'feishu'
           ? await this.deliverFeishu(info, delegation)
-          : info.channel === 'wecom-app' || info.channel === 'wecom'
-            ? await this.deliverWecomApp(info, delegation)
-            : { delivered: false, reason: `unsupported:${info.channel}`, sentFiles: 0 }
+          : info.channel === 'wecom'
+            ? await this.deliverWecomRobot(info, delegation)
+            : info.channel === 'wecom-app'
+              ? await this.deliverWecomApp(info, delegation)
+              : { delivered: false, reason: `unsupported:${info.channel}`, sentFiles: 0 }
       if (result.delivered) this.mark(key)
       return result
     } catch (error) {
@@ -249,6 +252,28 @@ export class ImDeliveryService {
     if (body.errcode !== 0 || body.access_token === undefined) return undefined
     this.wecomToken = { value: body.access_token, expiresAt: Date.now() + Math.max(60, (body.expires_in ?? 7200) - 60) * 1000 }
     return { token: body.access_token, base }
+  }
+
+  private async deliverWecomRobot(info: DshImInfo, delegation: Delegation): Promise<ImDeliveryResult> {
+    const dshIm = this.ctx.get?.('dshIm') as DshImLike | undefined
+    if (dshIm?.send === undefined || dshIm.sendFile === undefined) return { delivered: false, reason: 'wecom-delivery-unavailable', sentFiles: 0 }
+    const chatId = info.chatId ?? (info.conversationKey.includes(':') ? info.conversationKey.split(':').pop() : '')
+    if (chatId === undefined || chatId === '') return { delivered: false, reason: 'wecom-target-unsupported', sentFiles: 0 }
+    const target = { kind: 'user', route: { chatId } }
+    const title = delegation.status === 'review' ? '待验收' : '已完成'
+    const summary = (delegation.summary ?? delegation.brief).replace(/\s+/g, ' ').slice(0, 1200)
+    await dshIm.send(info.botId, target, `[${title}] ${delegation.title}\n${summary}`)
+    let sentFiles = 0
+    for (const artifact of delegation.artifacts) {
+      if (artifact.path === undefined) continue
+      try {
+        await dshIm.sendFile(info.botId, target, { bytes: readFileSync(artifact.path), fileName: basename(artifact.path) })
+        sentFiles += 1
+      } catch (error) {
+        this.log('async WeCom robot artifact send failed', artifact.path, error)
+      }
+    }
+    return { delivered: true, sentFiles }
   }
 
   private async deliverWecomApp(info: DshImInfo, delegation: Delegation): Promise<ImDeliveryResult> {

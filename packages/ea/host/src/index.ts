@@ -21,6 +21,7 @@ import { ProjectConversationService } from './services/conversation.ts'
 import { FeedbackService } from './services/feedback.ts'
 import { AttentionService } from './services/attention.ts'
 import { ImBindingService } from './services/im-bindings.ts'
+import { ImBindingDiscovery } from './services/im-binding-discovery.ts'
 import { WorkspaceService } from './services/workspaces.ts'
 import { AuditService, ProjectMemoryService } from './services/memory.ts'
 import { ProjectService } from './services/projects.ts'
@@ -67,6 +68,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   const store = createStore(dataDir)
   const audit = new AuditService(store)
   const imBindings = new ImBindingService({ store })
+  const imDiscovery = new ImBindingDiscovery()
   const listImBots = async (): Promise<Array<{ botId: string; channel: string }>> => {
     try {
       const service = ctx.get?.('dshIm') as { listBots?: () => Promise<Array<{ botId: string; channel: string }>> } | undefined
@@ -337,6 +339,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     attention,
     topics,
     imBindings,
+    imDiscovery,
     listImBots,
     audit,
     defaults,

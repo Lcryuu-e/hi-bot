@@ -40,6 +40,7 @@ import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
 import { ImBindingError, type ImBindingService } from './services/im-bindings.ts'
+import type { ImBindingDiscovery } from './services/im-binding-discovery.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import type { DefaultsService } from './services/defaults.ts'
 import type { BackupService } from './services/backup.ts'
@@ -60,6 +61,7 @@ export interface ApiDeps {
   attention: AttentionService
   topics: TopicService
   imBindings: ImBindingService
+  imDiscovery: ImBindingDiscovery
   listImBots?: () => Promise<Array<{ botId: string; channel: string }>>
   botMemory: BotMemoryService
   audit: AuditService
@@ -321,6 +323,14 @@ async function route(
       const patch = parse(BotPatchSchema, await readBody(req)) as Record<string, unknown>
       const next = deps.store.updateBot(bot.id, patch as never)
       sendJson(res, 200, next)
+      return
+    }
+    if (segments.length === 4 && segments[2] && segments[3] === 'im-discovered' && method === 'GET') {
+      const existing = deps.store
+        .listSessionLinks()
+        .filter(link => link.kind === 'personal' && link.botId === segments[2])
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+      sendJson(res, 200, { items: existing === undefined ? [] : deps.imDiscovery.discover(existing.sessionId) })
       return
     }
     if (segments.length === 4 && segments[2] && segments[3] === 'im-bindings' && method === 'GET') {

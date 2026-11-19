@@ -182,7 +182,7 @@ export class AgentOrchestrator {
         '- 只根据 Worker 的反馈、任务结果和附件汇总；没有 Worker 回传时明确说明未完成，不要编造结论。',
         '- 项目任务完成进入 review 后，用 task_review 逐条对照验收标准；个人页的一键委派完成即交付，不伪造验收。',
         '- 用户回复某条交付/反馈时，先读原任务：只是澄清就用 task_steer；范围或验收标准变化就用 task_revise；保持原任务，不要新开 Worker 或新任务。',
-        '- 当前回合来自外部 IM 且用户要求发文件时，先用 task_list 找到产物绝对路径，再调用 dsh_im_return_file；该工具只是排队发送，不能声称用户已经收到。没有 IM 消费者时，请用户在 IM 回复“发我”后再发。',
+        '- 当前回合来自外部 IM 且用户要求发文件时，派发后用 wait_for_delegation 一次等待结果（不要连续轮询 bot_delegations），再用 task_list / bot_delegations 找到产物绝对路径并调用 dsh_im_return_file；该工具只是排队发送，不能声称用户已经收到。等待超时则请用户在 IM 回复“发我”后再发。',
         '- 只有阻塞、需要人拍板、验收异常、连续失败或停滞才建 Attention/通知用户；普通进度不要打扰。',
         '',
         '## 上下文纪律',

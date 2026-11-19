@@ -60,6 +60,7 @@ export interface ApiDeps {
   attention: AttentionService
   topics: TopicService
   imBindings: ImBindingService
+  listImBots?: () => Promise<Array<{ botId: string; channel: string }>>
   botMemory: BotMemoryService
   audit: AuditService
   ontology?: OntologyRuntimeLike
@@ -423,6 +424,12 @@ async function route(
       sendJson(res, 200, updated)
       return
     }
+  }
+
+  if (segments[0] === 'api' && segments[1] === 'im-bots' && segments.length === 2 && method === 'GET') {
+    const items = await deps.listImBots?.() ?? []
+    sendJson(res, 200, { items })
+    return
   }
 
   /* IM bindings */

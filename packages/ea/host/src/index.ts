@@ -67,6 +67,15 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   const store = createStore(dataDir)
   const audit = new AuditService(store)
   const imBindings = new ImBindingService({ store })
+  const listImBots = async (): Promise<Array<{ botId: string; channel: string }>> => {
+    try {
+      const service = ctx.get?.('dshIm') as { listBots?: () => Promise<Array<{ botId: string; channel: string }>> } | undefined
+      return await service?.listBots?.() ?? []
+    } catch (error) {
+      logger.warn('list IM bots failed', error)
+      return []
+    }
+  }
   const defaults = new DefaultsService({ store, audit, log: (...args) => logger.warn(...args) })
   const backup = new BackupService({ store, appVersion: version, log: (...args) => logger.warn(...args) })
   const flows = new FlowService({ store, audit, log: (...args) => logger.warn(...args) })
@@ -328,6 +337,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     attention,
     topics,
     imBindings,
+    listImBots,
     audit,
     defaults,
     backup,

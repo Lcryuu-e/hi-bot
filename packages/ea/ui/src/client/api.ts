@@ -242,6 +242,8 @@ export const botsApi = {
   /** List the personal sessions already created for one bot. */
   personalSessions: async (id: string) =>
     normalizeList(await get<BotSessionListResponse>(`/api/bots/${enc(id)}/sessions`)),
+  /** dsh-im bots available to bind (botId + channel). */
+  imBots: async () => normalizeList(await get<{ items: Array<{ botId: string; channel: string }> }>('/api/im-bots')),
   /** All IM bindings, used by the unified Settings › External IM page. */
   imBindingsAll: async () => normalizeList(await get<{ items: ImBinding[] }>('/api/im-bindings')),
   /** IM chats currently bound to this Bot. */

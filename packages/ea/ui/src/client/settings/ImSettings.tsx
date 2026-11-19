@@ -29,6 +29,7 @@ const CHANNEL_LABEL = new Map(CHANNELS.map(item => [item.id, item.label]))
 /** Render the unified External IM settings section. */
 export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }): ReactNode {
   const [bots, setBots] = useState<Bot[]>([])
+  const [imBots, setImBots] = useState<Array<{ botId: string; channel: string }>>([])
   const [bindings, setBindings] = useState<ImBinding[]>([])
   const [commands, setCommands] = useState<Record<string, string>>({})
   const [drafts, setDrafts] = useState<Record<string, { channel: Channel; imBotId: string }>>({})
@@ -44,9 +45,10 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
 
   useEffect(() => {
     let active = true
-    void botsApi.list().then((list) => {
+    void Promise.all([botsApi.list(), botsApi.imBots().catch(() => [])]).then(([list, available]) => {
       if (!active) return
       setBots(list)
+      setImBots(available)
       refreshBindings()
     }).catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : String(cause))
@@ -66,11 +68,19 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
     if (existing !== undefined) return existing
     const bound = new Set(bindings.filter(binding => binding.botId === botId).map(binding => binding.channel))
     const channel = CHANNELS.find(item => !bound.has(item.id))?.id ?? 'feishu'
-    return { channel, imBotId: '' }
+    const first = imBots.find(bot => bot.channel === channel)
+    return { channel, imBotId: first?.botId ?? '' }
   }
 
   const updateDraft = (botId: string, patch: Partial<{ channel: Channel; imBotId: string }>): void => {
-    setDrafts(current => ({ ...current, [botId]: { ...draftFor(botId), ...patch } }))
+    setDrafts(current => {
+      const base = { ...draftFor(botId), ...patch }
+      if (patch.channel !== undefined) {
+        const first = imBots.find(bot => bot.channel === patch.channel)
+        base.imBotId = first?.botId ?? ''
+      }
+      return { ...current, [botId]: base }
+    })
   }
 
   const prepare = (bot: Bot): void => {
@@ -126,8 +136,6 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
     })
   }
 
-  const lead = bots.find(bot => bot.kind === 'lead')
-
   return (
     <div className="ea-settings-page">
       <Section title="Bot IM 绑定">
@@ -176,12 +184,24 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
                           </option>
                         ))}
                       </select>
-                      <input
-                        className="ea-input"
-                        value={draft.imBotId}
-                        onChange={event => updateDraft(bot.id, { imBotId: event.target.value })}
-                        placeholder="dsh-im botId"
-                      />
+                      {imBots.some(item => item.channel === draft.channel) ? (
+                        <select
+                          className="ea-select"
+                          value={draft.imBotId}
+                          onChange={event => updateDraft(bot.id, { imBotId: event.target.value })}
+                        >
+                          {imBots.filter(item => item.channel === draft.channel).map(item => (
+                            <option key={item.botId} value={item.botId}>{item.botId}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          className="ea-input"
+                          value={draft.imBotId}
+                          onChange={event => updateDraft(bot.id, { imBotId: event.target.value })}
+                          placeholder="dsh-im botId"
+                        />
+                      )}
                       <button className="ea-btn ea-btn-primary ea-btn-sm" onClick={() => create(bot)} disabled={pending === bot.id || draft.imBotId.trim() === ''}>
                         登记
                       </button>
@@ -192,7 +212,10 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
             )
           })}
         </div>
-        {lead === undefined ? null : <p className="ea-role">当前主 Bot：{lead.name}。项目 lead 绑定后续可在项目设置中选择。</p>}
+        <p className="ea-role">
+          绑定登记会优先从 dsh-im 已接入机器人中选择 botId，不需要手填。
+          {imBots.length === 0 ? ' 当前未读到 dsh-im 机器人列表；请先在下方渠道面板接入机器人。' : ''}
+        </p>
         {message === undefined ? null : <p className="ea-role">{message}</p>}
         {error === undefined ? null : <p className="ea-im-error">{error}</p>}
       </Section>

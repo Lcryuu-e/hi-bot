@@ -52,14 +52,17 @@ export class ImBindingService {
     if (link.kind !== 'personal') throw new ImBindingError('E_PERSONAL_SCOPE', 'Personal IM can only bind a personal Session')
   }
 
-  private duplicate(input: Pick<ImBinding, 'channel' | 'imBotId' | 'conversationKey'>, exceptId?: string): boolean {
-    if (input.conversationKey === undefined || input.conversationKey === '') return false
-    return this.store.listImBindings().some(binding =>
-      binding.id !== exceptId
-      && binding.channel === input.channel
-      && binding.imBotId === input.imBotId
-      && binding.conversationKey === input.conversationKey,
-    )
+  private duplicate(botId: string, channel: ImBinding['channel'], conversationKey?: string, exceptId?: string): boolean {
+    return this.store.listImBindings().some(binding => {
+      if (binding.id === exceptId) return false
+      // One EA Bot may bind at most one IM chat per channel. A different Bot
+      // can still use the same channel, and different channels stay separate.
+      if (binding.botId === botId && binding.channel === channel) return true
+      return conversationKey !== undefined
+        && conversationKey !== ''
+        && binding.channel === channel
+        && binding.conversationKey === conversationKey
+    })
   }
 
   /**
@@ -70,8 +73,8 @@ export class ImBindingService {
   create(input: ImBindingCreate): ImBinding {
     const scope = input.scope ?? 'personal'
     this.validate(input.botId, input.sessionId, scope)
-    if (this.duplicate({ channel: input.channel, imBotId: input.imBotId, conversationKey: input.conversationKey })) {
-      throw new ImBindingError('E_BINDING_EXISTS', 'This IM chat is already bound')
+    if (this.duplicate(input.botId, input.channel, input.conversationKey)) {
+      throw new ImBindingError('E_BINDING_EXISTS', 'This Bot already has a binding for this channel')
     }
     const now = nowIso()
     return this.store.setImBinding(ImBindingSchema.parse({
@@ -119,7 +122,9 @@ export class ImBindingService {
       sessionId: nextSession,
       updatedAt: nowIso(),
     }
-    if (this.duplicate(next, id)) throw new ImBindingError('E_BINDING_EXISTS', 'This IM chat is already bound')
+    if (this.duplicate(current.botId, next.channel, next.conversationKey, id)) {
+      throw new ImBindingError('E_BINDING_EXISTS', 'This Bot already has a binding for this channel')
+    }
     return this.store.setImBinding(next)
   }
 

@@ -515,6 +515,21 @@ export const styles = String.raw`
 .ea-im-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .ea-im-error { color: var(--dsw-alias-state-error-primary, #ff6b6b); font-size: 12px; margin: 0; }
 .ea-im-embedded { min-height: 320px; }
+.ea-im-bot-list { display: flex; flex-direction: column; gap: 10px; }
+.ea-im-bot-row {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  border-radius: 10px; background: var(--dsw-alias-bg-l2, rgba(127, 137, 150, 0.08));
+}
+.ea-im-bot-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.ea-im-binding-list { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.5px; }
+.ea-im-binding-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px; border-radius: 7px;
+  background: var(--dsw-alias-bg-l1, rgba(0, 0, 0, 0.18));
+}
+.ea-im-binding-chip code { font-size: 10.5px; color: var(--dsw-alias-label-secondary, #a6adb8); }
+.ea-im-bot-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ea-im-bot-actions .ea-input { flex: 1; min-width: 160px; }
+.ea-im-bot-actions .ea-im-command { flex-basis: 100%; }
 .ea-im-missing { display: flex; flex-direction: column; gap: 8px; }
 
 /* Product channel surface: only WeChat, Feishu, DingTalk and WeCom are offered.

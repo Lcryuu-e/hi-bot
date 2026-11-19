@@ -46,11 +46,13 @@ describe('ImBindingService', () => {
     expect(() => service.create({ botId: lead.id, channel: 'feishu', imBotId: 'im-task', sessionId: 'session-worker-task', scope: 'project' })).toThrow(ImBindingError)
   })
 
-  it('rejects duplicate conversations but allows multiple bots in one channel', () => {
-    const { worker, service } = setup()
+  it('allows one binding per channel per Bot, but different Bots may share a channel', () => {
+    const { lead, worker, service } = setup()
     service.create({ botId: worker.id, channel: 'feishu', imBotId: 'im-a', conversationKey: 'p2p:one', sessionId: 'session-worker-personal', scope: 'personal' })
-    expect(() => service.create({ botId: worker.id, channel: 'feishu', imBotId: 'im-a', conversationKey: 'p2p:one', sessionId: 'session-worker-personal', scope: 'personal' })).toThrow(/already/)
-    const second = service.create({ botId: worker.id, channel: 'feishu', imBotId: 'im-b', conversationKey: 'p2p:one', sessionId: 'session-worker-personal', scope: 'personal' })
-    expect(second.imBotId).toBe('im-b')
+    expect(() => service.create({ botId: worker.id, channel: 'feishu', imBotId: 'im-b', conversationKey: 'p2p:two', sessionId: 'session-worker-personal', scope: 'personal' })).toThrow(/already/)
+    const dingtalk = service.create({ botId: worker.id, channel: 'dingtalk', imBotId: 'im-a', conversationKey: 'p2p:one', sessionId: 'session-worker-personal', scope: 'personal' })
+    expect(dingtalk.channel).toBe('dingtalk')
+    const leadBinding = service.create({ botId: lead.id, channel: 'feishu', imBotId: 'im-c', conversationKey: 'p2p:three', sessionId: 'session-lead', scope: 'project' })
+    expect(leadBinding.botId).toBe(lead.id)
   })
 })

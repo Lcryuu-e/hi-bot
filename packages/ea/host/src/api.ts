@@ -426,6 +426,10 @@ async function route(
   }
 
   /* IM bindings */
+  if (segments[0] === 'api' && segments[1] === 'im-bindings' && segments.length === 2 && method === 'GET') {
+    sendJson(res, 200, { items: deps.store.listImBindings() })
+    return
+  }
   if (segments[0] === 'api' && segments[1] === 'im-bindings' && segments[2] !== undefined) {
     if (segments.length === 3 && method === 'PATCH') {
       const body = await readBody(req)

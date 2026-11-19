@@ -6,7 +6,7 @@
  * library files through the Bot PATCH route.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Bot, BotLibraryFile, BotRoutine, ImBinding } from '@ea/shared'
+import type { Bot, BotLibraryFile, BotRoutine } from '@ea/shared'
 import { botsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
 import { CloseIcon, EditIcon } from '../icons.tsx'
@@ -73,16 +73,11 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
   const [editOpen, setEditOpen] = useState(false)
   const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
-  const [bindingSessionId, setBindingSessionId] = useState<string | undefined>(undefined)
-  const [bindingChannel, setBindingChannel] = useState<'feishu' | 'dingtalk' | 'wecom' | 'weixin'>('feishu')
-  const [bindingBotId, setBindingBotId] = useState('')
-  const [bindingPending, setBindingPending] = useState(false)
   const [fileEditor, setFileEditor] = useState<{ file?: BotLibraryFile; group: LibraryGroup } | undefined>(undefined)
   const [fileSaving, setFileSaving] = useState(false)
   const [fileError, setFileError] = useState<string | undefined>(undefined)
   const botRes = useApiData<Bot>(`ea:bot:${botId}`, () => botsApi.get(botId), { cacheMs: 4_000, pollMs: 10_000 })
   const memoryRes = useApiData(`ea:bot-memory:${botId}`, () => botsApi.memory(botId), { cacheMs: 6_000, pollMs: 20_000 })
-  const bindingsRes = useApiData<ImBinding[]>(`ea:bot-bindings:${botId}`, () => botsApi.imBindings(botId), { cacheMs: 4_000, pollMs: 15_000 })
   const memory = memoryRes.data
   const bot = botRes.data
 
@@ -90,8 +85,6 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
     setFileEditor(undefined)
     setFileError(undefined)
     setFileSaving(false)
-    setBindingSessionId(undefined)
-    setBindingBotId('')
   }, [botId])
 
   const grouped = useMemo(() => {
@@ -133,44 +126,6 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
     }).catch((cause: unknown) => {
       setFileError(cause instanceof Error ? cause.message : String(cause))
     }).finally(() => { setFileSaving(false) })
-  }
-
-  const prepareBinding = (): void => {
-    if (bot === undefined) return
-    setBindingPending(true)
-    setError(undefined)
-    void botsApi.openPersonalSession(bot.id).then((value) => {
-      setBindingSessionId(value.sessionId)
-    }).catch((cause: unknown) => {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    }).finally(() => setBindingPending(false))
-  }
-
-  const createBinding = (): void => {
-    if (bot === undefined || bindingSessionId === undefined || bindingBotId.trim() === '') return
-    setBindingPending(true)
-    setError(undefined)
-    void botsApi.createImBinding(bot.id, {
-      botId: bot.id,
-      channel: bindingChannel,
-      imBotId: bindingBotId.trim(),
-      sessionId: bindingSessionId,
-      direction: 'both',
-      scope: 'personal',
-      enabled: true,
-    }).then(() => {
-      setBindingBotId('')
-      bindingsRes.refresh()
-    }).catch((cause: unknown) => {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    }).finally(() => setBindingPending(false))
-  }
-
-  const removeBinding = (binding: ImBinding): void => {
-    setBindingPending(true)
-    void botsApi.removeImBinding(binding.id).then(() => bindingsRes.refresh()).catch((cause: unknown) => {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    }).finally(() => setBindingPending(false))
   }
 
   if (bot === undefined) {
@@ -216,41 +171,6 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
       {tab === 'detail' ? (
         <div className="ea-bot-detail">
           {bot.profile !== '' ? <p className="ea-bot-profile">{bot.profile}</p> : null}
-          <div className="ea-bot-section-head">
-            <span>IM 绑定</span>
-            <button type="button" className="ea-bot-link" onClick={prepareBinding} disabled={bindingPending}>
-              {bindingSessionId === undefined ? '生成绑定命令' : '重新生成'}
-            </button>
-          </div>
-          <div className="ea-bot-bindings">
-            {(bindingsRes.data ?? []).length === 0 ? <div className="ea-bot-muted">暂无 IM 绑定</div> : null}
-            {(bindingsRes.data ?? []).map(binding => (
-              <div className="ea-bot-binding" key={binding.id}>
-                <span className="ea-bot-binding-main">
-                  <strong>{binding.channel}</strong>
-                  <span>{binding.imBotId}</span>
-                  <span className="ea-bot-muted">{binding.scope === 'project' ? '项目 lead' : '个人会话'}</span>
-                </span>
-                <button type="button" className="ea-bot-link" onClick={() => removeBinding(binding)} disabled={bindingPending}>解绑</button>
-              </div>
-            ))}
-            {bindingSessionId === undefined ? null : (
-              <>
-                <code className="ea-bot-binding-command">/session {bindingSessionId}</code>
-                <div className="ea-bot-binding-form">
-                  <select className="ea-select" value={bindingChannel} onChange={event => setBindingChannel(event.target.value as typeof bindingChannel)}>
-                    <option value="feishu">飞书</option>
-                    <option value="dingtalk">钉钉</option>
-                    <option value="wecom">企业微信机器人</option>
-                    <option value="weixin">微信</option>
-                  </select>
-                  <input className="ea-input" value={bindingBotId} onChange={event => setBindingBotId(event.target.value)} placeholder="dsh-im botId" />
-                  <button type="button" className="ea-btn ea-btn-sm" onClick={createBinding} disabled={bindingPending || bindingBotId.trim() === ''}>登记绑定</button>
-                </div>
-                <p className="ea-bot-footnote">先把上面的命令发到对应 IM 私聊，再登记该 dsh-im botId。Worker 只能绑定个人会话。</p>
-              </>
-            )}
-          </div>
           <div className="ea-bot-section-head">
             <span>例行任务</span>
             <button type="button" className="ea-bot-link" onClick={() => setTab('library')}>新建</button>

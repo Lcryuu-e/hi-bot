@@ -907,7 +907,6 @@ export const LEAD_ROUTER_TOOLS = [
   'bot_delegations',
   'bot_delegation_cancel',
   'delegation_revise',
-  'wait_for_delegation',
   'delegation_review',
   'project_memory_read',
   'project_memory_search',

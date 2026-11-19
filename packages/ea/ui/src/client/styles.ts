@@ -517,6 +517,21 @@ export const styles = String.raw`
 .ea-im-embedded { min-height: 320px; }
 .ea-im-missing { display: flex; flex-direction: column; gap: 8px; }
 
+/* Product channel surface: only WeChat, Feishu, DingTalk and WeCom are offered.
+   dsh-im still ships its other channel adapters, but they are not product
+   choices and must not appear in either Settings or the plugin panel. */
+#dim-tab-qq,
+#dim-tab-slack,
+#dim-tab-telegram,
+#dim-tab-discord,
+#dim-tab-whatsapp,
+#dim-tab-imessage,
+#dim-tab-email,
+#dim-tab-matrix,
+#dim-tab-office {
+  display: none !important;
+}
+
 
 /* Organization graph (ontology data tab) */
 .ea-org { display: flex; flex-direction: column; gap: 10px; }

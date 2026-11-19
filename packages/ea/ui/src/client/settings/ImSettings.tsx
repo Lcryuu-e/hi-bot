@@ -105,6 +105,7 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
       </Section>
 
       <Section title="渠道与机器人">
+        <p className="ea-role">当前产品仅开放：微信、飞书、钉钉、企业微信（含企业微信应用）。其他渠道不在此产品面暴露。</p>
         {im === undefined ? (
           <div className="ea-im-missing">
             <p className="ea-role">

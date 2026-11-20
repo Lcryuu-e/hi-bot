@@ -48,6 +48,7 @@ import {
 } from './project/ProjectSessionHeader.tsx'
 import { ApprovalsPanel } from './pages/approvals.tsx'
 import { AttentionInboxPanel } from './pages/attention-inbox.tsx'
+import { TaskView } from './pages/task-view.tsx'
 import { BoardPanel } from './pages/board.tsx'
 import { OntologySettings } from './settings/OntologySettings.tsx'
 import { DataPanel } from './settings/DataPanel.tsx'
@@ -517,6 +518,20 @@ function installSettings(ctx: ClientContext): void {
     if (timer === undefined) timer = setInterval(hide, 250)
     return () => { if (timer !== undefined) clearInterval(timer) }
   }, 'ea-ui: hide duplicate IM settings')
+  ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
+    name: 'conversation.view',
+    id: 'ea-tasks',
+    order: 10,
+    label: () => '任务视图',
+  }, (() => <TaskView onOpenSession={sessionId => { openSession(ctx, sessionId) }} />) as never)), 'ea-ui: task view')
+
+  ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
+    name: 'conversation.view',
+    id: 'ea-todo',
+    order: 20,
+    label: () => '待办',
+  }, (() => <AttentionInboxPanel />) as never)), 'ea-ui: todo view')
+
   ctx.effect(() => ctx.slots.inject('settings.general.item', () => ctx.slots.register(
     { name: 'settings.general.item', id: 'ea-defaults', order: 60 },
     GeneralDefaults as never,

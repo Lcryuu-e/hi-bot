@@ -291,6 +291,7 @@ export const ResultEnvelopeSchema = z.object({
   id: Id,
   source: z.enum(['delegation', 'task']),
   sourceId: z.string().min(1),
+  audience: z.enum(['user', 'internal']).optional(),
   parentSessionId: z.string().optional(),
   executionSessionId: z.string().optional(),
   botId: Id,

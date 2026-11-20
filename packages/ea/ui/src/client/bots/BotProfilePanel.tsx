@@ -6,8 +6,8 @@
  * library files through the Bot PATCH route.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Bot, BotLibraryFile, BotRoutine, ResultEnvelope } from '@ea/shared'
-import { botsApi, resultsApi } from '../api.ts'
+import type { Bot, BotLibraryFile, BotRoutine } from '@ea/shared'
+import { botsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
 import { CloseIcon, EditIcon } from '../icons.tsx'
 import { invalidate, useApiData } from '../data.ts'
@@ -35,10 +35,6 @@ function avatarTone(seed: string): string {
   let hash = 0
   for (const char of seed) hash = (hash * 31 + char.codePointAt(0)!) % 997
   return tones[hash % tones.length] as string
-}
-
-function initials(name: string): string {
-  return name.trim().slice(0, 1) || '?'
 }
 
 /** One routine row with its enable switch. */
@@ -75,7 +71,7 @@ function RoutineRow({ routine, onToggle, onDelete, pending }: {
 
 /** The two-tab Bot profile body. */
 export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): ReactNode {
-  const [tab, setTab] = useState<'detail' | 'results' | 'library'>('detail')
+  const [tab, setTab] = useState<'detail' | 'library'>('detail')
   const [editOpen, setEditOpen] = useState(false)
   const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -86,8 +82,6 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
   const [fileError, setFileError] = useState<string | undefined>(undefined)
   const botRes = useApiData<Bot>(`ea:bot:${botId}`, () => botsApi.get(botId), { cacheMs: 4_000, pollMs: 10_000 })
   const memoryRes = useApiData(`ea:bot-memory:${botId}`, () => botsApi.memory(botId), { cacheMs: 6_000, pollMs: 20_000 })
-  const resultsKey = botRes.data?.kind === 'worker' ? `ea:results:bot:${botId}` : 'ea:results:all'
-  const resultsRes = useApiData<ResultEnvelope[]>(resultsKey, () => resultsApi.list(botRes.data?.kind === 'worker' ? { botId } : undefined), { cacheMs: 3_000, pollMs: 10_000 })
   const memory = memoryRes.data
   const bot = botRes.data
 
@@ -200,53 +194,14 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
         onSave={saveFile}
       />
 
-      <div className="ea-bot-tabs ea-bot-tabs-three" role="tablist">
+      <div className="ea-bot-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'detail'} className={`ea-bot-tab${tab === 'detail' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('detail')}>详情</button>
-        <button type="button" role="tab" aria-selected={tab === 'results'} className={`ea-bot-tab${tab === 'results' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('results')}>{bot.kind === 'lead' ? '结果' : '任务'}</button>
         <button type="button" role="tab" aria-selected={tab === 'library'} className={`ea-bot-tab${tab === 'library' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('library')}>资料库</button>
       </div>
 
       {error !== undefined ? <div className="ea-bot-error">{error}</div> : null}
 
-      {tab === 'results' ? (
-        <div className="ea-bot-results">
-          {(resultsRes.data ?? []).length === 0 ? <div className="ea-bot-muted">还没有并行任务结果</div> : null}
-          {(resultsRes.data ?? [])
-            .slice()
-            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-            .map(item => {
-              const workerName = item.botName ?? item.botId
-              const tone = avatarTone(workerName)
-              const statusClass = 'ea-bot-result-status' + (item.status === 'done' ? ' is-done' : item.status === 'failed' ? ' is-failed' : item.status === 'review' ? ' is-review' : '')
-              return (
-                <div className="ea-bot-result" key={item.id}>
-                  <span className="ea-bot-result-avatar" style={{ background: tone }} aria-hidden="true">{initials(workerName)}</span>
-                  <div className="ea-bot-result-main">
-                    <div className="ea-bot-result-head">
-                      <strong title={item.title}>{item.title}</strong>
-                      <span className={statusClass}>
-                        {item.status === 'running' ? '运行中' : item.status === 'review' ? '待验收' : item.status === 'done' ? '已完成' : item.status === 'failed' ? '失败' : '已取消'}
-                      </span>
-                    </div>
-                    <div className="ea-bot-result-meta">{item.source === 'task' ? '项目任务' : '委派'} · {workerName} · {new Date(item.updatedAt).toLocaleString('zh-CN')}</div>
-                    {item.summary === undefined || item.summary === '' ? null : <p className="ea-bot-result-summary">{item.summary}</p>}
-                    {item.artifacts.length === 0 ? null : (
-                      <div className="ea-bot-result-files">
-                        {item.artifacts.slice(0, 4).map(artifact => (
-                          <span className="ea-bot-result-file" key={artifact.path ?? artifact.name}>
-                            <span aria-hidden="true">▤</span>{artifact.name}
-                          </span>
-                        ))}
-                        {item.artifacts.length > 4 ? <span className="ea-bot-muted">+{item.artifacts.length - 4}</span> : null}
-                      </div>
-                    )}
-                    {item.error === undefined ? null : <div className="ea-bot-error">{item.error}</div>}
-                  </div>
-                </div>
-              )
-            })}
-        </div>
-      ) : null}
+
 
       {tab === 'detail' ? (
         <div className="ea-bot-detail">

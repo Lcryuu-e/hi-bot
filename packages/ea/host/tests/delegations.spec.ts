@@ -122,7 +122,7 @@ describe('delegation service', () => {
     const store = tempStore()
     const { orchestrator, rec } = recorder()
     let deliveredId = ''
-    const imDelivery = { deliverDelegation: async (delegation: { id: string }) => { deliveredId = delegation.id; return { delivered: true } } }
+    const imDelivery = { deliverDelegation: async (delegation: { id: string }) => { deliveredId = delegation.id; return { delivered: false } } }
     const service = new DelegationsService({ store, orchestrator, imDelivery })
     const parentSessionId = parent(store)
     const { childSessionId, delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '查资料', brief: '查 X' })
@@ -136,6 +136,7 @@ describe('delegation service', () => {
     const delivered = rec.handoffs.find(item => item.payload.kind === 'delivered')
     expect(delivered?.payload.summary).toBe('结论是 Y')
     expect(delivered?.payload.artifacts?.[0]?.name).toBe('report.md')
+    await new Promise(resolve => setTimeout(resolve, 3_200))
     expect(rec.messages.some(item => item.sourceKind === 'ea-delegation-result' && item.sessionId === parentSessionId)).toBe(true)
     expect(store.getDelegation(delegationId)?.status).toBe('done')
     await new Promise(resolve => setTimeout(resolve, 0))

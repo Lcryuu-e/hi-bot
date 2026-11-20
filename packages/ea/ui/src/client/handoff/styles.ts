@@ -38,7 +38,10 @@ export const handoffStyles = String.raw`
 .ea-handoff-mention:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-3, #e8ebef); }
 .ea-handoff-mention:focus-visible { outline: 2px solid var(--dsw-alias-accent, #3d8bff); outline-offset: 2px; }
 .ea-handoff-mention:disabled { cursor: default; }
-.ea-handoff-summary { margin: 0; font-size: 13.5px; line-height: 1.7; }
+.ea-handoff-summary {
+  margin: 0; font-size: 13.5px; line-height: 1.7;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+}
 .ea-handoff-artifacts { display: flex; flex-direction: column; gap: 6px; }
 .ea-handoff-file {
   display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;

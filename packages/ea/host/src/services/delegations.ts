@@ -474,10 +474,13 @@ export class DelegationsService {
       : `[子 Bot 未完成：${delegation.title}]\n${summary}`
     const reviewNotice = '[子 Bot 已交付待验收：' + delegation.title + ']\n' + summary + '\n请用 delegation_review 验收。'
     try {
+      // Terminal results are rendered by the handoff card. Injecting them
+      // without waking the Router keeps the compact result card as the last
+      // visible item and avoids a second long model-written summary.
       const delivered = this.orchestrator.deliverSessionMessage(delegation.parentSessionId, delegation.status === 'review' ? reviewNotice : notice, 'ea-delegation-result', {
         delegationId: delegation.id,
         childSessionId: delegation.childSessionId,
-      }, true)
+      }, false)
       if (!delivered) this.log('delegation result not delivered', delegation.id)
     } catch (error) {
       this.log('delegation result delivery failed', delegation.id, error)

@@ -49,7 +49,7 @@ export interface DelegationsOptions {
   maxActivePerParent?: number | (() => number)
   attention?: AttentionService
   workspace?: WorkspaceService
-  imDelivery?: { deliverDelegation: (delegation: Delegation) => Promise<unknown> }
+  imDelivery?: { deliverDelegation: (delegation: Delegation) => Promise<{ delivered: boolean }> }
   log?: (...args: unknown[]) => void
 }
 
@@ -223,7 +223,9 @@ export class DelegationsService {
     this.bump(delegation.id)
     await this.publishResult(updated ?? delegation, status === 'done' ? 'done' : 'failed', completion.summary, completion.artifacts)
     if (updated !== undefined && this.imDelivery !== undefined) {
-      void this.imDelivery.deliverDelegation(updated).catch((error: unknown) => {
+      void this.imDelivery.deliverDelegation(updated).then(result => {
+        if (result.delivered) this.store.markResultReported(`deleg:${updated.id}`, 'im')
+      }).catch((error: unknown) => {
         this.log('async IM delivery failed', updated.id, error)
       })
     }
@@ -476,7 +478,7 @@ export class DelegationsService {
       artifacts: [...(artifacts ?? [])],
     })
     const notice = status === 'done'
-      ? `[子 Bot 完成：${delegation.title}]\n${summary}\n产物：${(artifacts ?? []).map(item => item.path ?? item.name).join('、') || '无'}\n先调用 management_snapshot 查看任务、结果信号、限制、风险和 Worker 负载，再自行判断：接受、返工、派验证、拆任务或升级。低风险简单结果可以直接接受；需要时用 record_management_decision 记录判断。最后给用户简洁结果。`
+      ? `[子 Bot 完成：${delegation.title}]\n${summary}\n产物：${(artifacts ?? []).map(item => item.path ?? item.name).join('、') || '无'}\n先调用 management_snapshot 查看任务、结果信号、限制、风险和 Worker 负载，再自行判断：接受、返工、派验证、拆任务或升级。低风险简单结果可以直接接受；需要时用 record_management_decision 记录判断。决定告知用户后，用 mark_results_reported 标记已汇报。最后给用户简洁结果。`
       : `[子 Bot 未完成：${delegation.title}]\n${summary}\n先调用 management_snapshot 查看上下文，再判断是返工、换人、补验证还是升级；不要只转述错误。`
     const reviewNotice = '[子 Bot 已交付待验收：' + delegation.title + ']\n' + summary + '\n请用 delegation_review 验收。'
     try {

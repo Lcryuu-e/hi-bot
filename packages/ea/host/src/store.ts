@@ -22,6 +22,7 @@ import {
   ApprovalSchema,
   ImBindingSchema,
   ManagementDecisionSchema,
+  ReportStateSchema,
   TriggerSchema,
   WorkspaceDefaultsSchema,
   BusinessFlowSchema,
@@ -33,6 +34,7 @@ import {
   type Bot,
   type ImBinding,
   type ManagementDecision,
+  type ReportState,
   type Delegation,
   type Feedback,
   type MemoryEntry,
@@ -57,6 +59,7 @@ export interface EnterprisePaths {
   attention: string
   imBindings: string
   managementDecisions: string
+  reportStates: string
   triggers: string
   audit: string
   sessions: string
@@ -113,6 +116,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     attention: join(root, 'attention.jsonl'),
     imBindings: join(root, 'im-bindings.json'),
     managementDecisions: join(root, 'management-decisions.jsonl'),
+    reportStates: join(root, 'report-states.jsonl'),
     triggers: join(root, 'triggers.json'),
     audit: join(root, 'audit.jsonl'),
     sessions: join(root, 'sessions.json'),
@@ -313,6 +317,7 @@ export class EnterpriseStore {
   private attentions = new Map<string, Attention>()
   private imBindings = new Map<string, ImBinding>()
   private managementDecisions: ManagementDecision[] = []
+  private reportStates = new Map<string, ReportState>()
   private initialized = false
 
   constructor(root = defaultDataDir()) {
@@ -396,6 +401,9 @@ export class EnterpriseStore {
     }
     this.managementDecisions = readJsonl<ManagementDecision>(this.paths.managementDecisions)
       .map(item => ManagementDecisionSchema.parse(item))
+    for (const state of readJsonl<ReportState>(this.paths.reportStates)) {
+      this.reportStates.set(state.resultId, ReportStateSchema.parse(state))
+    }
     this.initialized = true
   }
 
@@ -1020,6 +1028,37 @@ export class EnterpriseStore {
   listManagementDecisions(limit = 20): ManagementDecision[] {
     this.init()
     return [...this.managementDecisions].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit)
+  }
+
+  /**
+   * Mark one result as communicated to the user.
+   * @param resultId - ResultEnvelope id.
+   * @param channel - chat or IM channel.
+   * @param note - optional report summary.
+   * @returns the stored state.
+   */
+  markResultReported(resultId: string, channel = 'chat', note?: string): ReportState {
+    this.init()
+    const state = ReportStateSchema.parse({
+      id: makeId('report'),
+      resultId,
+      reportedAt: nowIso(),
+      channel,
+      ...(note === undefined ? {} : { note }),
+    })
+    this.reportStates.set(resultId, state)
+    appendJsonl(this.paths.reportStates, state)
+    return state
+  }
+
+  /**
+   * Whether a result has already been communicated.
+   * @param resultId - ResultEnvelope id.
+   * @returns whether it was reported.
+   */
+  isResultReported(resultId: string): boolean {
+    this.init()
+    return this.reportStates.has(resultId)
   }
 
   /* ------------------------------------------------------------------ */

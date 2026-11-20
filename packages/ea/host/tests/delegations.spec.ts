@@ -122,7 +122,7 @@ describe('delegation service', () => {
     const store = tempStore()
     const { orchestrator, rec } = recorder()
     let deliveredId = ''
-    const imDelivery = { deliverDelegation: async (delegation: { id: string }) => { deliveredId = delegation.id } }
+    const imDelivery = { deliverDelegation: async (delegation: { id: string }) => { deliveredId = delegation.id; return { delivered: true } } }
     const service = new DelegationsService({ store, orchestrator, imDelivery })
     const parentSessionId = parent(store)
     const { childSessionId, delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '查资料', brief: '查 X' })

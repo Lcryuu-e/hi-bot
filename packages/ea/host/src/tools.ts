@@ -870,6 +870,8 @@ export function registerEaTools(deps: ToolDeps): void {
       dependsOn: task.dependsOn,
       result: task.result?.summary,
       artifacts: task.result?.artifacts ?? [],
+      resultId: `task:${task.id}`,
+      reported: store.isResultReported(`task:${task.id}`),
       updatedAt: task.updatedAt,
     }))).slice(0, 80)
     const delegations = store.listDelegations()
@@ -889,6 +891,8 @@ export function registerEaTools(deps: ToolDeps): void {
         limitations: item.limitations,
         artifacts: item.artifacts,
         error: item.error,
+        resultId: `deleg:${item.id}`,
+        reported: store.isResultReported(`deleg:${item.id}`),
         updatedAt: item.updatedAt,
       }))
     const activeByBot = new Map<string, number>()
@@ -921,6 +925,11 @@ export function registerEaTools(deps: ToolDeps): void {
         ...delegations.filter(item => item.confidence === 'low')
           .map(item => ({ level: 'medium', kind: 'low-confidence', id: item.id, message: `Worker 自评低置信：${item.title}` })),
       ].slice(0, 20),
+      reporting: deps.defaults?.get().reporting,
+      unreported: [
+        ...delegations.filter(item => !item.reported).map(item => ({ resultId: item.resultId, title: item.title, status: item.status, confidence: item.confidence, updatedAt: item.updatedAt })),
+        ...tasks.filter(item => !item.reported).map(item => ({ resultId: item.resultId, title: item.title, status: item.status, updatedAt: item.updatedAt })),
+      ].slice(0, 50),
       decisions: store.listManagementDecisions(10),
     })
   })
@@ -942,6 +951,17 @@ export function registerEaTools(deps: ToolDeps): void {
       ...(args.nextStep === undefined ? {} : { nextStep: String(args.nextStep) }),
       createdAt: nowIso(),
     }))
+  })
+
+  register('mark_results_reported', '把已经告知用户的结果标记为已汇报，避免管理快照里重复出现。', obj({
+    resultIds: arr('已汇报的结果 ID（ResultEnvelope id）'),
+    channel: sv('chat / feishu / dingtalk / wecom，可选'),
+    note: sv('可选：本次汇报摘要'),
+  }, ['resultIds']), async (args, exec) => {
+    const scope = resolveScope(exec, args)
+    requireLead(scope)
+    const ids = Array.isArray(args.resultIds) ? args.resultIds.map(String) : []
+    return ok({ marked: ids.map(id => store.markResultReported(id, String(args.channel ?? 'chat'), args.note === undefined ? undefined : String(args.note)).resultId) })
   })
 
   register('request_verification', '把结果交给独立 Worker 做验证/体验/产品复核；只返回验证结论与证据，不修改原产物。主 Bot 仍自己决定下一步。', obj({

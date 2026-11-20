@@ -249,6 +249,31 @@ export type ToolPolicy = z.infer<typeof ToolPolicy>
 export const ApprovalPolicy = z.enum(['inherit', 'strict', 'auto'])
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
+/** How proactively the lead may report task outcomes to the user. */
+export const ReportingPolicySchema = z.object({
+  mode: z.enum(['quiet', 'milestones', 'verbose']).default('milestones'),
+  /** Coalesce low-priority outcomes inside this window. */
+  batchWindowMinutes: z.number().int().positive().max(1440).default(15),
+  /** Local quiet hours; decisions and failures may still be reported. */
+  quietHours: z.object({
+    start: z.string().default('22:00'),
+    end: z.string().default('08:00'),
+  }).default({ start: '22:00', end: '08:00' }),
+  /** Event classes the lead may proactively report. */
+  reportOn: z.array(z.enum(['decision', 'final', 'failed', 'blocked', 'risk'])).default(['decision', 'final', 'failed', 'blocked', 'risk']),
+})
+export type ReportingPolicy = z.infer<typeof ReportingPolicySchema>
+
+/** One result that has already been communicated to the user. */
+export const ReportStateSchema = z.object({
+  id: Id,
+  resultId: z.string().min(1),
+  reportedAt: IsoDate,
+  channel: z.string().default('chat'),
+  note: z.string().optional(),
+})
+export type ReportState = z.infer<typeof ReportStateSchema>
+
 /** One supervisor decision recorded for audit and later judgment. */
 export const ManagementDecisionSchema = z.object({
   id: Id,
@@ -1004,6 +1029,7 @@ export const LEAD_ROUTER_TOOLS = [
   'management_snapshot',
   'request_verification',
   'record_management_decision',
+  'mark_results_reported',
   'project_artifact_deliver',
   'bot_list',
   'bot_dispatch',
@@ -1068,6 +1094,7 @@ export const WorkspaceDefaultsSchema = z.object({
     maxActiveTasksPerProject: z.number().int().min(1).max(50).default(8),
   }).default({ intervalMs: 20_000, staleMs: 1_800_000, maxTaskRuntimeMs: 7_200_000, maxActiveTasksPerProject: 8 }),
   memory: MemoryDefaultsSchema.default({ profileMaxBytes: 8 * 1024, scratchMaxBytes: 2 * 1024, logMaxBytes: 256 * 1024, scratchTtlHours: 2 }),
+  reporting: ReportingPolicySchema.default({ mode: 'milestones', batchWindowMinutes: 15, quietHours: { start: '22:00', end: '08:00' }, reportOn: ['decision', 'final', 'failed', 'blocked', 'risk'] }),
   ontology: z.object({ defaultDomain: z.string().min(1).max(120).default('project-delivery') }).default({ defaultDomain: 'project-delivery' }),
 })
 export type WorkspaceDefaults = z.infer<typeof WorkspaceDefaultsSchema>
@@ -1209,6 +1236,7 @@ export const EA_TOOL_NAMES = [
   'management_snapshot',
   'request_verification',
   'record_management_decision',
+  'mark_results_reported',
   'delegation_complete',
   'routine_create',
   'routine_list',

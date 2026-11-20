@@ -365,7 +365,9 @@ export class DelegationsService {
       ...(input.acceptance === undefined ? {} : { acceptance: input.acceptance }),
     }) ?? delegation
     await this.recordReviewState(updated, 'rework', message)
-    this.notifyParent(updated, `[已重新打开：${updated.title}]\n${message}`, true)
+    // Reopening is bookkeeping; the worker is already running. Inject without
+    // waking the Router so active management context is not interrupted.
+    this.notifyParent(updated, `[已重新打开：${updated.title}]\n${message}`)
     const generation = this.bump(updated.id)
     void this.monitor(updated.id, updated.childSessionId, generation)
     return updated

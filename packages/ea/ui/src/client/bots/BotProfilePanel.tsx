@@ -37,6 +37,10 @@ function avatarTone(seed: string): string {
   return tones[hash % tones.length] as string
 }
 
+function initials(name: string): string {
+  return name.trim().slice(0, 1) || '?'
+}
+
 /** One routine row with its enable switch. */
 function RoutineRow({ routine, onToggle, onDelete, pending }: {
   routine: BotRoutine
@@ -210,24 +214,37 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
           {(resultsRes.data ?? [])
             .slice()
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-            .map(item => (
-              <div className="ea-bot-result" key={item.id}>
-                <div className="ea-bot-result-head">
-                  <strong>{item.title}</strong>
-                  <span className={`ea-bot-routine-source${item.status === 'failed' ? ' ea-bot-routine-source-admin' : ''}`}>
-                    {item.status === 'running' ? '运行中' : item.status === 'review' ? '待验收' : item.status === 'done' ? '已完成' : item.status === 'failed' ? '失败' : '已取消'}
-                  </span>
-                </div>
-                <div className="ea-bot-result-meta">{item.source === 'task' ? '项目任务' : '委派'} · {item.botName ?? item.botId} · {new Date(item.updatedAt).toLocaleString('zh-CN')}</div>
-                {item.summary === undefined || item.summary === '' ? null : <p className="ea-bot-result-summary">{item.summary}</p>}
-                {item.artifacts.length === 0 ? null : (
-                  <div className="ea-bot-result-files">
-                    {item.artifacts.map(artifact => <code className="ea-code" key={artifact.path ?? artifact.name}>{artifact.name}</code>)}
+            .map(item => {
+              const workerName = item.botName ?? item.botId
+              const tone = avatarTone(workerName)
+              const statusClass = 'ea-bot-result-status' + (item.status === 'done' ? ' is-done' : item.status === 'failed' ? ' is-failed' : item.status === 'review' ? ' is-review' : '')
+              return (
+                <div className="ea-bot-result" key={item.id}>
+                  <span className="ea-bot-result-avatar" style={{ background: tone }} aria-hidden="true">{initials(workerName)}</span>
+                  <div className="ea-bot-result-main">
+                    <div className="ea-bot-result-head">
+                      <strong title={item.title}>{item.title}</strong>
+                      <span className={statusClass}>
+                        {item.status === 'running' ? '运行中' : item.status === 'review' ? '待验收' : item.status === 'done' ? '已完成' : item.status === 'failed' ? '失败' : '已取消'}
+                      </span>
+                    </div>
+                    <div className="ea-bot-result-meta">{item.source === 'task' ? '项目任务' : '委派'} · {workerName} · {new Date(item.updatedAt).toLocaleString('zh-CN')}</div>
+                    {item.summary === undefined || item.summary === '' ? null : <p className="ea-bot-result-summary">{item.summary}</p>}
+                    {item.artifacts.length === 0 ? null : (
+                      <div className="ea-bot-result-files">
+                        {item.artifacts.slice(0, 4).map(artifact => (
+                          <span className="ea-bot-result-file" key={artifact.path ?? artifact.name}>
+                            <span aria-hidden="true">▤</span>{artifact.name}
+                          </span>
+                        ))}
+                        {item.artifacts.length > 4 ? <span className="ea-bot-muted">+{item.artifacts.length - 4}</span> : null}
+                      </div>
+                    )}
+                    {item.error === undefined ? null : <div className="ea-bot-error">{item.error}</div>}
                   </div>
-                )}
-                {item.error === undefined ? null : <div className="ea-bot-error">{item.error}</div>}
-              </div>
-            ))}
+                </div>
+              )
+            })}
         </div>
       ) : null}
 

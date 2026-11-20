@@ -470,8 +470,8 @@ export class DelegationsService {
       artifacts: [...(artifacts ?? [])],
     })
     const notice = status === 'done'
-      ? `[子 Bot 完成：${delegation.title}]\n${summary}\n产物：${(artifacts ?? []).map(item => item.path ?? item.name).join('、') || '无'}\n如需展开细节，打开子会话查看。`
-      : `[子 Bot 未完成：${delegation.title}]\n${summary}`
+      ? `[子 Bot 完成：${delegation.title}]\n${summary}\n产物：${(artifacts ?? []).map(item => item.path ?? item.name).join('、') || '无'}\n请只回复以下格式，不要调用工具，不要复述过程：\n已完成｜${delegation.title}\n执行：${this.store.getBot(delegation.botId)?.name ?? delegation.botId}\n摘要：最多四行\n产物：文件名；没有就写“无”`
+      : `[子 Bot 未完成：${delegation.title}]\n${summary}\n请只回复失败原因和下一步建议，不要复述过程。`
     const reviewNotice = '[子 Bot 已交付待验收：' + delegation.title + ']\n' + summary + '\n请用 delegation_review 验收。'
     try {
       // Terminal results are rendered by the handoff card. Injecting them
@@ -480,7 +480,7 @@ export class DelegationsService {
       const delivered = this.orchestrator.deliverSessionMessage(delegation.parentSessionId, delegation.status === 'review' ? reviewNotice : notice, 'ea-delegation-result', {
         delegationId: delegation.id,
         childSessionId: delegation.childSessionId,
-      }, false)
+      }, true)
       if (!delivered) this.log('delegation result not delivered', delegation.id)
     } catch (error) {
       this.log('delegation result delivery failed', delegation.id, error)

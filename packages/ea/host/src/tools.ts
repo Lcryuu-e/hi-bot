@@ -964,6 +964,49 @@ export function registerEaTools(deps: ToolDeps): void {
     return ok({ marked: ids.map(id => store.markResultReported(id, String(args.channel ?? 'chat'), args.note === undefined ? undefined : String(args.note)).resultId) })
   })
 
+  register('reporting_digest', '把多个未汇报结果整理成一份汇报素材；用于合并汇报，不替主 Bot 决定说还是不说。', obj({
+    resultIds: arr('可选：只整理指定结果'),
+    projectId: sv('可选：只看一个项目'),
+  }), async (args, exec) => {
+    const scope = resolveScope(exec, args)
+    requireLead(scope)
+    const wanted = Array.isArray(args.resultIds) ? new Set(args.resultIds.map(String)) : undefined
+    const projects = args.projectId ? [requireProject(scope)] : store.listProjects()
+    const projectNames = new Map(projects.map(project => [project.id, project.name]))
+    const tasks = projects.flatMap(project => deps.tasks.list(project)
+      .filter(task => task.result !== undefined)
+      .map(task => ({
+        resultId: `task:${task.id}`,
+        title: task.title,
+        status: task.status,
+        botName: task.assigneeBotId === undefined ? '' : store.getBot(task.assigneeBotId)?.name ?? task.assigneeBotId,
+        summary: task.result?.summary ?? '',
+        artifacts: task.result?.artifacts ?? [],
+        projectId: project.id,
+        projectName: project.name,
+      })))
+    const delegations = store.listDelegations({ parentSessionId: scope.sessionId })
+      .map(item => ({
+        resultId: `deleg:${item.id}`,
+        title: item.title,
+        status: item.status,
+        botName: store.getBot(item.botId)?.name ?? item.botId,
+        summary: item.summary ?? '',
+        artifacts: item.artifacts.map(artifact => artifact.name),
+        confidence: item.confidence,
+        limitations: item.limitations,
+      }))
+    const items = [...delegations, ...tasks].filter(item => wanted === undefined ? !store.isResultReported(item.resultId) : wanted.has(item.resultId))
+    const counts: Record<string, number> = {}
+    for (const item of items) counts[item.status] = (counts[item.status] ?? 0) + 1
+    return ok({
+      counts,
+      items: items.slice(0, 30),
+      projects: Object.fromEntries(projectNames),
+      policy: deps.defaults?.get().reporting,
+    })
+  })
+
   register('request_verification', '把结果交给独立 Worker 做验证/体验/产品复核；只返回验证结论与证据，不修改原产物。主 Bot 仍自己决定下一步。', obj({
     botId: sv('验证 Worker ID'),
     subject: sv('被验证对象'),

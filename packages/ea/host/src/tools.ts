@@ -855,6 +855,66 @@ export function registerEaTools(deps: ToolDeps): void {
     return ok({ deleted: deps.routines.delete(scope.bot.id, String(args.routineId)) })
   })
 
+  register('management_snapshot', '主 Bot 的管理快照：当前任务、委派、结果信号、未决事项和可用 Worker。用它判断下一步，而不是代替判断。', obj({ projectId: sv('可选：只看一个项目') }), async (args, exec) => {
+    const scope = resolveScope(exec, args)
+    requireLead(scope)
+    const projects = args.projectId ? [requireProject(scope)] : store.listProjects()
+    const projectNames = new Map(projects.map(project => [project.id, project.name]))
+    const tasks = projects.flatMap(project => deps.tasks.list(project).map(task => ({
+      projectId: project.id,
+      projectName: project.name,
+      id: task.id,
+      title: task.title,
+      status: task.status,
+      assigneeBotId: task.assigneeBotId,
+      dependsOn: task.dependsOn,
+      result: task.result?.summary,
+      artifacts: task.result?.artifacts ?? [],
+      updatedAt: task.updatedAt,
+    }))).slice(0, 80)
+    const delegations = store.listDelegations()
+      .filter(item => item.parentSessionId === scope.sessionId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, 30)
+      .map(item => ({
+        id: item.id,
+        title: item.title,
+        botId: item.botId,
+        botName: store.getBot(item.botId)?.name ?? item.botId,
+        status: item.status,
+        reviewState: item.reviewState,
+        summary: item.summary,
+        selfCheck: item.selfCheck,
+        confidence: item.confidence,
+        limitations: item.limitations,
+        artifacts: item.artifacts,
+        error: item.error,
+        updatedAt: item.updatedAt,
+      }))
+    const activeByBot = new Map<string, number>()
+    for (const item of store.listDelegations({ status: 'running' })) activeByBot.set(item.botId, (activeByBot.get(item.botId) ?? 0) + 1)
+    return ok({
+      projectId: args.projectId ? String(args.projectId) : null,
+      projects: projects.map(project => ({ id: project.id, name: project.name, status: project.status })),
+      tasks,
+      delegations,
+      attention: (deps.attention?.list({ status: 'open' }) ?? []).map(item => ({
+        id: item.id,
+        kind: item.kind,
+        question: item.question,
+        projectId: item.projectId,
+      })),
+      workers: store.listBots().filter(bot => bot.kind === 'worker').map(bot => ({
+        id: bot.id,
+        name: bot.name,
+        role: bot.role,
+        enabled: bot.enabled,
+        active: activeByBot.get(bot.id) ?? 0,
+      })),
+      projectNames: Object.fromEntries(projectNames),
+    })
+  })
+
   /* ---------------------------- delegation ------------------------------ */
 
   register(
@@ -1014,6 +1074,9 @@ export function registerEaTools(deps: ToolDeps): void {
         additionalProperties: false,
       }),
       error: sv('失败原因（status=failed 时）'),
+      selfCheck: sv('可选：你自己的校验结论'),
+      confidence: sv('可选：low/medium/high'),
+      limitations: arr('可选：已知限制/残余风险'),
     }, ['summary']),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
@@ -1036,6 +1099,9 @@ export function registerEaTools(deps: ToolDeps): void {
         artifacts,
         status,
         ...(typeof args.error === 'string' ? { error: args.error } : {}),
+        ...(typeof args.selfCheck === 'string' ? { selfCheck: args.selfCheck } : {}),
+        ...(args.confidence === 'low' || args.confidence === 'medium' || args.confidence === 'high' ? { confidence: args.confidence } : {}),
+        ...(Array.isArray(args.limitations) ? { limitations: args.limitations.map(String) } : {}),
       })
       if (updated === undefined) throw new EaToolError('E_NOT_RUNNING', '当前会话没有进行中的分派记录。')
       return ok({ delegationId: updated.id, status: updated.status })

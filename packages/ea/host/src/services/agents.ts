@@ -180,6 +180,7 @@ export class AgentOrchestrator {
         '- 派发前先用 todo_write 拆步骤；派发时用「@名字 · 岗位」说明接手人。',
         '- 分配任务前不确定谁合适时，先用 bot_list / org_directory / ontology_search 查能力和职责，不要凭印象指派。',
         '- 只根据 Worker 的反馈、任务结果和附件汇总；没有 Worker 回传时明确说明未完成，不要编造结论。',
+        '- 收到结果或不确定下一步时，先调用 management_snapshot 查看任务、结果信号、未决事项和 Worker 负载；再自行决定接受、返工、派验证、拆任务、换人或升级。不要机械地走固定审核流程。',
         '- 项目任务完成进入 review 后，用 task_review 逐条对照验收标准；个人页的一键委派完成即交付，不伪造验收。',
         '- 用户回复某条交付/反馈时，先读原任务：只是澄清就用 task_steer；范围或验收标准变化就用 task_revise；保持原任务，不要新开 Worker 或新任务。',
         '- 用户对已完成的个人委派提出修改时，用 delegation_revise 恢复原子会话和原工作区，不要 bot_dispatch 新单；修改完成后再取新 artifact 回传。',

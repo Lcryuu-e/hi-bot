@@ -59,6 +59,9 @@ export interface DelegationCompletion {
   artifacts?: readonly DelegationArtifact[]
   status?: 'done' | 'failed'
   error?: string
+  selfCheck?: string
+  confidence?: 'low' | 'medium' | 'high'
+  limitations?: readonly string[]
 }
 
 /**
@@ -213,6 +216,9 @@ export class DelegationsService {
       ...(completion.summary === '' ? {} : { summary: completion.summary }),
       artifacts: [...(completion.artifacts ?? [])],
       ...(completion.error === undefined ? {} : { error: completion.error }),
+      ...(completion.selfCheck === undefined ? {} : { selfCheck: completion.selfCheck }),
+      ...(completion.confidence === undefined ? {} : { confidence: completion.confidence }),
+      ...(completion.limitations === undefined ? {} : { limitations: [...completion.limitations] }),
     })
     this.bump(delegation.id)
     await this.publishResult(updated ?? delegation, status === 'done' ? 'done' : 'failed', completion.summary, completion.artifacts)

@@ -21,6 +21,7 @@ import {
   AttentionSchema,
   ApprovalSchema,
   ImBindingSchema,
+  ManagementDecisionSchema,
   TriggerSchema,
   WorkspaceDefaultsSchema,
   BusinessFlowSchema,
@@ -31,6 +32,7 @@ import {
   type Attention,
   type Bot,
   type ImBinding,
+  type ManagementDecision,
   type Delegation,
   type Feedback,
   type MemoryEntry,
@@ -54,6 +56,7 @@ export interface EnterprisePaths {
   approvals: string
   attention: string
   imBindings: string
+  managementDecisions: string
   triggers: string
   audit: string
   sessions: string
@@ -109,6 +112,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     approvals: join(root, 'approvals.json'),
     attention: join(root, 'attention.jsonl'),
     imBindings: join(root, 'im-bindings.json'),
+    managementDecisions: join(root, 'management-decisions.jsonl'),
     triggers: join(root, 'triggers.json'),
     audit: join(root, 'audit.jsonl'),
     sessions: join(root, 'sessions.json'),
@@ -308,6 +312,7 @@ export class EnterpriseStore {
   private delegations = new Map<string, Delegation>()
   private attentions = new Map<string, Attention>()
   private imBindings = new Map<string, ImBinding>()
+  private managementDecisions: ManagementDecision[] = []
   private initialized = false
 
   constructor(root = defaultDataDir()) {
@@ -389,6 +394,8 @@ export class EnterpriseStore {
     for (const binding of readJson<ImBinding[]>(this.paths.imBindings, [])) {
       this.imBindings.set(binding.id, ImBindingSchema.parse(binding))
     }
+    this.managementDecisions = readJsonl<ManagementDecision>(this.paths.managementDecisions)
+      .map(item => ManagementDecisionSchema.parse(item))
     this.initialized = true
   }
 
@@ -986,6 +993,33 @@ export class EnterpriseStore {
     if (!this.imBindings.delete(id)) return false
     this.saveImBindings()
     return true
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* management decisions                                                */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Append one supervisor decision.
+   * @param decision - durable decision record.
+   * @returns the stored record.
+   */
+  appendManagementDecision(decision: ManagementDecision): ManagementDecision {
+    this.init()
+    const parsed = ManagementDecisionSchema.parse(decision)
+    this.managementDecisions.push(parsed)
+    appendJsonl(this.paths.managementDecisions, parsed)
+    return parsed
+  }
+
+  /**
+   * List recent supervisor decisions.
+   * @param limit - maximum records, newest first.
+   * @returns decision records.
+   */
+  listManagementDecisions(limit = 20): ManagementDecision[] {
+    this.init()
+    return [...this.managementDecisions].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit)
   }
 
   /* ------------------------------------------------------------------ */

@@ -912,7 +912,71 @@ export function registerEaTools(deps: ToolDeps): void {
         active: activeByBot.get(bot.id) ?? 0,
       })),
       projectNames: Object.fromEntries(projectNames),
+      risks: [
+        ...store.listDelegations({ status: 'failed' }).slice(-10).map(item => ({ level: 'high', kind: 'delegation-failed', id: item.id, message: `委派失败：${item.title}` })),
+        ...delegations.filter(item => item.status === 'running' && Date.now() - Date.parse(item.updatedAt) > 30 * 60 * 1000)
+          .map(item => ({ level: 'medium', kind: 'delegation-stalled', id: item.id, message: `委派已超过 30 分钟未更新：${item.title}` })),
+        ...delegations.filter(item => item.status === 'review' && item.reviewState === 'pending')
+          .map(item => ({ level: 'medium', kind: 'review-pending', id: item.id, message: `等待验收：${item.title}` })),
+        ...delegations.filter(item => item.confidence === 'low')
+          .map(item => ({ level: 'medium', kind: 'low-confidence', id: item.id, message: `Worker 自评低置信：${item.title}` })),
+      ].slice(0, 20),
+      decisions: store.listManagementDecisions(10),
     })
+  })
+
+  register('record_management_decision', '记录主 Bot 的管理判断：决定、理由和下一步；用于后续回看，不强制流程。', obj({
+    decision: sv('决定，例如：接受 / 返工 / 派验证 / 拆任务 / 升级'),
+    rationale: sv('判断依据'),
+    relatedDelegationId: sv('可选：关联委派'),
+    nextStep: sv('可选：下一步'),
+  }, ['decision', 'rationale']), async (args, exec) => {
+    const scope = resolveScope(exec, args)
+    const bot = requireLead(scope)
+    return ok(store.appendManagementDecision({
+      id: `mgmt_${Date.now()}`,
+      botId: bot.id,
+      decision: String(args.decision),
+      rationale: String(args.rationale),
+      ...(args.relatedDelegationId === undefined ? {} : { relatedDelegationId: String(args.relatedDelegationId) }),
+      ...(args.nextStep === undefined ? {} : { nextStep: String(args.nextStep) }),
+      createdAt: nowIso(),
+    }))
+  })
+
+  register('request_verification', '把结果交给独立 Worker 做验证/体验/产品复核；只返回验证结论与证据，不修改原产物。主 Bot 仍自己决定下一步。', obj({
+    botId: sv('验证 Worker ID'),
+    subject: sv('被验证对象'),
+    artifacts: arr('产物路径'),
+    criteria: arr('验证维度/标准'),
+    kind: sv('test / product / ux / code，可选'),
+  }, ['botId', 'subject']), async (args, exec) => {
+    const scope = resolveScope(exec, args)
+    requireLead(scope)
+    const bot = store.getBot(String(args.botId))
+    if (bot === undefined || bot.kind !== 'worker') throw new EaToolError('E_BOT_NOT_FOUND', 'Unknown verification Worker')
+    const artifacts = Array.isArray(args.artifacts) ? args.artifacts.map(String) : []
+    const criteria = Array.isArray(args.criteria) ? args.criteria.map(String) : []
+    try {
+      return ok(await deps.delegations.dispatch({
+        parentSessionId: scope.sessionId,
+        botId: bot.id,
+        title: `验证：${args.subject}`,
+        brief: [
+          `[独立验证任务] ${args.subject}`,
+          args.kind === undefined ? '' : `验证类型：${args.kind}`,
+          artifacts.length === 0 ? '产物：无' : `产物：\n${artifacts.map(item => `- ${item}`).join('\n')}`,
+          criteria.length === 0 ? '验证要求：说明结论、证据、问题和残余风险。' : `验证要求：\n${criteria.map(item => `- ${item}`).join('\n')}`,
+          '只做验证，不修改原产物。提交 delegation_complete，summary 必须包含 pass / fail / uncertain 结论、证据和问题。',
+        ].join('\n\n'),
+        acceptance: ['结论明确', '证据可核对', '指出问题或残余风险'],
+      }))
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
+        throw new EaToolError(error.code, error.message)
+      }
+      throw error
+    }
   })
 
   /* ---------------------------- delegation ------------------------------ */

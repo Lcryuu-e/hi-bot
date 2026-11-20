@@ -249,6 +249,18 @@ export type ToolPolicy = z.infer<typeof ToolPolicy>
 export const ApprovalPolicy = z.enum(['inherit', 'strict', 'auto'])
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
+/** One supervisor decision recorded for audit and later judgment. */
+export const ManagementDecisionSchema = z.object({
+  id: Id,
+  botId: Id,
+  decision: z.string().min(1).max(120),
+  rationale: z.string().min(1).max(2000),
+  relatedDelegationId: z.string().optional(),
+  nextStep: z.string().max(500).optional(),
+  createdAt: IsoDate,
+})
+export type ManagementDecision = z.infer<typeof ManagementDecisionSchema>
+
 /** One normalized result from a delegation or project task. */
 export const ResultEnvelopeSchema = z.object({
   id: Id,
@@ -990,6 +1002,8 @@ export const LEAD_ROUTER_TOOLS = [
   'task_steer',
   'task_review',
   'management_snapshot',
+  'request_verification',
+  'record_management_decision',
   'project_artifact_deliver',
   'bot_list',
   'bot_dispatch',
@@ -1193,6 +1207,8 @@ export const EA_TOOL_NAMES = [
   'bot_delegations',
   'bot_delegation_cancel',
   'management_snapshot',
+  'request_verification',
+  'record_management_decision',
   'delegation_complete',
   'routine_create',
   'routine_list',

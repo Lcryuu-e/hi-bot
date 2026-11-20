@@ -1,5 +1,8 @@
 # @ea/host bundle: the enterprise product host plugin.
 - insert:
+    - id: ea-tool-ask-user
+      name: '@deepseek-ai/dsh-tool-ask-user'
+
     - id: ea-host
       name: '@ea/host'
       config: {}

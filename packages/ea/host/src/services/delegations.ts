@@ -300,7 +300,6 @@ export class DelegationsService {
       reworkCount,
     }) ?? delegation
     await this.recordReviewState(updated, 'rework', review.summary)
-    this.notifyParent(updated, '[已退回返工：' + updated.title + ']' + (review.summary ? '\n' + review.summary : ''))
     this.orchestrator.deliverSessionMessage(
       updated.childSessionId,
       [
@@ -365,9 +364,8 @@ export class DelegationsService {
       ...(input.acceptance === undefined ? {} : { acceptance: input.acceptance }),
     }) ?? delegation
     await this.recordReviewState(updated, 'rework', message)
-    // Reopening is bookkeeping; the worker is already running. Inject without
-    // waking the Router so active management context is not interrupted.
-    this.notifyParent(updated, `[已重新打开：${updated.title}]\n${message}`)
+    // Reopening is bookkeeping; the worker is already running. The handoff
+    // record is enough; do not inject a message that would start a new turn.
     const generation = this.bump(updated.id)
     void this.monitor(updated.id, updated.childSessionId, generation)
     return updated

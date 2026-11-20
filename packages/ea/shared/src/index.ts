@@ -300,6 +300,10 @@ export const ResultEnvelopeSchema = z.object({
   taskId: Id.optional(),
   title: z.string().min(1),
   status: z.enum(['running', 'review', 'done', 'failed', 'cancelled']),
+  /** Human-readable current stage, e.g. 执行中 / 返工中 / 待验收. */
+  stage: z.string().optional(),
+  reworkCount: z.number().int().nonnegative().optional(),
+  dependencies: z.array(z.string()).optional(),
   summary: z.string().default(''),
   artifacts: z.array(z.object({
     name: z.string(),

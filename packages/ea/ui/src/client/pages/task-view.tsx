@@ -74,7 +74,7 @@ export function TaskView({ onOpenSession }: { onOpenSession: (sessionId: string)
               <span className="ea-task-mark" aria-hidden="true"><BotGlyph color={item.botId === 'bot_lead' ? '#2ee59d' : '#7b61ff'} size={30} /></span>
               <span className="ea-task-main">
                 <span className="ea-task-title">{item.title}</span>
-                <span className="ea-task-sub">{item.botName ?? item.botId}{item.projectId === undefined ? '' : ' · 项目任务'}</span>
+                <span className="ea-task-sub">{item.botName ?? item.botId}{item.stage === undefined || item.stage === statusLabel(item.status) ? '' : ` · ${item.stage}`}{item.projectId === undefined ? '' : ' · 项目任务'}</span>
               </span>
               <span className="ea-task-side">
                 <Badge tone={statusTone(item.status)}>{statusLabel(item.status)}</Badge>

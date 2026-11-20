@@ -509,6 +509,10 @@ async function route(
       botName: deps.store.getBot(item.botId)?.name,
       title: item.title,
       status: item.status,
+      stage: item.status === 'running'
+        ? ((item.reworkCount ?? 0) > 0 ? '返工中' : '执行中')
+        : item.status === 'review' ? '待验收' : item.status === 'done' ? '已完成' : item.status === 'failed' ? '失败' : '已取消',
+      ...(item.reworkCount === undefined ? {} : { reworkCount: item.reworkCount }),
       summary: item.summary ?? '',
       artifacts: item.artifacts,
       evidence: [],
@@ -532,6 +536,8 @@ async function route(
         taskId: task.id,
         title: task.title,
         status: task.status === 'done' ? 'done' as const : task.status === 'failed' ? 'failed' as const : task.status === 'review' ? 'review' as const : task.status === 'cancelled' ? 'cancelled' as const : 'running' as const,
+        stage: task.status === 'done' ? '已完成' : task.status === 'failed' ? '失败' : task.status === 'review' ? '待验收' : task.status === 'waiting_input' ? '等待输入' : task.status === 'todo' || task.status === 'ready' ? '待开始' : '执行中',
+        dependencies: task.dependsOn ?? [],
         summary: task.result?.summary ?? '',
         artifacts: (task.result?.artifacts ?? []).map(path => ({ name: path.split('/').pop() ?? path, path })),
         evidence: task.result?.evidence ?? [],

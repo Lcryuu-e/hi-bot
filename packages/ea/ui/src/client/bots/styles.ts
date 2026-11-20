@@ -53,7 +53,10 @@ export const botPanelStyles = String.raw`
 .ea-bot-result { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); background: var(--dsw-alias-card-fill, #fff); }
 .ea-bot-result-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; font-size: 12px; }
 .ea-bot-result-meta { font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
-.ea-bot-result-summary { margin: 0; font-size: 11.5px; line-height: 1.6; color: var(--dsw-alias-label-secondary, #5b6470); white-space: pre-wrap; }
+.ea-bot-result-summary {
+  margin: 0; font-size: 11.5px; line-height: 1.6; color: var(--dsw-alias-label-secondary, #5b6470);
+  white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+}
 .ea-bot-result-files { display: flex; flex-wrap: wrap; gap: 4px; }
 .ea-bot-error { font-size: 11.5px; color: #b42318; }
 .ea-bot-detail, .ea-bot-library { display: flex; flex-direction: column; gap: 12px; min-height: 0; }

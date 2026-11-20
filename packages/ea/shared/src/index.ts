@@ -249,6 +249,35 @@ export type ToolPolicy = z.infer<typeof ToolPolicy>
 export const ApprovalPolicy = z.enum(['inherit', 'strict', 'auto'])
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
+/** One normalized result from a delegation or project task. */
+export const ResultEnvelopeSchema = z.object({
+  id: Id,
+  source: z.enum(['delegation', 'task']),
+  sourceId: z.string().min(1),
+  parentSessionId: z.string().optional(),
+  executionSessionId: z.string().optional(),
+  botId: Id,
+  botName: z.string().optional(),
+  projectId: Id.optional(),
+  taskId: Id.optional(),
+  title: z.string().min(1),
+  status: z.enum(['running', 'review', 'done', 'failed', 'cancelled']),
+  summary: z.string().default(''),
+  artifacts: z.array(z.object({
+    name: z.string(),
+    path: z.string().optional(),
+    sizeLabel: z.string().optional(),
+    note: z.string().optional(),
+  })).default([]),
+  evidence: z.array(z.string()).default([]),
+  verification: z.string().optional(),
+  memoryCandidates: z.array(z.string()).default([]),
+  error: z.string().optional(),
+  createdAt: IsoDate,
+  updatedAt: IsoDate,
+})
+export type ResultEnvelope = z.infer<typeof ResultEnvelopeSchema>
+
 /** One IM chat bound to an EA Bot Session. */
 export const ImBindingSchema = z.object({
   ...EntityMeta,

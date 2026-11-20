@@ -28,6 +28,7 @@ import type {
   ConfigImportReport,
   Attention,
   Delegation,
+  ResultEnvelope,
   ImBinding,
   OntologyDomainSummary,
   OntologyInstanceImportRecord,
@@ -351,6 +352,11 @@ export const attentionApi = {
   answer: (id: string, input: { answer: string; optionId?: string }) =>
     post<Attention>(`/api/attention/${enc(id)}/answer`, input),
   cancel: (id: string) => post<Attention>(`/api/attention/${enc(id)}/cancel`, {}),
+}
+
+export const resultsApi = {
+  list: async (query?: { botId?: string; parentSessionId?: string }) =>
+    normalizeList(await get<{ items: ResultEnvelope[] }>('/api/results', { query })),
 }
 
 export const delegationsApi = {

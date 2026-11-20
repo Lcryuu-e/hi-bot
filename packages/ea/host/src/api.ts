@@ -492,6 +492,55 @@ async function route(
   }
 
   /* projects */
+  if (segments[0] === 'api' && segments[1] === 'results' && segments.length === 2 && method === 'GET') {
+    const botId = query.get('botId') ?? undefined
+    const parentSessionId = query.get('parentSessionId') ?? undefined
+    const delegations = deps.store.listDelegations({
+      ...(parentSessionId === undefined ? {} : { parentSessionId }),
+    }).filter(item => botId === undefined || item.botId === botId)
+    const delegationResults = delegations.map(item => ({
+      id: `deleg:${item.id}`,
+      source: 'delegation' as const,
+      sourceId: item.id,
+      parentSessionId: item.parentSessionId,
+      executionSessionId: item.childSessionId,
+      botId: item.botId,
+      botName: deps.store.getBot(item.botId)?.name,
+      title: item.title,
+      status: item.status,
+      summary: item.summary ?? '',
+      artifacts: item.artifacts,
+      evidence: [],
+      memoryCandidates: [],
+      ...(item.error === undefined ? {} : { error: item.error }),
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+    }))
+    const taskResults = deps.store.listProjects().flatMap(project => deps.store.listTasks(project.id)
+      .filter(task => botId === undefined || task.assigneeBotId === botId)
+      .filter(task => task.result !== undefined)
+      .map(task => ({
+        id: `task:${task.id}`,
+        source: 'task' as const,
+        sourceId: task.id,
+        executionSessionId: task.sessionId,
+        botId: task.assigneeBotId ?? '',
+        botName: task.assigneeBotId === undefined ? undefined : deps.store.getBot(task.assigneeBotId)?.name,
+        projectId: project.id,
+        taskId: task.id,
+        title: task.title,
+        status: task.status === 'done' ? 'done' as const : task.status === 'failed' ? 'failed' as const : task.status === 'review' ? 'review' as const : task.status === 'cancelled' ? 'cancelled' as const : 'running' as const,
+        summary: task.result?.summary ?? '',
+        artifacts: (task.result?.artifacts ?? []).map(path => ({ name: path.split('/').pop() ?? path, path })),
+        evidence: task.result?.evidence ?? [],
+        memoryCandidates: [],
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
+      })))
+    sendJson(res, 200, { items: [...delegationResults, ...taskResults].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) })
+    return
+  }
+
   if (segments[0] === 'api' && segments[1] === 'delegations') {
     if (segments.length === 2 && method === 'GET') {
       const parentSessionId = query.get('parentSessionId') ?? undefined

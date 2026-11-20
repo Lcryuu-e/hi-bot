@@ -6,8 +6,8 @@
  * library files through the Bot PATCH route.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Bot, BotLibraryFile, BotRoutine, Delegation } from '@ea/shared'
-import { botsApi, delegationsApi } from '../api.ts'
+import type { Bot, BotLibraryFile, BotRoutine, ResultEnvelope } from '@ea/shared'
+import { botsApi, resultsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
 import { CloseIcon, EditIcon } from '../icons.tsx'
 import { invalidate, useApiData } from '../data.ts'
@@ -82,7 +82,8 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
   const [fileError, setFileError] = useState<string | undefined>(undefined)
   const botRes = useApiData<Bot>(`ea:bot:${botId}`, () => botsApi.get(botId), { cacheMs: 4_000, pollMs: 10_000 })
   const memoryRes = useApiData(`ea:bot-memory:${botId}`, () => botsApi.memory(botId), { cacheMs: 6_000, pollMs: 20_000 })
-  const resultsRes = useApiData<Array<Delegation & { botName?: string }>>('ea:delegations:inbox', () => delegationsApi.list(), { cacheMs: 3_000, pollMs: 10_000 })
+  const resultsKey = botRes.data?.kind === 'worker' ? `ea:results:bot:${botId}` : 'ea:results:all'
+  const resultsRes = useApiData<ResultEnvelope[]>(resultsKey, () => resultsApi.list(botRes.data?.kind === 'worker' ? { botId } : undefined), { cacheMs: 3_000, pollMs: 10_000 })
   const memory = memoryRes.data
   const bot = botRes.data
 
@@ -195,9 +196,9 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
         onSave={saveFile}
       />
 
-      <div className={`ea-bot-tabs${bot.kind === 'lead' ? ' ea-bot-tabs-three' : ''}`} role="tablist">
+      <div className="ea-bot-tabs ea-bot-tabs-three" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'detail'} className={`ea-bot-tab${tab === 'detail' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('detail')}>详情</button>
-        {bot.kind === 'lead' ? <button type="button" role="tab" aria-selected={tab === 'results'} className={`ea-bot-tab${tab === 'results' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('results')}>结果</button> : null}
+        <button type="button" role="tab" aria-selected={tab === 'results'} className={`ea-bot-tab${tab === 'results' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('results')}>{bot.kind === 'lead' ? '结果' : '任务'}</button>
         <button type="button" role="tab" aria-selected={tab === 'library'} className={`ea-bot-tab${tab === 'library' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('library')}>资料库</button>
       </div>
 
@@ -217,7 +218,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
                     {item.status === 'running' ? '运行中' : item.status === 'review' ? '待验收' : item.status === 'done' ? '已完成' : item.status === 'failed' ? '失败' : '已取消'}
                   </span>
                 </div>
-                <div className="ea-bot-result-meta">{item.botName ?? item.botId} · {new Date(item.updatedAt).toLocaleString('zh-CN')}</div>
+                <div className="ea-bot-result-meta">{item.source === 'task' ? '项目任务' : '委派'} · {item.botName ?? item.botId} · {new Date(item.updatedAt).toLocaleString('zh-CN')}</div>
                 {item.summary === undefined || item.summary === '' ? null : <p className="ea-bot-result-summary">{item.summary}</p>}
                 {item.artifacts.length === 0 ? null : (
                   <div className="ea-bot-result-files">
@@ -298,7 +299,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
           </div>
           <p className="ea-bot-footnote">例行任务可由 Bot 自行创建，也能在后台统一接管与停用。</p>
         </div>
-      ) : (
+      ) : tab === 'library' ? (
         <div className="ea-bot-library">
           <div className="ea-bot-search">
             <input type="search" placeholder="搜索资料…" aria-label="搜索资料" />
@@ -330,7 +331,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
           ))}
           <p className="ea-bot-footnote">资料库文档可编辑，保存后对新会话生效。</p>
         </div>
-      )}
+      ) : null}
     </div>
   )
 }

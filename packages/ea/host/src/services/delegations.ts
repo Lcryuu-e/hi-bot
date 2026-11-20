@@ -76,7 +76,8 @@ export class DelegationsService {
   private readonly imDelivery?: DelegationsOptions['imDelivery']
   private readonly log: (...args: unknown[]) => void
   private readonly generations = new Map<string, number>()
-  private readonly completionQueue = new Map<string, { texts: Array<{ delegationId: string; text: string }>; timer?: ReturnType<typeof setTimeout> }>()
+  private readonly completionQueue = new Map<string, { texts: Array<{ delegationId: string; key: string; text: string }>; timer?: ReturnType<typeof setTimeout> }>()
+  private readonly completionNotified = new Set<string>()
 
   constructor(options: DelegationsOptions) {
     this.store = options.store
@@ -450,9 +451,11 @@ export class DelegationsService {
   }
 
   private queueCompletion(delegation: Delegation, text: string): void {
-    if (this.store.isResultReported(`deleg:${delegation.id}`)) return
+    const key = `${delegation.id}:${delegation.updatedAt}`
+    if (this.completionNotified.has(key)) return
+    this.completionNotified.add(key)
     const current = this.completionQueue.get(delegation.parentSessionId) ?? { texts: [] }
-    current.texts.push({ delegationId: delegation.id, text })
+    current.texts.push({ delegationId: delegation.id, key, text })
     if (current.timer === undefined) {
       current.timer = setTimeout(() => {
         this.flushCompletion(delegation.parentSessionId)
@@ -465,9 +468,7 @@ export class DelegationsService {
     const current = this.completionQueue.get(parentSessionId)
     this.completionQueue.delete(parentSessionId)
     if (current === undefined) return
-    const texts = current.texts
-      .filter(item => !this.store.isResultReported(`deleg:${item.delegationId}`))
-      .map(item => item.text)
+    const texts = current.texts.map(item => item.text)
     if (texts.length === 0) return
     try {
       const delivered = this.orchestrator.deliverSessionMessage(parentSessionId, texts.join('\n\n---\n\n'), 'ea-delegation-result', {}, true)

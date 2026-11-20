@@ -131,6 +131,7 @@ export class ImDeliveryService {
    * @returns delivery result; failures are logged, never thrown into completion.
    */
   async deliverDelegation(delegation: Delegation): Promise<ImDeliveryResult> {
+    if (delegation.audience === 'internal') return { delivered: false, reason: 'internal-only', sentFiles: 0 }
     const key = `deleg:${delegation.id}:${delegation.updatedAt}`
     if (this.delivered(key)) return { delivered: true, sentFiles: 0 }
     try {

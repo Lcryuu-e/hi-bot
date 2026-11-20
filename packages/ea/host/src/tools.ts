@@ -1025,6 +1025,7 @@ export function registerEaTools(deps: ToolDeps): void {
         parentSessionId: scope.sessionId,
         botId: bot.id,
         title: `验证：${args.subject}`,
+        audience: 'internal',
         brief: [
           `[独立验证任务] ${args.subject}`,
           args.kind === undefined ? '' : `验证类型：${args.kind}`,

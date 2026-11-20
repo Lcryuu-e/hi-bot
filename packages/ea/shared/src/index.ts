@@ -642,6 +642,8 @@ export const DelegationSchema = z.object({
   botId: Id,
   title: z.string().min(1).max(200),
   brief: z.string().min(1),
+  /** User-facing deliveries may go to IM; internal verification stays in the lead. */
+  audience: z.enum(['user', 'internal']).optional(),
   acceptance: z.array(z.string()).optional(),
   workspacePath: z.string().optional(),
   status: DelegationStatus.default('running'),

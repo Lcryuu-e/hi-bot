@@ -644,6 +644,8 @@ export const DelegationSchema = z.object({
   brief: z.string().min(1),
   /** User-facing deliveries may go to IM; internal verification stays in the lead. */
   audience: z.enum(['user', 'internal']).optional(),
+  /** Only an explicit IM request or an IM-origin command enables this. */
+  deliverToIm: z.boolean().optional(),
   acceptance: z.array(z.string()).optional(),
   workspacePath: z.string().optional(),
   status: DelegationStatus.default('running'),

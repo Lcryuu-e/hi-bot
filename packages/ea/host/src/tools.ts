@@ -188,6 +188,19 @@ export function registerEaTools(deps: ToolDeps): void {
     }
   }
 
+  const latestExternalSource = (execution: unknown): string | undefined => {
+    const exec = execution as { agent?: { session?: { events?: readonly unknown[] } } }
+    const events = exec.agent?.session?.events ?? []
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const event = events[index] as { type?: string; data?: { role?: string; source?: { kind?: string } } } | undefined
+      if (event?.type !== 'user/message' || event.data?.role !== 'user') continue
+      const kind = event.data?.source?.kind
+      if (kind === undefined || kind.startsWith('ea-') || kind === 'routine' || kind === 'runtime-context') continue
+      return kind
+    }
+    return undefined
+  }
+
   const requireProject = (scope: Scope): Project => {
     if (!scope.projectId) throw new EaToolError('E_PROJECT_REQUIRED', 'projectId is required; call project_list/project_create first.')
     const project = store.getProject(scope.projectId)
@@ -1054,6 +1067,7 @@ export function registerEaTools(deps: ToolDeps): void {
       title: sv('任务标题，一句话'),
       brief: sv('任务说明：背景、要做什么、交付什么、验收口径'),
       acceptance: arr('可选验收标准；传了则完成后进入 review，需 delegation_review 通过。'),
+      deliverToIm: bool('可选：用户明确要求发到飞书/钉钉/企微时设为 true；IM 来源命令会自动开启'),
     }, ['title', 'brief']),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
@@ -1075,6 +1089,7 @@ export function registerEaTools(deps: ToolDeps): void {
         ...(Array.isArray(args.acceptance) && args.acceptance.length > 0
           ? { acceptance: args.acceptance.map(String) }
           : {}),
+        deliverToIm: args.deliverToIm === true || latestExternalSource(exec) === 'plugin:dsh-im',
       })
       return ok({ ...result, botId: bot.id, botName: bot.name, message: '已分派；子 Bot 完成后会回到当前会话。' })
     },

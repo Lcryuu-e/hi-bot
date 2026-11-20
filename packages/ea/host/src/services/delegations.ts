@@ -95,7 +95,7 @@ export class DelegationsService {
    * @param input - parent Session, receiving Bot, title, and brief.
    * @returns the delegation id and the child Session it opened.
    */
-  async dispatch(input: { parentSessionId: string; botId: string; title: string; brief: string; acceptance?: readonly string[]; audience?: 'user' | 'internal' }): Promise<{ delegationId: string; childSessionId: string }> {
+  async dispatch(input: { parentSessionId: string; botId: string; title: string; brief: string; acceptance?: readonly string[]; audience?: 'user' | 'internal'; deliverToIm?: boolean }): Promise<{ delegationId: string; childSessionId: string }> {
     const parent = this.store.getSessionLink(input.parentSessionId)
     if (parent === undefined) {
       throw new DelegationError('E_SESSION_LINK', '当前会话未登记为产品会话，无法分派。')
@@ -136,6 +136,7 @@ export class DelegationsService {
       title,
       brief,
       ...(input.audience === undefined ? {} : { audience: input.audience }),
+      ...(input.deliverToIm === undefined ? {} : { deliverToIm: input.deliverToIm }),
       ...(input.acceptance !== undefined && input.acceptance.length > 0 ? { acceptance: [...input.acceptance] } : {}),
       ...(workspacePath === undefined ? {} : { workspacePath }),
       status: 'running',

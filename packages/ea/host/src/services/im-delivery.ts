@@ -132,6 +132,7 @@ export class ImDeliveryService {
    */
   async deliverDelegation(delegation: Delegation): Promise<ImDeliveryResult> {
     if (delegation.audience === 'internal') return { delivered: false, reason: 'internal-only', sentFiles: 0 }
+    if (delegation.deliverToIm !== true) return { delivered: false, reason: 'not-requested', sentFiles: 0 }
     const key = `deleg:${delegation.id}:${delegation.updatedAt}`
     if (this.delivered(key)) return { delivered: true, sentFiles: 0 }
     try {

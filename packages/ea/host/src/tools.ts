@@ -950,32 +950,6 @@ export function registerEaTools(deps: ToolDeps): void {
   )
 
   register(
-    'wait_for_delegation',
-    '等待一个已派发的子任务完成，最多等待指定秒数。需要把子任务产物发回 IM 时先用它等待，不要连续轮询 bot_delegations。',
-    obj({ delegationId: sv('要等待的分派 ID'), timeoutSeconds: num('最多等待秒数，默认 120，最大 180') }, ['delegationId']),
-    async (args, exec) => {
-      const scope = resolveScope(exec, args)
-      const delegationId = String(args.delegationId)
-      const current = store.getDelegation(delegationId)
-      if (current === undefined) throw new EaToolError('E_NOT_FOUND', '找不到该分派。')
-      if (current.parentSessionId !== scope.sessionId) throw new EaToolError('E_SCOPE', '只能等待自己会话派出的分派。')
-      const requested = typeof args.timeoutSeconds === 'number' ? args.timeoutSeconds : 120
-      const timeoutSeconds = Math.max(1, Math.min(180, requested))
-      const deadline = Date.now() + timeoutSeconds * 1000
-      let latest = current
-      while (latest.status === 'running' && Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 500))
-        latest = store.getDelegation(delegationId) ?? latest
-      }
-      return ok({
-        ...latest,
-        botName: store.getBot(latest.botId)?.name ?? latest.botId,
-        timedOut: latest.status === 'running',
-      })
-    },
-  )
-
-  register(
     'bot_delegation_cancel',
     '取消当前会话派出的一个分派任务，并停止子 Bot 的工作。',
     obj({ delegationId: sv('要取消的分派 ID') }, ['delegationId']),

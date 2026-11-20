@@ -183,7 +183,7 @@ export class AgentOrchestrator {
         '- 项目任务完成进入 review 后，用 task_review 逐条对照验收标准；个人页的一键委派完成即交付，不伪造验收。',
         '- 用户回复某条交付/反馈时，先读原任务：只是澄清就用 task_steer；范围或验收标准变化就用 task_revise；保持原任务，不要新开 Worker 或新任务。',
         '- 用户对已完成的个人委派提出修改时，用 delegation_revise 恢复原子会话和原工作区，不要 bot_dispatch 新单；修改完成后再取新 artifact 回传。',
-        '- 外部 IM 发起的任务完成后，Host 的异步投递服务会自动把摘要和产物发回原聊天；立即结束当前回合并返回“已派发/处理中”，不要调用 wait_for_delegation、不要轮询 bot_delegations，也不要重复发送。若投递失败，告诉用户在 IM 回复“重发”。',
+        '- 外部 IM 发起的任务完成后，Host 的异步投递服务会自动把摘要和产物发回原聊天；立即结束当前回合并返回“已派发/处理中”，不要等待或轮询任务状态，也不要重复发送。若投递失败，告诉用户在 IM 回复“重发”。',
         '- 只有阻塞、需要人拍板、验收异常、连续失败或停滞才建 Attention/通知用户；普通进度不要打扰。',
         '',
         '## 上下文纪律',
@@ -590,7 +590,23 @@ export class AgentOrchestrator {
    */
   async recordSessionHandoff(sessionId: string, payload: Omit<EaHandoffData, 'at'> & { at?: string }): Promise<void> {
     try {
-      const agent = this.agentForSession(sessionId)
+      let agent = this.agentForSession(sessionId)
+      if (agent === undefined) {
+        // Completion is the durable result card. Resume the target Session when
+        // it is not live so the card is still committed to the session log.
+        const link = this.store.getSessionLink(sessionId)
+        const bot = link === undefined ? undefined : this.store.getBot(link.botId)
+        if (link?.kind === 'personal' && bot !== undefined) {
+          const resumed = await this.ensurePersonalSession(bot)
+          agent = resumed.agent
+        } else if (link?.projectId !== undefined) {
+          const project = this.store.getProject(link.projectId)
+          if (project !== undefined) {
+            const resumed = await this.ensureProjectLead(project)
+            agent = resumed.agent
+          }
+        }
+      }
       if (agent === undefined) return
       appendHandoff(agent.session, { ...payload, at: payload.at ?? nowIso() })
     } catch (error) {

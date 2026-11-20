@@ -354,6 +354,8 @@ export const attentionApi = {
 }
 
 export const delegationsApi = {
+  list: async (query?: { parentSessionId?: string; status?: Delegation['status'] }) =>
+    normalizeList(await get<{ items: Array<Delegation & { botName?: string }> }>('/api/delegations', { query })),
   get: (id: string) => get<Delegation>(`/api/delegations/${enc(id)}`),
   review: (id: string, input: { decision: 'accepted' | 'rework' | 'escalated'; summary?: string }) =>
     post<Delegation>(`/api/delegations/${enc(id)}/review`, input),

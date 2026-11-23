@@ -32,7 +32,7 @@ import type { ProjectMemoryService } from './memory.ts'
 import { resolveToolPolicy } from './policy.ts'
 
 /** Bump when Router/Worker tools or mode prompts change. */
-const CURRENT_POLICY_VERSION = 2
+const CURRENT_POLICY_VERSION = 3
 
 export interface OrchestratorOptions {
   ctx: CordisContextLike
@@ -386,6 +386,45 @@ export class AgentOrchestrator {
     }
   }
 
+  /**
+   * Rehydrate one Session's Agent without changing its Session id or history.
+   *
+   * Tools and presets are bound to an Agent, not to a Session. A tool revision
+   * therefore reaches an existing conversation by disposing the owned handle
+   * and resuming the same persisted Session. The caller must be idle.
+   * @param sessionId - Session to rehydrate.
+   * @returns whether a fresh Agent was bound.
+   */
+  async rebindSession(sessionId: string): Promise<{ ok: boolean; reason?: string }> {
+    const link = this.store.getSessionLink(sessionId)
+    if (link === undefined) return { ok: false, reason: 'session is not registered' }
+    const bot = this.store.getBot(link.botId)
+    if (bot === undefined) return { ok: false, reason: 'bot not found' }
+    const handle = this.handles.get(sessionId)
+    if (handle === undefined) return { ok: false, reason: 'session is not owned by this host' }
+    const idle = await this.whenSessionIdle(sessionId)
+    if (!idle) return { ok: false, reason: 'session is not live' }
+    const project = link.projectId === undefined ? undefined : this.store.getProject(link.projectId)
+    const task = project === undefined || link.taskId === undefined
+      ? undefined
+      : this.store.listTasks(project.id).find(item => item.id === link.taskId)
+    try {
+      await handle.dispose()
+      this.handles.delete(sessionId)
+      const resumed = await this.ctx.agents.resume({
+        resumeSessionId: sessionId,
+        agentOptions: this.agentOptionsFor(bot),
+        setup: this.makeSetup(bot, project, task, link.kind),
+      })
+      this.handles.set(sessionId, resumed)
+      this.store.setSessionLink({ ...link, policyVersion: CURRENT_POLICY_VERSION })
+      return { ok: true }
+    } catch (error) {
+      this.log('agent rebind failed', sessionId, error)
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
   async ensurePersonalSession(bot: Bot): Promise<{ sessionId: string; agent: AgentLike }> {
     const existing = this.store
       .listSessionLinks()
@@ -410,6 +449,9 @@ export class AgentOrchestrator {
     // conversation every time the user opens the Bot.
     if (existing) {
       try {
+        if (existing.policyVersion !== CURRENT_POLICY_VERSION) {
+          await this.rebindSession(existing.sessionId)
+        }
         const agent = await this.resumeAgent({ sessionId: existing.sessionId, bot, kind: 'personal', cwd })
         this.ensureSessionTitle(agent.session, bot.name)
         await this.attachToWorkspace(workspaceId, existing.sessionId)
@@ -700,50 +742,6 @@ export class AgentOrchestrator {
   async createTopicSession(bot: Bot, title: string): Promise<{ sessionId: string; agent: AgentLike }> {
     const cwd = join(this.store.paths.botWorkspacesDir, bot.id)
     this.ensureDir(cwd)
-    let workspaceId: string | undefined
-    try {
-      const registry = this.ctx.get?.('workspaceRegistry') as WorkspaceRegistryLike | undefined
-      const workspace = await registry?.create?.(cwd, `${bot.name} 的个人空间`)
-      workspaceId = workspace?.id
-    } catch (error) {
-      this.log('topic workspace registration failed', error)
-    }
-    const preset = bot.kind === 'lead' ? 'enterprise-lead' : 'standard'
-    const controller = this.ctx.get?.('sessionController') as {
-      create?: (request: { cwd?: string; workspaceId?: string; agentPreset?: string }) => Promise<{ sessionId: string }>
-    } | undefined
-    if (controller?.create) {
-      try {
-        let created: { sessionId: string }
-        const request = { ...(workspaceId === undefined ? { cwd } : { workspaceId }) }
-        try {
-          created = await controller.create({ ...request, agentPreset: preset })
-        } catch (error) {
-          const code = (error as { rpcError?: { code?: string } }).rpcError?.code
-            ?? (error as { code?: string }).code
-          if (code !== 'agent-preset/not-found' && code !== 'agent-preset/invalid') throw error
-          created = await controller.create(request)
-        }
-        const live = this.ctx.agents.get?.(created.sessionId)
-        if (live) {
-          this.handles.set(created.sessionId, { agent: live, dispose: async () => {} })
-          const setup = this.makeSetup(bot)
-          await setup(live.ctx, live)
-          this.store.setSessionLink({
-            sessionId: created.sessionId,
-            botId: bot.id,
-            kind: 'personal',
-            policyVersion: CURRENT_POLICY_VERSION,
-            createdAt: nowIso(),
-          })
-          this.ensureSessionTitle(live.session, title)
-          await this.attachWorkspaceSession(cwd, `${bot.name} 的个人空间`, created.sessionId)
-          return { sessionId: created.sessionId, agent: live }
-        }
-      } catch (error) {
-        this.log('topic session controller create failed; falling back', error)
-      }
-    }
     const sessionId = `session-${makeId('personal')}`
     const agent = await this.createAgent({ sessionId, bot, cwd, kind: 'personal' })
     this.ensureSessionTitle(agent.session, title)

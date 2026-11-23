@@ -8,6 +8,7 @@
  */
 
 import type { Disposer } from '../dsh-client.ts'
+import { botsApi } from '../api.ts'
 import { BotProfilePanel } from './BotProfilePanel.tsx'
 
 /** Tab kind handled by this seat. */
@@ -46,6 +47,8 @@ export interface BotSeatHost {
     inject: (name: string, callback: () => Disposer) => Disposer
     register: (options: Record<string, unknown>, component: (props: never) => unknown) => Disposer
   }
+  /** Open a newly created topic in the Conversation column. */
+  readonly uiWorkspace?: { openSession?: (sessionId: string) => void }
 }
 
 /**
@@ -82,7 +85,16 @@ export function installBotRightSeat(
         // whatever native tabs happened to share the pane.
         if (host.sidebarRight.isExpanded()) host.sidebarRight.toggleExpanded()
       }
-      return BotProfilePanel({ botId, onClose: close })
+      return BotProfilePanel({
+        botId,
+        sessionId: props.sessionId,
+        onClose: close,
+        onNewTopic: props.sessionId === undefined ? undefined : () => {
+          void botsApi.newTopic(botId, props.sessionId!).then(result => {
+            host.uiWorkspace?.openSession?.(result.sessionId)
+          })
+        },
+      })
     },
   )))
 

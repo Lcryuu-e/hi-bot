@@ -51,6 +51,7 @@ import { AttentionInboxPanel } from './pages/attention-inbox.tsx'
 import { TaskView } from './pages/task-view.tsx'
 import { SessionTabs, sessionTabs } from './session-tabs.tsx'
 import { ChildArtifactStrip } from './child-artifacts.tsx'
+import { ActiveTaskBar } from './active-tasks.tsx'
 import { BoardPanel } from './pages/board.tsx'
 import { OntologySettings } from './settings/OntologySettings.tsx'
 import { DataPanel } from './settings/DataPanel.tsx'
@@ -544,6 +545,11 @@ function installSettings(ctx: ClientContext): void {
     { name: 'conversation.session.header.actions', id: 'ea-child-artifacts', order: 55 },
     ((props: { sessionId: string }) => <ChildArtifactStrip sessionId={props.sessionId} />) as never,
   )), 'ea-ui: child artifacts')
+
+  ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register(
+    { name: 'conversation.composer.dock', id: 'ea-active-tasks', order: 30 },
+    ((props: { sessionId: string }) => <ActiveTaskBar sessionId={props.sessionId} />) as never,
+  )), 'ea-ui: active task bar')
 
   ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
     name: 'conversation.view',

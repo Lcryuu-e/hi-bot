@@ -1140,7 +1140,7 @@ export function registerEaTools(deps: ToolDeps): void {
           : {}),
         deliverToIm: args.deliverToIm === true || latestExternalSource(exec) === 'plugin:dsh-im',
       })
-      return ok({ ...result, botId: bot.id, botName: bot.name, message: '已分派；子 Bot 完成后会回到当前会话。' })
+      return ok({ ...result, botId: bot.id, botName: bot.name, message: '已派出，后台执行中。请在回复末尾说明：已派出，后台执行中；如果有其他任务，可以直接告诉我，无需等待当前任务结束。子 Bot 完成后会回到当前会话。' })
     },
   )
 

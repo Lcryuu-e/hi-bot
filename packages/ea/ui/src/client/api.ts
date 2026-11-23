@@ -53,6 +53,11 @@ import type {
 
 export const API_BASE = '/enterprise'
 
+/** Authenticated same-origin URL for a recorded task/delegation artifact. */
+export function artifactUrl(path: string): string {
+  return `${API_BASE}/api/artifacts/file?path=${encodeURIComponent(path)}`
+}
+
 export interface HealthResponse {
   ok: boolean
   service: string

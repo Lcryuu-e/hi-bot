@@ -1,7 +1,7 @@
 /** Artifact strip for a delegated child Session, kept out of the main conversation. */
 import type { ReactNode } from 'react'
 import type { Delegation } from '@ea/shared'
-import { delegationsApi } from './api.ts'
+import { artifactUrl, delegationsApi } from './api.ts'
 import { useApiData } from './data.tsx'
 
 /**
@@ -16,10 +16,18 @@ export function ChildArtifactStrip({ sessionId }: { sessionId: string }): ReactN
   return (
     <div className="ea-child-artifacts" aria-label="任务产物">
       {item.artifacts.slice(0, 4).map(artifact => (
-        <span className="ea-child-artifact" key={artifact.path ?? artifact.name} title={artifact.path ?? artifact.name}>
+        <button
+          type="button"
+          className="ea-child-artifact"
+          key={artifact.path ?? artifact.name}
+          title={artifact.path ?? artifact.name}
+          onClick={() => {
+            if (artifact.path !== undefined) window.open(artifactUrl(artifact.path), '_blank', 'noopener,noreferrer')
+          }}
+        >
           <span aria-hidden="true">▤</span>
           {artifact.name}
-        </span>
+        </button>
       ))}
       {item.artifacts.length > 4 ? <span className="ea-child-artifact-more">+{item.artifacts.length - 4}</span> : null}
     </div>

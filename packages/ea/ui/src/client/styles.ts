@@ -519,9 +519,11 @@ body.ea-child-session [class*="composerStack"] { display: none !important; }
 .ea-child-artifacts { display: flex; align-items: center; gap: 4px; max-width: 360px; overflow: hidden; }
 .ea-child-artifact {
   display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 5px;
-  background: var(--dsw-alias-bg-layer-2, #f2f4f7); color: var(--dsw-alias-label-secondary, #5b6470);
+  border: 1px solid transparent; background: var(--dsw-alias-bg-layer-2, #f2f4f7);
+  color: var(--dsw-alias-label-secondary, #5b6470); cursor: pointer;
   font-size: 10px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.ea-child-artifact:hover { border-color: var(--dsw-alias-border-l3, #cfd4db); }
 .ea-child-artifact-more { font-size: 10px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-session-tabs {
   display: flex; align-items: center; gap: 4px; max-width: 520px; overflow-x: auto;

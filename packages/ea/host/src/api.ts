@@ -2,6 +2,8 @@
  * /enterprise HTTP API. Routes follow docs/CONTRACTS.md. Local mode relies on
  * the loopback listener; remote auth is a later milestone.
  */
+import { readFileSync, statSync } from 'node:fs'
+import { basename, extname, isAbsolute, resolve } from 'node:path'
 import {
   ApprovalDecisionSchema,
   BotCreateSchema,
@@ -489,6 +491,49 @@ async function route(
       sendJson(res, deps.imBindings.remove(segments[2]!) ? 200 : 404, { ok: true })
       return
     }
+  }
+
+  /* Artifact streaming: only files recorded on a task or delegation. */
+  if (segments[0] === 'api' && segments[1] === 'artifacts' && segments[2] === 'file' && method === 'GET') {
+    const raw = query.get('path') ?? ''
+    if (raw === '') throw new HttpError(400, 'PATH_REQUIRED', 'path is required')
+    const canonical = (value: string): string => {
+      try { return resolve(value) } catch { return value }
+    }
+    const requested = canonical(isAbsolute(raw) ? raw : resolve(process.cwd(), raw))
+    let allowed = false
+    for (const delegation of deps.store.listDelegations()) {
+      for (const artifact of delegation.artifacts) {
+        if (artifact.path !== undefined && canonical(artifact.path) === requested) allowed = true
+      }
+    }
+    for (const project of deps.store.listProjects()) {
+      for (const task of deps.store.listTasks(project.id)) {
+        for (const artifact of task.result?.artifacts ?? []) {
+          const candidate = isAbsolute(artifact) ? artifact : resolve(task.workspacePath ?? project.workspacePath, artifact)
+          if (canonical(candidate) === requested) allowed = true
+        }
+      }
+    }
+    if (!allowed) throw new HttpError(403, 'ARTIFACT_FORBIDDEN', 'Only recorded task or delegation artifacts can be opened')
+    let size = 0
+    try { size = statSync(requested).size } catch { throw new HttpError(404, 'ARTIFACT_NOT_FOUND', 'Artifact not found') }
+    if (size > 20 * 1024 * 1024) throw new HttpError(413, 'ARTIFACT_TOO_LARGE', 'Artifact exceeds 20 MB')
+    const extension = extname(requested).toLowerCase()
+    const type = extension === '.png' ? 'image/png'
+      : extension === '.jpg' || extension === '.jpeg' ? 'image/jpeg'
+        : extension === '.webp' ? 'image/webp'
+          : extension === '.pdf' ? 'application/pdf'
+            : extension === '.json' ? 'application/json; charset=utf-8'
+              : extension === '.md' || extension === '.txt' || extension === '.log' || extension === '.csv' ? 'text/plain; charset=utf-8'
+                : 'application/octet-stream'
+    res.statusCode = 200
+    res.setHeader('content-type', type)
+    res.setHeader('content-length', String(size))
+    res.setHeader('content-disposition', `inline; filename="${basename(requested).replaceAll('"', '')}"`)
+    res.setHeader('cache-control', 'private, max-age=60')
+    res.end(readFileSync(requested))
+    return
   }
 
   /* projects */

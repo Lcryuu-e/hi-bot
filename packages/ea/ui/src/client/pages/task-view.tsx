@@ -40,7 +40,10 @@ function matches(item: ResultEnvelope, filter: Filter): boolean {
 }
 
 /** Task state for one conversation; detail remains in the execution Session. */
-export function TaskView({ onOpenSession }: { onOpenSession: (sessionId: string) => void }): ReactNode {
+export function TaskView({ mainSessionId, onOpenChild }: {
+  mainSessionId: string
+  onOpenChild: (sessionId: string, label: string, mainSessionId: string) => void
+}): ReactNode {
   const [filter, setFilter] = useState<Filter>('active')
   const results = useApiData<ResultEnvelope[]>('ea:task-view', () => resultsApi.list(), { cacheMs: 2_000, pollMs: 5_000 })
   const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list(), { cacheMs: 2_000, pollMs: 3_000 })
@@ -94,7 +97,10 @@ export function TaskView({ onOpenSession }: { onOpenSession: (sessionId: string)
       ) : (
         <div className="ea-task-list">
           {items.map(item => (
-            <button type="button" className="ea-task-row" key={item.id} onClick={() => item.executionSessionId === undefined ? undefined : onOpenSession(item.executionSessionId)}>
+            <button type="button" className="ea-task-row" key={item.id} onClick={() => {
+              if (item.executionSessionId === undefined) return
+              onOpenChild(item.executionSessionId, `${item.botName ?? item.botId}任务会话`, mainSessionId)
+            }}>
               <span className="ea-task-mark" aria-hidden="true"><BotGlyph color={item.botId === 'bot_lead' ? '#2ee59d' : '#7b61ff'} size={30} /></span>
               <span className="ea-task-main">
                 <span className="ea-task-title">{item.title}</span>

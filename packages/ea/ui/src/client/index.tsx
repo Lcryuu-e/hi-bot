@@ -49,6 +49,7 @@ import {
 import { ApprovalsPanel } from './pages/approvals.tsx'
 import { AttentionInboxPanel } from './pages/attention-inbox.tsx'
 import { TaskView } from './pages/task-view.tsx'
+import { SessionTabs, sessionTabs } from './session-tabs.tsx'
 import { BoardPanel } from './pages/board.tsx'
 import { OntologySettings } from './settings/OntologySettings.tsx'
 import { DataPanel } from './settings/DataPanel.tsx'
@@ -523,7 +524,20 @@ function installSettings(ctx: ClientContext): void {
     id: 'ea-tasks',
     order: 10,
     label: () => '任务视图',
-  }, (() => <TaskView onOpenSession={sessionId => { openSession(ctx, sessionId) }} />) as never)), 'ea-ui: task view')
+  }, ((props: { sessionId?: string }) => (
+    <TaskView
+      mainSessionId={props.sessionId ?? ''}
+      onOpenChild={(childSessionId, label, mainSessionId) => {
+        if (mainSessionId !== '') sessionTabs.openChild({ mainSessionId, sessionId: childSessionId, label })
+        openSession(ctx, childSessionId)
+      }}
+    />
+  )) as never)), 'ea-ui: task view')
+
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
+    { name: 'conversation.session.header.actions', id: 'ea-session-tabs', order: 60 },
+    ((props: { sessionId: string }) => <SessionTabs sessionId={props.sessionId} onOpen={sessionId => { openSession(ctx, sessionId) }} />) as never,
+  )), 'ea-ui: session tabs')
 
   ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
     name: 'conversation.view',

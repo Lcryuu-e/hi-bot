@@ -527,8 +527,8 @@ body.ea-child-session [class*="composerStack"] { display: none !important; }
   display: flex; align-items: center; gap: 4px; max-width: 520px; overflow-x: auto;
   margin-left: 8px; padding: 0 2px;
 }
-.ea-session-tab { display: inline-flex; align-items: center; min-width: 0; border-radius: 6px; }
-.ea-session-tab.is-active { box-shadow: inset 0 -2px 0 var(--dsw-alias-state-accent-primary, #4d6bfe); }
+.ea-session-tab { display: inline-flex; align-items: center; min-width: 0; border-radius: 7px; }
+.ea-session-tab.is-active { background: var(--dsw-alias-bg-layer-3, #e8ebef); }
 .ea-session-tab-label {
   border: none; background: transparent; padding: 5px 7px; max-width: 160px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

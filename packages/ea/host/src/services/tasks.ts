@@ -538,6 +538,16 @@ export class TaskService {
       status: result.status,
       summary: result.summary,
     })
+    if (result.status !== 'failed' && (result.artifacts?.length ?? 0) > 0) {
+      const leadLink = this.store.findSessionLink(link => link.projectId === project.id && link.kind === 'lead')
+      if (leadLink !== undefined) {
+        try {
+          await this.orchestrator.presentArtifacts(leadLink.sessionId, (result.artifacts ?? []).map(path => ({ path, name: path.split('/').pop() ?? path })))
+        } catch (error) {
+          this.log('task native deliverable bridge failed', error)
+        }
+      }
+    }
     const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined
     if (bot) {
       await this.feedback.create(

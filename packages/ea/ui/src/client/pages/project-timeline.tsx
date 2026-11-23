@@ -1,7 +1,7 @@
 /** 项目对话：统一时间线（用户 / 主 Bot / 工作 Bot 反馈卡 / 系统事件）+ 唯一消息入口。 */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Bot, Feedback, FeedItem, MessageReceipt, Project, Task } from '@ea/shared'
-import { projectsApi } from '../api.ts'
+import { API_BASE, projectsApi } from '../api.ts'
 import { relativeTime, shortId, useMutate, type ResourceState } from '../data.ts'
 import { useToast } from '../toast.ts'
 import {
@@ -17,6 +17,7 @@ import {
 } from '../components.ts'
 import { AlertIcon, LinkIcon, SendIcon, ZapIcon } from '../icons.ts'
 import { ProjectTaskRunBar } from '../project/ProjectTaskRunBar.tsx'
+import { BotGlyph } from '../components/BotGlyph.tsx'
 
 export type SourceFilter = 'all' | 'user' | 'lead' | 'worker' | 'system'
 
@@ -89,6 +90,34 @@ function authorInfo(authorType: string, authorId: string | undefined, bots: Bot[
   return { name: bot?.name ?? authorId ?? '工作 Bot', role: '工作 Bot · 执行反馈', kind: 'worker' }
 }
 
+/** One task's worker run projected under the lead's dispatch message. */
+function TaskRunBlock({ task, feedback, bot, onOpen }: { task: Task; feedback: Feedback[]; bot?: Bot; onOpen: () => void }): ReactNode {
+  const latest = feedback[feedback.length - 1]
+  const status = task.status === 'running' ? '执行中' : task.status === 'review' ? '待验收' : task.status === 'done' ? '已交付' : task.status === 'failed' ? '失败' : task.status === 'waiting_input' ? '等待输入' : '待开始'
+  const artifacts = [...new Set([...(task.artifacts ?? []), ...(task.result?.artifacts ?? [])])]
+  return (
+    <div className="ea-taskrun">
+      <div className="ea-taskrun-head">
+        <span className="ea-taskrun-avatar"><BotGlyph color={bot?.avatarColor ?? '#7b61ff'} size={22} /></span>
+        <strong>{bot?.name ?? task.assigneeBotId ?? '工作 Bot'}</strong>
+        <span className="ea-taskrun-status">{status}</span>
+        <button type="button" className="ea-taskrun-open" onClick={onOpen}>查看任务</button>
+      </div>
+      <div className="ea-taskrun-title">{task.title}</div>
+      {latest ? <div className="ea-taskrun-last">{latest.content.slice(0, 240)}</div> : null}
+      {artifacts.length > 0 ? (
+        <div className="ea-taskrun-artifacts">
+          {artifacts.slice(0, 4).map(path => (
+            <button type="button" className="ea-taskrun-file" key={path} onClick={() => window.open(`${API_BASE}/api/artifacts/file?path=${encodeURIComponent(path)}`, '_blank', 'noopener,noreferrer')}>
+              ▤ {path.split('/').pop() ?? path}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 export function ProjectTimeline({
   project,
   bots,
@@ -121,7 +150,28 @@ export function ProjectTimeline({
     for (const item of items) result[itemKind(item)] += 1
     return result
   }, [items])
-  const visible = filter === 'all' ? items : items.filter(item => itemKind(item) === filter)
+  const allFeedback = items.flatMap(item => item.type === 'feedback' ? [item.feedback] : [])
+  const feedbackByTask = new Map<string, Feedback[]>()
+  for (const entry of allFeedback) {
+    if (entry.taskId === undefined) continue
+    const list = feedbackByTask.get(entry.taskId) ?? []
+    list.push(entry)
+    feedbackByTask.set(entry.taskId, list)
+  }
+  const groupedTaskIds = new Set<string>()
+  const runsByMessage = new Map<string, Task[]>()
+  const trailingRuns: Task[] = []
+  const leadMessages = items.flatMap(item => item.type === 'message' && item.message.authorType === 'lead' ? [item.message] : [])
+  for (const task of tasks) {
+    const feedback = feedbackByTask.get(task.id) ?? []
+    if (feedback.length === 0 && task.status !== 'running' && task.status !== 'waiting_input' && task.status !== 'review') continue
+    groupedTaskIds.add(task.id)
+    const after = leadMessages.find(message => message.createdAt >= task.createdAt)
+    if (after === undefined) trailingRuns.push(task)
+    else runsByMessage.set(after.id, [...(runsByMessage.get(after.id) ?? []), task])
+  }
+  const visible = (filter === 'all' ? items : items.filter(item => itemKind(item) === filter))
+    .filter(item => !(item.type === 'feedback' && item.feedback.taskId !== undefined && groupedTaskIds.has(item.feedback.taskId)))
 
   useEffect(() => {
     const node = scrollRef.current
@@ -214,29 +264,50 @@ export function ProjectTimeline({
             }
           />
         ) : (
-          visible.map((item, index) => (
-            <FeedRow
-              key={`${index}-${itemCreatedAt(item) ?? ''}`}
-              item={item}
-              bots={bots}
-              tasks={tasks}
-              receipts={receipts}
-              onQuote={(feedback) => {
-                setQuote(feedback)
-                document.querySelector<HTMLTextAreaElement>('.ea-composer textarea')?.focus()
-              }}
-              onAck={(feedback) => {
-                void run(`ack-${feedback.id}`, () => projectsApi.ackFeedback(project.id, feedback.id), {
-                  onSuccess: (updated) => {
-                    feed.setData(current => (current ?? []).map(entry => entry.type === 'feedback' && entry.feedback.id === updated.id ? { type: 'feedback', feedback: updated } : entry))
-                    toast.push('ok', '反馈已标记处理')
-                  },
-                  onError: message => toast.push('err', message),
-                })
-              }}
-              ackPending={pending === `ack-${item.type === 'feedback' ? item.feedback.id : ''}`}
-            />
-          ))
+          <>
+            {visible.map((item, index) => (
+              <Fragment key={`${index}-${itemCreatedAt(item) ?? ''}`}>
+                <FeedRow
+                  item={item}
+                  bots={bots}
+                  tasks={tasks}
+                  receipts={receipts}
+                  onQuote={(feedback) => {
+                    setQuote(feedback)
+                    document.querySelector<HTMLTextAreaElement>('.ea-composer textarea')?.focus()
+                  }}
+                  onAck={(feedback) => {
+                    void run(`ack-${feedback.id}`, () => projectsApi.ackFeedback(project.id, feedback.id), {
+                      onSuccess: (updated) => {
+                        feed.setData(current => (current ?? []).map(entry => entry.type === 'feedback' && entry.feedback.id === updated.id ? { type: 'feedback', feedback: updated } : entry))
+                        toast.push('ok', '反馈已标记处理')
+                      },
+                      onError: message => toast.push('err', message),
+                    })
+                  }}
+                  ackPending={pending === `ack-${item.type === 'feedback' ? item.feedback.id : ''}`}
+                />
+                {item.type === 'message' ? (runsByMessage.get(item.message.id) ?? []).map(task => (
+                  <TaskRunBlock
+                    key={task.id}
+                    task={task}
+                    feedback={feedbackByTask.get(task.id) ?? []}
+                    bot={bots.find(bot => bot.id === task.assigneeBotId)}
+                    onOpen={onOpenTasks}
+                  />
+                )) : null}
+              </Fragment>
+            ))}
+            {trailingRuns.map(task => (
+              <TaskRunBlock
+                key={task.id}
+                task={task}
+                feedback={feedbackByTask.get(task.id) ?? []}
+                bot={bots.find(bot => bot.id === task.assigneeBotId)}
+                onOpen={onOpenTasks}
+              />
+            ))}
+          </>
         )}
         {feed.error && !feed.degraded ? <div className="ea-timeline-error">同步失败：{feed.error}（保留上次快照）</div> : null}
       </div>

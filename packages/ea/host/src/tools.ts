@@ -4,6 +4,7 @@
  */
 import { realpathSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
+import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import {
   EA_TOOL_NAMES,
   ProjectMessageSchema,
@@ -173,6 +174,54 @@ export function registerEaTools(deps: ToolDeps): void {
     } else {
       ctx.tools.register(definition)
     }
+  }
+
+  {
+    register('ask_user_question', 'Ask the user a concise question when you need confirmation, a choice, or missing information before proceeding.', obj({
+      questions: {
+        type: 'array',
+        description: 'Questions to ask the user before continuing.',
+        items: obj({
+          id: sv('Stable id for this question; echoed in the answer.'),
+          question: sv('The specific question to ask the user.'),
+          header: sv('Optional short heading for the question.'),
+          detail: sv('Optional supporting detail.'),
+          multi_select: { type: 'boolean', description: 'Allow more than one option.' },
+          options: {
+            type: 'array',
+            description: 'Optional choices to show the user.',
+            items: obj({ label: sv('Option label'), description: sv('Optional context') }, ['label']),
+          },
+        }, ['id', 'question']),
+      },
+    }, ['questions']), async (args, exec) => {
+      if (exec.agent === undefined) throw new EaToolError('E_NO_AGENT', 'ask_user_question requires a live agent.')
+      if (exec.callId === undefined) throw new EaToolError('E_NO_CALL', 'ask_user_question requires a tool call id.')
+      const raw = Array.isArray(args.questions) ? args.questions : []
+      const questions = raw.map(item => {
+        const value = item as Args
+        const options = Array.isArray(value.options)
+          ? value.options.map(option => {
+            const entry = option as Args
+            return { label: String(entry.label ?? ''), ...(typeof entry.description === 'string' ? { description: entry.description } : {}) }
+          }).filter(option => option.label !== '')
+          : undefined
+        return {
+          id: String(value.id ?? ''), question: String(value.question ?? ''),
+          ...(typeof value.header === 'string' ? { header: value.header } : {}),
+          ...(typeof value.detail === 'string' ? { detail: value.detail } : {}),
+          ...(options === undefined ? {} : { options }),
+          ...(value.multi_select === true ? { multiSelect: true } : {}),
+        }
+      }).filter(item => item.id !== '' && item.question !== '')
+      if (questions.length === 0) throw new EaToolError('E_QUESTIONS', 'ask_user_question requires at least one question.')
+      const waterfall = ctx.waterfall
+      if (waterfall === undefined) throw new EaToolError('E_NO_QUESTIONS', 'user-questions answerer is unavailable.')
+      return await waterfall.call(ctx, scopeTarget(exec.agent, exec.agent), 'user-questions/request', {
+        questions, agent: exec.agent, ...(exec.signal === undefined ? {} : { signal: exec.signal }),
+        wait: { callId: String(exec.callId) },
+      }, () => Promise.reject(new Error('no user-questions answerer accepted the request')))
+    })
   }
 
   const resolveScope = (exec: ToolRunContextLike, args: Args): Scope => {

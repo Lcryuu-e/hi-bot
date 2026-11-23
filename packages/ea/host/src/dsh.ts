@@ -206,6 +206,7 @@ export interface CordisContextLike {
   logger?: ((name: string) => { info: (...args: unknown[]) => void; warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void }) | { info: (...args: unknown[]) => void; warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void }
   on?: (event: string, listener: (...args: unknown[]) => unknown) => Disposer
   emit?: (event: string, ...args: unknown[]) => void
+  waterfall?: (...args: unknown[]) => Promise<unknown>
   [key: string]: unknown
 }
 

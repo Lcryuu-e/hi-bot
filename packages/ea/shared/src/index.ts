@@ -1066,6 +1066,7 @@ export const LEAD_ROUTER_TOOLS = [
   'org_directory',
   'approval_request',
   'notify_user',
+  'ask_user_question',
   'dsh_im_return_file',
   'todo_write',
 ] as const

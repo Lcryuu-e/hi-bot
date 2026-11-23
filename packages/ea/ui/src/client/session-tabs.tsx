@@ -69,13 +69,18 @@ export function SessionTabs({ sessionId, onOpen }: { sessionId: string; onOpen: 
     store.ensureMain(sessionId)
   }, [sessionId, snapshot.tabs.length])
   const [target, setTarget] = useState<Element | null>(null)
+  const childActive = snapshot.tabs.some(tab => tab.sessionId === sessionId && tab.closable)
   useEffect(() => {
     const find = (): Element | null => document.querySelector('[class*="viewTabs"]')
     setTarget(find())
+    document.body.classList.toggle('ea-child-session', childActive)
     const observer = new MutationObserver(() => setTarget(find()))
     observer.observe(document.body, { childList: true, subtree: true })
-    return () => observer.disconnect()
-  }, [])
+    return () => {
+      observer.disconnect()
+      document.body.classList.remove('ea-child-session')
+    }
+  }, [childActive])
   const content = useMemo(() => (
     <div className="ea-session-tabs" role="tablist" aria-label="任务会话">
       {snapshot.tabs.map(tab => (
@@ -105,5 +110,16 @@ export function SessionTabs({ sessionId, onOpen }: { sessionId: string; onOpen: 
     </div>
   ), [onOpen, sessionId, snapshot.tabs])
   if (snapshot.tabs.length <= 1 || target === null) return null
+  if (childActive && typeof document !== 'undefined') {
+    return (
+      <>
+        {createPortal(content, target)}
+        {createPortal(
+          <div className="ea-child-lock">此会话已由主 Bot 接管，用户输入已禁用</div>,
+          document.body,
+        )}
+      </>
+    )
+  }
   return createPortal(content, target)
 }

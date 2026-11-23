@@ -50,6 +50,7 @@ import { ApprovalsPanel } from './pages/approvals.tsx'
 import { AttentionInboxPanel } from './pages/attention-inbox.tsx'
 import { TaskView } from './pages/task-view.tsx'
 import { SessionTabs, sessionTabs } from './session-tabs.tsx'
+import { ChildArtifactStrip } from './child-artifacts.tsx'
 import { BoardPanel } from './pages/board.tsx'
 import { OntologySettings } from './settings/OntologySettings.tsx'
 import { DataPanel } from './settings/DataPanel.tsx'
@@ -538,6 +539,11 @@ function installSettings(ctx: ClientContext): void {
     { name: 'conversation.session.header.actions', id: 'ea-session-tabs', order: 60 },
     ((props: { sessionId: string }) => <SessionTabs sessionId={props.sessionId} onOpen={sessionId => { openSession(ctx, sessionId) }} />) as never,
   )), 'ea-ui: session tabs')
+
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
+    { name: 'conversation.session.header.actions', id: 'ea-child-artifacts', order: 55 },
+    ((props: { sessionId: string }) => <ChildArtifactStrip sessionId={props.sessionId} />) as never,
+  )), 'ea-ui: child artifacts')
 
   ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
     name: 'conversation.view',

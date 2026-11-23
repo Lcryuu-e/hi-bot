@@ -7,9 +7,9 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import type { BusinessFlow, Project } from '@ea/shared'
-import { flowsApi, projectsApi } from '../api.ts'
-import { Field, Modal, Select, TextArea, TextInput } from '../components.tsx'
+import type { Bot, BusinessFlow, Project } from '@ea/shared'
+import { botsApi, flowsApi, projectsApi } from '../api.ts'
+import { Checkbox, Field, Modal, Select, TextArea, TextInput } from '../components.tsx'
 import { invalidate, useApiData } from '../data.ts'
 
 /** Props of the create-project dialog. */
@@ -29,6 +29,8 @@ export interface NewProjectDialogProps {
  */
 export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogProps): ReactNode {
   const flowsRes = useApiData<BusinessFlow[]>('ea:flows', flowsApi.list, { cacheMs: 10_000 })
+  const botsRes = useApiData<Bot[]>('ea:project-create-bots', botsApi.list, { cacheMs: 10_000 })
+  const [memberIds, setMemberIds] = useState<string[]>([])
   const [name, setName] = useState('')
   const [goal, setGoal] = useState('')
   const [scope, setScope] = useState('')
@@ -46,6 +48,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
     setScope('')
     setCriteria('')
     setFlowId('')
+    setMemberIds([])
     setError(undefined)
   }
   const close = (): void => {
@@ -69,6 +72,10 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
       setError('名称与目标必填')
       return
     }
+    if (memberIds.length === 0) {
+      setError('请至少手动添加一个参与子 Bot')
+      return
+    }
     setBusy(true)
     setError(undefined)
     const successCriteria = criteria.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
@@ -77,6 +84,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
       goal: trimmedGoal,
       ...(scope.trim() === '' ? {} : { scope: scope.trim() }),
       ...(successCriteria.length === 0 ? {} : { successCriteria }),
+      memberBotIds: memberIds,
       ...(flowId === '' ? {} : { flowId }),
     }).then((project) => {
       invalidate('ea:projects')
@@ -125,6 +133,18 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
           ))}
         </div>
       ) : null}
+      <Field label="参与子 Bot" required hint="手动勾选；不限制数量，可多选。主 Bot 会自动协调这些 Bot 的分工。">
+        <div className="ea-project-members-picker">
+          {(botsRes.data ?? []).filter(bot => bot.kind === 'worker' && bot.enabled).map(bot => (
+            <Checkbox
+              key={bot.id}
+              checked={memberIds.includes(bot.id)}
+              onChange={(checked) => setMemberIds(current => checked ? [...current, bot.id] : current.filter(id => id !== bot.id))}
+              label={<><strong>{bot.name}</strong><span className="ea-muted"> · {bot.role}</span></>}
+            />
+          ))}
+        </div>
+      </Field>
       <Field label="项目名称" required>
         <TextInput value={name} onChange={setName} placeholder="例如：Nova 上市筹备" onEnter={submit} />
       </Field>

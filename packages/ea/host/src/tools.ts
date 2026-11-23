@@ -291,20 +291,23 @@ export function registerEaTools(deps: ToolDeps): void {
 
   register(
     'project_propose',
-    '项目级工作先向用户提出立项建议。创建项目必须先调用它，并把返回的 ask 转述给用户；用户同意后再带 proposalId 调 project_create。单人可完成的小任务不要用，直接用 bot_dispatch。',
+    '项目级工作先向用户提出立项建议。创建项目必须先调用它，并手动指定参与的子 Bot（memberBotIds），再把返回的 ask 转述给用户；用户同意后再带 proposalId 调 project_create。单人可完成的小任务不要用，直接用 bot_dispatch。',
     obj(
       {
         name: sv('项目名称'),
         goal: sv('项目目标，一句话说明要达成什么'),
         scope: sv('项目范围/边界，可选'),
         successCriteria: arr('验收标准列表，可选'),
-        memberBotIds: arr('参与的工作 Bot ID；省略则默认全部工作 Bot，可选'),
+        memberBotIds: arr('参与项目的工作 Bot ID；必须由主 Bot 手动选择，可多选'),
       },
-      ['name', 'goal'],
+      ['name', 'goal', 'memberBotIds'],
     ),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
       requireLead(scope, { id: 'new', leadBotId: scope.bot?.id ?? '' } as Project)
+      if (!Array.isArray(args.memberBotIds) || args.memberBotIds.length === 0) {
+        throw new EaToolError('E_MEMBERS_REQUIRED', '立项时必须手动选择至少一个参与子 Bot。')
+      }
       const proposal = deps.proposals.propose({
         sessionId: scope.sessionId,
         name: String(args.name),
@@ -369,7 +372,7 @@ export function registerEaTools(deps: ToolDeps): void {
           goal: proposal.goal,
           scope: proposal.scope === '' ? undefined : proposal.scope,
           successCriteria: [...proposal.successCriteria],
-          memberBotIds: proposal.memberBotIds.length === 0 ? undefined : [...proposal.memberBotIds],
+          memberBotIds: [...proposal.memberBotIds],
           ontologyDomain: args.ontologyDomain ? String(args.ontologyDomain) : undefined,
           ...(args.flowId ? { flowId: String(args.flowId) } : {}),
         },

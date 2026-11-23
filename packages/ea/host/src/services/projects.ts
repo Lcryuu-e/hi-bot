@@ -75,7 +75,7 @@ export class ProjectService {
     const workspacePath = join(this.store.paths.projectsDir, id)
     mkdirSync(workspacePath, { recursive: true })
     mkdirSync(join(workspacePath, 'artifacts'), { recursive: true })
-    const memberBotIds = (input.memberBotIds ?? this.store.listBots().filter(bot => bot.kind === 'worker').map(bot => bot.id)).filter(
+    const memberBotIds = (input.memberBotIds ?? []).filter(
       botId => botId !== lead.id && Boolean(this.store.getBot(botId)),
     )
     const now = nowIso()

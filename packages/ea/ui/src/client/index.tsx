@@ -546,8 +546,8 @@ function installSettings(ctx: ClientContext): void {
     ((props: { sessionId: string }) => <ChildArtifactStrip sessionId={props.sessionId} />) as never,
   )), 'ea-ui: child artifacts')
 
-  ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register(
-    { name: 'conversation.composer.dock', id: 'ea-active-tasks', order: 30 },
+  ctx.effect(() => ctx.slots.inject('conversation.input.dock', () => ctx.slots.register(
+    { name: 'conversation.input.dock', id: 'ea-active-tasks', order: 30 },
     ((props: { sessionId: string }) => <ActiveTaskBar sessionId={props.sessionId} />) as never,
   )), 'ea-ui: active task bar')
 

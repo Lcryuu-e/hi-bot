@@ -26,12 +26,11 @@ export function ActiveTaskBar({ sessionId }: { sessionId: string }): ReactNode {
   }, [])
   const active = (rows.data ?? []).filter(item => item.status === 'running' || item.status === 'review')
   if (active.length === 0) return null
-  const shown = active.slice(0, 2)
   return (
     <div className="ea-active-tasks" role="status" aria-live="polite">
       <span className="ea-active-pulse" aria-hidden="true" />
       <div className="ea-active-main">
-        {shown.map(item => (
+        {active.map(item => (
           <div className="ea-active-row" key={item.id}>
             <strong>{(item as Delegation & { botName?: string }).botName ?? item.botId} 已接棒</strong>
             <span>{item.title}</span>
@@ -39,7 +38,6 @@ export function ActiveTaskBar({ sessionId }: { sessionId: string }): ReactNode {
             <span className="ea-active-elapsed">{elapsed(item.createdAt)}</span>
           </div>
         ))}
-        {active.length > shown.length ? <span className="ea-active-more">还有 {active.length - shown.length} 个任务</span> : null}
       </div>
     </div>
   )

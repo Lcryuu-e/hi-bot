@@ -8,7 +8,6 @@
  */
 
 import type { Disposer } from '../dsh-client.ts'
-import { botsApi } from '../api.ts'
 import { BotProfilePanel } from './BotProfilePanel.tsx'
 
 /** Tab kind handled by this seat. */
@@ -85,16 +84,7 @@ export function installBotRightSeat(
         // whatever native tabs happened to share the pane.
         if (host.sidebarRight.isExpanded()) host.sidebarRight.toggleExpanded()
       }
-      return BotProfilePanel({
-        botId,
-        sessionId: props.sessionId,
-        onClose: close,
-        onNewTopic: props.sessionId === undefined ? undefined : () => {
-          void botsApi.newTopic(botId, props.sessionId!).then(result => {
-            host.uiWorkspace?.openSession?.(result.sessionId)
-          })
-        },
-      })
+      return BotProfilePanel({ botId, onClose: close })
     },
   )))
 

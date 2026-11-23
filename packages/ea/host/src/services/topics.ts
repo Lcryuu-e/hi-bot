@@ -44,6 +44,7 @@ export interface TopicStartResult {
 
 /** Longest handoff excerpt carried into the new Session. */
 const SUMMARY_MAX = 600
+const CONTEXT_MAX = 360
 const INACTIVITY_MS = 7 * 24 * 60 * 60 * 1000
 const BOUNDARY_CUES = /换个话题|换一个话题|新话题|另一件事|另一个问题|另外问一下/
 const CONTINUATION_CUES = /^(继续|然后|接着|刚才|上面|这个|那个|它|再|还有|改成|调整|补充)/
@@ -158,25 +159,50 @@ export class TopicService {
     const continuation = CONTINUATION_CUES.test(text) || text.length < 6
     const semanticShift = !continuation && current.turnCount >= 2 && novelty(current.title, text) >= 0.82
     if (gap > INACTIVITY_MS || cue || semanticShift) {
-      this.store.setTopicSegment({ ...current, status: 'closed', lastAt: at })
+      const closed = this.store.setTopicSegment({ ...current, status: 'closed', lastAt: at })
       const next = this.store.setTopicSegment({
         id: makeId('topic'), sessionId: input.sessionId, botId: bot.id,
         title: topicTitle(text), startedAt: at, lastAt: at, turnCount: 1, status: 'active',
       })
-      try {
-        void this.botMemory.write(bot.id, {
-          layer: 'logs',
-          content: `${at.slice(0, 16).replace('T', ' ')} · 新话题：${next.title}。上一话题：${current.title}`,
-        })
-      } catch (error) {
-        this.log('topic boundary memory write failed', bot.id, error)
-      }
+      void this.closeTopic(bot, closed, next, input.sessionId)
       return next
     }
     return this.store.setTopicSegment({
       ...current, lastAt: at, turnCount: current.turnCount + 1,
-      ...(text.length > SUMMARY_MAX ? { summary: `${text.slice(0, SUMMARY_MAX)}…` } : {}),
     })
+  }
+
+  /**
+   * Summarize the closed topic from its last answer, persist a compact log,
+   * then give the model one bounded context note for the new topic.
+   * @param bot - Bot that owns the conversation.
+   * @param closed - Segment being closed.
+   * @param next - Segment just opened.
+   * @param sessionId - Continuous Session receiving the note.
+   */
+  private async closeTopic(bot: Bot, closed: TopicSegment, next: TopicSegment, sessionId: string): Promise<void> {
+    try {
+      const answer = await this.orchestrator.lastAssistantText(sessionId)
+      const source = answer?.trim() || closed.summary || closed.title
+      const flat = source.replace(/\s+/g, ' ').trim()
+      const summary = flat.length > SUMMARY_MAX ? `${flat.slice(0, SUMMARY_MAX)}…` : flat
+      this.store.setTopicSegment({ ...closed, summary })
+      await this.botMemory.write(bot.id, {
+        layer: 'logs',
+        content: `${nowIso().slice(0, 16).replace('T', ' ')} · 话题摘要「${closed.title}」：${summary.slice(0, 240)}`,
+      })
+      const note = [
+        `[话题上下文] 当前话题：${next.title}`,
+        `上一话题摘要：${summary.slice(0, CONTEXT_MAX)}`,
+        '旧话题只作背景；需要细节时用 bot_memory_search 检索，不要要求用户重述。',
+      ].join('\n')
+      this.orchestrator.deliverSessionMessage(sessionId, note, 'ea-topic-context', {
+        topicId: next.id,
+        previousTopicId: closed.id,
+      }, false)
+    } catch (error) {
+      this.log('topic summary failed', bot.id, error)
+    }
   }
 
   private async summarize(sessionId: string): Promise<string | undefined> {

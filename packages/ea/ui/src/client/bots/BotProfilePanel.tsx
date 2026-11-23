@@ -19,9 +19,6 @@ export interface BotProfilePanelProps {
   readonly botId: string
   /** Close the dedicated Bot sidebar and return to the native tabs. */
   readonly onClose?: () => void
-  /** Open a fresh topic for this Bot. */
-  readonly onNewTopic?: () => void
-  readonly sessionId?: string
 }
 
 function formatUpdated(iso: string | undefined): string {
@@ -73,7 +70,7 @@ function RoutineRow({ routine, onToggle, onDelete, pending }: {
 }
 
 /** The two-tab Bot profile body. */
-export function BotProfilePanel({ botId, onClose, onNewTopic }: BotProfilePanelProps): ReactNode {
+export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): ReactNode {
   const [tab, setTab] = useState<'detail' | 'library'>('detail')
   const [editOpen, setEditOpen] = useState(false)
   const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
@@ -183,10 +180,7 @@ export function BotProfilePanel({ botId, onClose, onNewTopic }: BotProfilePanelP
           <span className="ea-bot-dot" />
           {bot.enabled ? '运行中' : '已停用'}
         </span>
-        <div className="ea-bot-hero-actions">
-          <button type="button" className="ea-bot-edit" onClick={() => setEditOpen(true)}>编辑</button>
-          {onNewTopic === undefined ? null : <button type="button" className="ea-bot-edit" onClick={onNewTopic}>新话题</button>}
-        </div>
+        <button type="button" className="ea-bot-edit" onClick={() => setEditOpen(true)}>编辑</button>
       </div>
 
       <BotEditDialog open={editOpen} botId={bot.id} onClose={() => setEditOpen(false)} onSaved={() => { botRes.refresh() }} />

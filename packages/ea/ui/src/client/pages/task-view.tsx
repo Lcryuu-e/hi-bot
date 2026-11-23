@@ -1,7 +1,7 @@
 /** Conversation View for live task state, not a result inbox. */
 import { useState, type ReactNode } from 'react'
-import type { ResultEnvelope } from '@ea/shared'
-import { resultsApi } from '../api.ts'
+import type { Delegation, ResultEnvelope } from '@ea/shared'
+import { delegationsApi, resultsApi } from '../api.ts'
 import { useApiData } from '../data.tsx'
 import { Badge, EmptyState, Page, PageHeader } from '../components.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
@@ -43,9 +43,33 @@ function matches(item: ResultEnvelope, filter: Filter): boolean {
 export function TaskView({ onOpenSession }: { onOpenSession: (sessionId: string) => void }): ReactNode {
   const [filter, setFilter] = useState<Filter>('active')
   const results = useApiData<ResultEnvelope[]>('ea:task-view', () => resultsApi.list(), { cacheMs: 2_000, pollMs: 5_000 })
-  const items = (results.data ?? [])
+  const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list(), { cacheMs: 2_000, pollMs: 3_000 })
+  const completed = new Map((results.data ?? []).map(item => [item.sourceId, item]))
+  const active: ResultEnvelope[] = (live.data ?? [])
+    .filter(item => item.audience !== 'internal' && item.status === 'running' && !completed.has(item.id))
+    .map(item => ({
+      id: item.id,
+      source: 'delegation' as const,
+      sourceId: item.id,
+      ...(item.audience === undefined ? {} : { audience: item.audience }),
+      ...(item.parentSessionId === undefined ? {} : { parentSessionId: item.parentSessionId }),
+      executionSessionId: item.childSessionId,
+      botId: item.botId,
+      title: item.title,
+      status: 'running' as const,
+      stage: (item.reworkCount ?? 0) > 0 ? '返工中' : '执行中',
+      ...(item.reworkCount === undefined ? {} : { reworkCount: item.reworkCount }),
+      summary: item.summary ?? '',
+      artifacts: [],
+      evidence: [],
+      memoryCandidates: [],
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+    }))
+  const items = [...active, ...(results.data ?? [])]
     .filter(item => item.audience !== 'internal' && !item.title.startsWith('验证：'))
     .filter(item => matches(item, filter))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, 20)
 
   return (

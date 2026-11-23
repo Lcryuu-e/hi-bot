@@ -11,12 +11,13 @@ import { useApiData } from './data.tsx'
  */
 export function ChildArtifactStrip({ sessionId }: { sessionId: string }): ReactNode {
   const rows = useApiData<Delegation[]>('ea:child-artifacts', () => delegationsApi.list(), { cacheMs: 2_000, pollMs: 4_000 })
-  const all = (rows.data ?? []).filter(row => row.audience !== 'internal' && row.artifacts.length > 0)
-  const item = all.find(row => row.childSessionId === sessionId)
-    ?? all
-      .filter(row => row.parentSessionId === sessionId)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
-  if (item === undefined) return null
+  const all = (rows.data ?? []).filter(row => row.audience !== 'internal')
+  const child = all.find(row => row.childSessionId === sessionId)
+  const main = all
+    .filter(row => row.parentSessionId === sessionId)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+  const item = child ?? (main?.artifacts.length ? main : undefined)
+  if (item === undefined || item.artifacts.length === 0) return null
   return (
     <div className="ea-child-artifacts" aria-label="任务产物">
       {item.artifacts.slice(0, 4).map(artifact => (

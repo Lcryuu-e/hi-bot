@@ -27,11 +27,8 @@ const store = {
     return () => { listeners.delete(listener) }
   },
   ensureMain(sessionId: string): void {
-    if (state.mainSessionId === sessionId && state.tabs.some(tab => tab.sessionId === sessionId)) return
-    const tabs = state.tabs.some(tab => tab.sessionId === sessionId)
-      ? state.tabs
-      : [{ sessionId, label: '当前对话', closable: false }, ...state.tabs]
-    state = { tabs, mainSessionId: sessionId }
+    if (state.mainSessionId === sessionId) return
+    state = { ...state, mainSessionId: sessionId }
     emit()
   },
   openChild(input: { mainSessionId: string; sessionId: string; label: string }): void {
@@ -50,7 +47,7 @@ const store = {
     const next = state.tabs.filter(item => item.sessionId !== sessionId)
     state = { ...state, tabs: next }
     emit()
-    return next[Math.max(0, at - 1)]?.sessionId ?? next[0]?.sessionId
+    return next[Math.max(0, at - 1)]?.sessionId ?? next[0]?.sessionId ?? state.mainSessionId
   },
 }
 
@@ -63,13 +60,8 @@ export const sessionTabs = store
  */
 export function SessionTabs({ sessionId, onOpen }: { sessionId: string; onOpen: (sessionId: string) => void }): ReactNode {
   const snapshot = useSyncExternalStore(store.subscribe, store.get, store.get)
-  useEffect(() => {
-    if (sessionId === '') return
-    if (snapshot.tabs.length === 0) return
-    store.ensureMain(sessionId)
-  }, [sessionId, snapshot.tabs.length])
   const [target, setTarget] = useState<Element | null>(null)
-  const childActive = snapshot.tabs.some(tab => tab.sessionId === sessionId && tab.closable)
+  const childActive = snapshot.tabs.some(tab => tab.sessionId === sessionId)
   useEffect(() => {
     const find = (): Element | null => document.querySelector('[class*="viewTabs"]')
     setTarget(find())
@@ -109,17 +101,6 @@ export function SessionTabs({ sessionId, onOpen }: { sessionId: string; onOpen: 
       ))}
     </div>
   ), [onOpen, sessionId, snapshot.tabs])
-  if (snapshot.tabs.length <= 1 || target === null) return null
-  if (childActive && typeof document !== 'undefined') {
-    return (
-      <>
-        {createPortal(content, target)}
-        {createPortal(
-          <div className="ea-child-lock">此会话已由主 Bot 接管，用户输入已禁用</div>,
-          document.body,
-        )}
-      </>
-    )
-  }
+  if (snapshot.tabs.length === 0 || target === null) return null
   return createPortal(content, target)
 }

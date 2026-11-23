@@ -1,7 +1,7 @@
 /** 项目详情：统一 Tabs（对话 / 任务 / 记忆 / 交付物 / 本体 / 概览 / 设置）。 */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Bot, FeedItem, MessageReceipt, Project, Task } from '@ea/shared'
-import { botsApi, projectsApi } from '../api.ts'
+import { artifactUrl, botsApi, projectsApi } from '../api.ts'
 import { relativeTime, shortId, useApiData, useMutate, type ResourceState } from '../data.ts'
 import { mockBots, mockFeed, mockProjects, mockTasks } from '../mock.ts'
 import { useToast } from '../toast.ts'
@@ -222,6 +222,7 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
             feed={feedRes}
             receipts={receipts}
             onReceipt={receipt => setReceipts(current => ({ ...current, [receipt.messageId]: receipt }))}
+            onOpenTasks={() => setTab('tasks')}
           />
         ) : null}
         {tab === 'attention' ? <ProjectAttention project={project} /> : null}
@@ -272,19 +273,29 @@ function DeliverablesTab({ project, tasks }: { project: Project; tasks: Task[] }
   const unique = [...new Set(artifacts)]
   return (
     <div className="ea-deliverables">
-      <EmptyState
-        icon={<FileIcon size={26} />}
-        title="交付物（占位）"
-        description="M1 交付物从任务产物与本体 Deliverable 对象汇总展示；M2 接入对象浏览器后支持下载、外发与审批门禁。"
-        action={<Badge tone="info">M2 完善</Badge>}
-      />
-      {unique.length > 0 ? (
-        <Section title="来自任务产物的文件">
+      <Section title="来自任务产物的文件">
+        {unique.length === 0 ? (
+          <EmptyState
+            icon={<FileIcon size={26} />}
+            title="还没有任务产物"
+            description="任务完成后，产物会出现在这里，可直接打开或预览。"
+          />
+        ) : (
           <div className="ea-chip-row">
-            {unique.map(item => <code className="ea-code" key={item}>{item}</code>)}
+            {unique.map(item => (
+              <button
+                type="button"
+                className="ea-chip ea-chip-button"
+                key={item}
+                title={item}
+                onClick={() => window.open(artifactUrl(item), '_blank', 'noopener,noreferrer')}
+              >
+                <FileIcon size={12} /> {item.split('/').pop() ?? item}
+              </button>
+            ))}
           </div>
-        </Section>
-      ) : null}
+        )}
+      </Section>
       <section className="ea-card ea-card-muted">
         <h3 className="ea-name">交付物会包含什么</h3>
         <ul className="ea-check-list">

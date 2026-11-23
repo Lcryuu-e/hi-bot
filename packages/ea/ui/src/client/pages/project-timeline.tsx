@@ -16,6 +16,7 @@ import {
   TimeAgo,
 } from '../components.ts'
 import { AlertIcon, LinkIcon, SendIcon, ZapIcon } from '../icons.ts'
+import { ProjectTaskRunBar } from '../project/ProjectTaskRunBar.tsx'
 
 export type SourceFilter = 'all' | 'user' | 'lead' | 'worker' | 'system'
 
@@ -95,6 +96,7 @@ export function ProjectTimeline({
   feed,
   receipts,
   onReceipt,
+  onOpenTasks,
 }: {
   project: Project
   bots: Bot[]
@@ -102,6 +104,7 @@ export function ProjectTimeline({
   feed: ResourceState<FeedItem[]>
   receipts: Record<string, MessageReceipt>
   onReceipt: (receipt: MessageReceipt) => void
+  onOpenTasks: () => void
 }): ReactNode {
   const toast = useToast()
   const { pending, run } = useMutate()
@@ -238,6 +241,7 @@ export function ProjectTimeline({
         {feed.error && !feed.degraded ? <div className="ea-timeline-error">同步失败：{feed.error}（保留上次快照）</div> : null}
       </div>
 
+      <ProjectTaskRunBar tasks={tasks} members={bots} onOpenTasks={onOpenTasks} />
       <div className="ea-composer">
         {feedbackForQuote ? (
           <div className="ea-quote">

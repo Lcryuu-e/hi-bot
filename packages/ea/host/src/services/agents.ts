@@ -649,6 +649,34 @@ export class AgentOrchestrator {
    * @param sessionId - Session receiving the durable card.
    * @param payload - handoff stage, parties, summary, and artifacts.
    */
+  /**
+   * Record artifacts as native DSH deliverables on the parent Session.
+   *
+   * Workers deliver through delegation_complete, not the present tool, so this
+   * bridge is what lets the normal turn-end file cards show a Worker artifact.
+   * @param sessionId - Parent Session that displays the card.
+   * @param artifacts - Worker-reported artifacts with absolute paths.
+   * @returns whether a deliverable event was appended.
+   */
+  async presentArtifacts(sessionId: string, artifacts: ReadonlyArray<{ path?: string; name: string; note?: string }>): Promise<boolean> {
+    const files = artifacts
+      .filter((item): item is { path: string; name: string; note?: string } => typeof item.path === 'string' && item.path.length > 0)
+      .map(item => ({ path: item.path, ...(item.note === undefined ? {} : { description: item.note }) }))
+    if (files.length === 0) return false
+    const agent = this.agentForSession(sessionId)
+    if (agent === undefined) return false
+    const agents = this.ctx.agents as typeof this.ctx.agents & {
+      turnBoundaryOf?: (session: SessionLike) => { lastTurn: number }
+    }
+    const turn = agents.turnBoundaryOf?.(agent.session)?.lastTurn ?? 0
+    agent.session.append?.('deliverables/presented', {
+      turn,
+      callId: makeId('present'),
+      files,
+    })
+    return true
+  }
+
   async recordSessionHandoff(sessionId: string, payload: Omit<EaHandoffData, 'at'> & { at?: string }): Promise<void> {
     try {
       let agent = this.agentForSession(sessionId)

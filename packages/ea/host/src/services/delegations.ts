@@ -40,6 +40,7 @@ export interface DelegationOrchestrator {
   deliverSessionMessage: (sessionId: string, text: string, sourceKind: string, extra?: Record<string, unknown>, wake?: boolean) => boolean
   whenSessionIdle: (sessionId: string) => Promise<boolean>
   cancelSession: (sessionId: string) => boolean
+  presentArtifacts?: (sessionId: string, artifacts: ReadonlyArray<{ path?: string; name: string; note?: string }>) => Promise<boolean>
 }
 
 /** Service options. */
@@ -496,6 +497,13 @@ export class DelegationsService {
   }
 
   private async publishResult(delegation: Delegation, status: 'done' | 'failed', summary: string, artifacts: readonly DelegationArtifact[] | undefined): Promise<void> {
+    if (status === 'done' && delegation.audience !== 'internal') {
+      try {
+        await this.orchestrator.presentArtifacts?.(delegation.parentSessionId, artifacts ?? [])
+      } catch (error) {
+        this.log('native deliverable bridge failed', delegation.id, error)
+      }
+    }
     await this.orchestrator.recordSessionHandoff(delegation.parentSessionId, {
       id: `${delegation.id}-delivered`,
       kind: 'delivered',

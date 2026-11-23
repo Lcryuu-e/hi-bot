@@ -102,12 +102,14 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     log: (...args) => logger.warn(...args),
   })
 
+  let topicsRef: TopicService | undefined
   const orchestrator = new AgentOrchestrator({
     ctx,
     store,
     memory,
     botMemory,
     log: (...args) => logger.warn(...args),
+    onUserMessage: (input) => { topicsRef?.observe(input) },
     onWorkerIdle: async (project: Project, task) => {
       await tasksRef?.onWorkerIdle(project, task)
     },
@@ -175,6 +177,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     botMemory,
     log: (...args) => logger.warn(...args),
   })
+  topicsRef = topics
   const proposals = new ProjectProposalService({
     store,
     log: (...args) => logger.warn(...args),

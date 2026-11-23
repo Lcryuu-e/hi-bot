@@ -9,7 +9,7 @@
  * @module @deepseek-ai/dsh-ea-host/topics
  */
 import type { Bot } from '@ea/shared'
-import { nowIso, type EnterpriseStore } from '../store.ts'
+import { makeId, nowIso, type EnterpriseStore, type TopicSegment } from '../store.ts'
 import type { BotMemoryService } from './bot-memory.ts'
 
 /** Failure with a stable code the API can return. */
@@ -44,6 +44,29 @@ export interface TopicStartResult {
 
 /** Longest handoff excerpt carried into the new Session. */
 const SUMMARY_MAX = 600
+const INACTIVITY_MS = 7 * 24 * 60 * 60 * 1000
+const BOUNDARY_CUES = /换个话题|换一个话题|新话题|另一件事|另一个问题|另外问一下/
+const CONTINUATION_CUES = /^(继续|然后|接着|刚才|上面|这个|那个|它|再|还有|改成|调整|补充)/
+
+/** Short human title for a new segment, without a model call. */
+function topicTitle(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > 28 ? `${flat.slice(0, 28)}…` : flat || '新话题'
+}
+
+/** Rough semantic distance from the current topic title. */
+function novelty(title: string, text: string): number {
+  const tokens = (value: string): Set<string> => {
+    const matches = value.toLowerCase().match(/[a-z0-9]+|[\u4e00-\u9fff]{2}/g) ?? []
+    return new Set(matches)
+  }
+  const old = tokens(title)
+  const next = tokens(text)
+  if (old.size === 0 || next.size === 0) return 1
+  let shared = 0
+  for (const token of next) if (old.has(token)) shared += 1
+  return 1 - shared / Math.min(old.size, next.size)
+}
 
 /**
  * Start a new topic Session for one Bot and hand over the previous outcome.
@@ -105,6 +128,55 @@ export class TopicService {
     if (!delivered) this.log('topic handoff note not delivered', sessionId)
 
     return { sessionId, title, ...(summary === undefined ? {} : { summary }) }
+  }
+
+  /**
+   * Observe one inbound user message and keep the invisible topic segment
+   * metadata current. A long gap, an explicit topic cue, or a strong semantic
+   * shift opens a new segment without changing the Session id.
+   * @param input - Session, user text, and message source.
+   * @returns the active segment after observation.
+   */
+  observe(input: { sessionId: string; text: string; sourceKind: string }): TopicSegment | undefined {
+    const text = input.text.replace(/\s+/g, ' ').trim()
+    if (text === '') return this.store.activeTopicSegment(input.sessionId)
+    if (input.sourceKind !== 'user' && input.sourceKind !== 'plugin:dsh-im') return this.store.activeTopicSegment(input.sessionId)
+    const link = this.store.getSessionLink(input.sessionId)
+    if (link === undefined || (link.kind !== 'personal' && link.kind !== 'lead')) return undefined
+    const bot = this.store.getBot(link.botId)
+    if (bot === undefined) return undefined
+    const current = this.store.activeTopicSegment(input.sessionId)
+    const at = nowIso()
+    if (current === undefined) {
+      return this.store.setTopicSegment({
+        id: makeId('topic'), sessionId: input.sessionId, botId: bot.id,
+        title: topicTitle(text), startedAt: at, lastAt: at, turnCount: 1, status: 'active',
+      })
+    }
+    const gap = Date.parse(at) - Date.parse(current.lastAt)
+    const cue = BOUNDARY_CUES.test(text)
+    const continuation = CONTINUATION_CUES.test(text) || text.length < 6
+    const semanticShift = !continuation && current.turnCount >= 2 && novelty(current.title, text) >= 0.82
+    if (gap > INACTIVITY_MS || cue || semanticShift) {
+      this.store.setTopicSegment({ ...current, status: 'closed', lastAt: at })
+      const next = this.store.setTopicSegment({
+        id: makeId('topic'), sessionId: input.sessionId, botId: bot.id,
+        title: topicTitle(text), startedAt: at, lastAt: at, turnCount: 1, status: 'active',
+      })
+      try {
+        void this.botMemory.write(bot.id, {
+          layer: 'logs',
+          content: `${at.slice(0, 16).replace('T', ' ')} · 新话题：${next.title}。上一话题：${current.title}`,
+        })
+      } catch (error) {
+        this.log('topic boundary memory write failed', bot.id, error)
+      }
+      return next
+    }
+    return this.store.setTopicSegment({
+      ...current, lastAt: at, turnCount: current.turnCount + 1,
+      ...(text.length > SUMMARY_MAX ? { summary: `${text.slice(0, SUMMARY_MAX)}…` } : {}),
+    })
   }
 
   private async summarize(sessionId: string): Promise<string | undefined> {

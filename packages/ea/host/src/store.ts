@@ -60,6 +60,7 @@ export interface EnterprisePaths {
   imBindings: string
   managementDecisions: string
   reportStates: string
+  topics: string
   triggers: string
   audit: string
   sessions: string
@@ -70,6 +71,19 @@ export interface EnterprisePaths {
   defaults: string
   backups: string
   flows: string
+}
+
+/** One invisible segment of a Bot's continuous personal conversation. */
+export interface TopicSegment {
+  id: string
+  sessionId: string
+  botId: string
+  title: string
+  startedAt: string
+  lastAt: string
+  turnCount: number
+  status: 'active' | 'closed'
+  summary?: string
 }
 
 export interface SessionLink {
@@ -117,6 +131,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     imBindings: join(root, 'im-bindings.json'),
     managementDecisions: join(root, 'management-decisions.jsonl'),
     reportStates: join(root, 'report-states.jsonl'),
+    topics: join(root, 'topics.json'),
     triggers: join(root, 'triggers.json'),
     audit: join(root, 'audit.jsonl'),
     sessions: join(root, 'sessions.json'),
@@ -309,6 +324,7 @@ export class EnterpriseStore {
   private triggers: Trigger[] = []
   private flows: BusinessFlow[] = []
   private sessionLinks = new Map<string, SessionLink>()
+  private topicSegments = new Map<string, TopicSegment>()
   private tasks = new Map<string, Task[]>()
   private feed = new Map<string, Array<StoredMessage | StoredFeedback>>()
   private memory = new Map<string, MemoryEntry[]>()
@@ -387,6 +403,7 @@ export class EnterpriseStore {
       this.saveFlows()
     }
     this.receipts = readJsonl<MessageReceipt>(this.paths.receipts)
+    for (const segment of readJson<TopicSegment[]>(this.paths.topics, [])) this.topicSegments.set(segment.id, segment)
     const sessions = readJson<Record<string, SessionLink>>(this.paths.sessions, {})
     for (const [id, link] of Object.entries(sessions)) this.sessionLinks.set(id, { ...link, sessionId: link.sessionId ?? id })
     // Delegations are an append-only log folded last-write-wins on boot.
@@ -916,6 +933,22 @@ export class EnterpriseStore {
     this.sessionLinks.set(link.sessionId, link)
     this.saveSessions()
     return link
+  }
+
+  setTopicSegment(segment: TopicSegment): TopicSegment {
+    this.topicSegments.set(segment.id, segment)
+    writeJsonAtomic(this.paths.topics, [...this.topicSegments.values()])
+    return segment
+  }
+
+  listTopicSegments(sessionId: string): TopicSegment[] {
+    return [...this.topicSegments.values()]
+      .filter(segment => segment.sessionId === sessionId)
+      .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+  }
+
+  activeTopicSegment(sessionId: string): TopicSegment | undefined {
+    return this.listTopicSegments(sessionId).find(segment => segment.status === 'active')
   }
 
   getSessionLink(sessionId: string): SessionLink | undefined {

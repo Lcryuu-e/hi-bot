@@ -43,6 +43,8 @@ export interface OrchestratorOptions {
   log?: (...args: unknown[]) => void
   /** Called when a worker session goes idle without completing its task. */
   onWorkerIdle?: (project: Project, task: Task) => void | Promise<void>
+  /** Observe user-authored messages for invisible topic segmentation. */
+  onUserMessage?: (input: { sessionId: string; text: string; sourceKind: string }) => void
 }
 
 function textOf(content: unknown): string {
@@ -72,6 +74,7 @@ export class AgentOrchestrator {
   private readonly store: EnterpriseStore
   private readonly memory: ProjectMemoryService
   private readonly botMemory?: BotMemoryService
+  private readonly onUserMessage?: OrchestratorOptions['onUserMessage']
   private readonly log: (...args: unknown[]) => void
 
   constructor(private readonly options: OrchestratorOptions) {
@@ -79,6 +82,7 @@ export class AgentOrchestrator {
     this.store = options.store
     this.memory = options.memory
     this.botMemory = options.botMemory
+    this.onUserMessage = options.onUserMessage
     this.log = options.log ?? (() => {})
   }
 
@@ -114,7 +118,21 @@ export class AgentOrchestrator {
   }
 
   private handleSessionEvent(session: { id?: string }, event: { type?: string; data?: unknown }): void {
-    if (!session.id || event?.type !== 'assistant/message') return
+    if (!session.id) return
+    if (event?.type === 'user/message') {
+      const data = event.data as { role?: string; content?: unknown; source?: { kind?: string } } | undefined
+      if (data?.role !== 'user') return
+      const text = textOf(data.content).trim()
+      if (text !== '') {
+        try {
+          this.onUserMessage?.({ sessionId: session.id, text, sourceKind: data.source?.kind ?? 'user' })
+        } catch (error) {
+          this.log('topic observation failed', error)
+        }
+      }
+      return
+    }
+    if (event?.type !== 'assistant/message') return
     const link = this.store.getSessionLink(session.id)
     if (!link) return
     if (link.kind !== 'lead') return

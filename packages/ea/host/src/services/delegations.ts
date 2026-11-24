@@ -498,11 +498,16 @@ export class DelegationsService {
 
   private async publishResult(delegation: Delegation, status: 'done' | 'failed', summary: string, artifacts: readonly DelegationArtifact[] | undefined): Promise<void> {
     if (status === 'done' && delegation.audience !== 'internal') {
-      try {
-        await this.orchestrator.presentArtifacts?.(delegation.parentSessionId, artifacts ?? [])
-      } catch (error) {
-        this.log('native deliverable bridge failed', delegation.id, error)
-      }
+      // Present after the parent settles its final reply; presenting on the
+      // worker completion turn puts files before the parent's acceptance text.
+      void this.orchestrator.whenSessionIdle(delegation.parentSessionId).then(async (watched) => {
+        if (!watched) return
+        try {
+          await this.orchestrator.presentArtifacts?.(delegation.parentSessionId, artifacts ?? [])
+        } catch (error) {
+          this.log('native deliverable bridge failed', delegation.id, error)
+        }
+      })
     }
     await this.orchestrator.recordSessionHandoff(delegation.parentSessionId, {
       id: `${delegation.id}-delivered`,

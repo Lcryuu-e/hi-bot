@@ -13,6 +13,7 @@ import { projectsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
 import { useApiData } from '../data.ts'
 import { ProjectDetailPage } from '../pages/project-detail.tsx'
+import { SettingsIcon } from '../icons.ts'
 
 /** Props the project page needs from the plugin body. */
 export interface ProjectPageProps {
@@ -64,7 +65,7 @@ export function ProjectPage({ projectId, onBack, onOpenSession, onClose, onOpenC
           </span>
         </div>
         <div className="ea-project-head-actions">
-          <button type="button" className="ea-btn" onClick={onOpenConfig}>项目配置</button>
+          <button type="button" className="ea-btn" onClick={onOpenConfig}><SettingsIcon size={14} /> 项目配置</button>
           <BotStack bots={members.data ?? []} />
         </div>
       </header>

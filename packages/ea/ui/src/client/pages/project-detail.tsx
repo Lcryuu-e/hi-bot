@@ -29,7 +29,7 @@ import {
   TextInput,
   TimeAgo,
 } from '../components.ts'
-import { ArrowLeftIcon, FileIcon, RefreshIcon, SettingsIcon } from '../icons.ts'
+import { ArrowLeftIcon, FileIcon, RefreshIcon } from '../icons.ts'
 import { ProjectTimeline } from './project-timeline.ts'
 import { ProjectAttention } from './project-attention.tsx'
 import { ProjectTasks } from './project-tasks.ts'
@@ -158,7 +158,6 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
           <>
             <HealthPill />
             <button className="ea-btn" onClick={refreshAll} disabled={projectRes.loading}><RefreshIcon size={14} /> 刷新</button>
-            <button className="ea-btn" onClick={() => setTab('settings')}><SettingsIcon size={14} /> 项目设置</button>
           </>
         }
       />

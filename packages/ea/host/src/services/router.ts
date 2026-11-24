@@ -115,6 +115,15 @@ export class RouterService {
     let ready = 0
     let stalled = 0
     for (const task of tasks) {
+      if (task.kind === 'gate' && task.status === 'ready'
+        && task.dependsOn.some(id => this.options.store.getTask(project.id, id)?.status !== 'done')) {
+        try {
+          await this.options.tasks.update(project, task.id, { status: 'todo' }, 'lead')
+        } catch (error) {
+          this.options.log?.('router gate invalidation failed', task.id, error)
+        }
+        continue
+      }
       if (task.status === 'todo' && task.dependsOn.every((id) => this.options.store.getTask(project.id, id)?.status === 'done')) {
         try {
           await this.options.tasks.update(project, task.id, { status: 'ready' }, 'lead')

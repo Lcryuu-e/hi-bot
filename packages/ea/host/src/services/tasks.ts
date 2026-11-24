@@ -43,7 +43,7 @@ export interface TaskServiceOptions {
 
 const TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
   todo: ['ready', 'running', 'cancelled'],
-  ready: ['running', 'cancelled'],
+  ready: ['todo', 'running', 'cancelled'],
   running: ['waiting_input', 'review', 'done', 'failed', 'cancelled'],
   waiting_input: ['running', 'review', 'cancelled'],
   review: ['running', 'done', 'failed', 'cancelled'],

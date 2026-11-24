@@ -206,6 +206,20 @@ export class RouterService {
       && task.status === 'ready'
       && task.reviewState !== 'rework'
       && task.dependsOn.every(id => this.options.store.getTask(project.id, id)?.status === 'done'))
+    for (const gate of gates) {
+      if (Date.now() - Date.parse(gate.updatedAt) <= this.currentStallMs()) continue
+      this.options.attention?.create({
+        projectId: project.id,
+        taskId: gate.id,
+        kind: 'stalled',
+        question: `验收门「${gate.title}」已就绪但超过 ${Math.round(this.currentStallMs() / 60_000)} 分钟未验收。`,
+        context: gate.brief,
+        options: [
+          { id: 'accept', label: '继续验收', description: '由主 Bot 完成 Gate 验收' },
+          { id: 'rework', label: '退回上游', description: '要求上游返工或补产物' },
+        ],
+      })
+    }
     if (gates.length > 0) {
       const last = this.lastGateNotice.get(project.id) ?? 0
       if (Date.now() - last >= NOTICE_COOLDOWN_MS) {

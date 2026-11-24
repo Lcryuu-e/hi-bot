@@ -118,6 +118,22 @@ describe('task review', () => {
     expect(reworked.result).toBeUndefined()
   })
 
+  it('supports a nested gate that depends on another gate', async () => {
+    const { tasks, project } = setup()
+    const work = tasks.create(project, { title: '工作', brief: '做一件事' })
+    const inner = tasks.create(project, { kind: 'gate', title: '内层门禁', brief: '验收工作', dependsOn: [work.id] })
+    const outer = tasks.create(project, { kind: 'gate', title: '外层门禁', brief: '验收内层门禁', dependsOn: [inner.id] })
+    await tasks.update(project, work.id, { status: 'running' })
+    await tasks.update(project, work.id, { status: 'review' })
+    await tasks.review(project, work.id, { decision: 'accepted' })
+    await tasks.update(project, inner.id, { status: 'ready' })
+    await tasks.review(project, inner.id, { decision: 'accepted' })
+    await tasks.update(project, outer.id, { status: 'ready' })
+    const passed = await tasks.review(project, outer.id, { decision: 'accepted' })
+    expect(passed.kind).toBe('gate')
+    expect(passed.status).toBe('done')
+  })
+
   it('refuses to mark a task done without review', async () => {
     const { tasks, project } = setup()
     const task = tasks.create(project, { title: '交付', brief: '做一件事' })

@@ -66,6 +66,8 @@ export class TaskService {
   private readonly maxActiveTasks?: () => number
   private readonly onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   private readonly log: (...args: unknown[]) => void
+  private readonly batchWakeSignatures = new Map<string, string>()
+  private readonly batchWakeAt = new Map<string, number>()
 
   constructor(options: TaskServiceOptions) {
     this.store = options.store
@@ -581,13 +583,16 @@ export class TaskService {
           kind: result.status === 'blocked' ? 'blocker' : 'delivery',
           content: result.summary || result.output || '任务已完成，等待验收。',
           evidence: result.evidence,
-          requiresAttention: true,
+          // Batch wake below; waking per task makes the lead review and report
+          // each delivery separately.
+          requiresAttention: false,
         },
         bot.id,
       )
     } else {
       await this.orchestrator.notifyLead(project, `[任务完成] ${task.title}：${result.summary}`, { wake: true, source: 'ea-task-result' })
     }
+    await this.wakeLeadForSettledBatch(project)
     this.audit.append({
       actorType: 'bot',
       actorId: botId,
@@ -603,6 +608,44 @@ export class TaskService {
       this.log('task event dispatch failed', error)
     }
     return next
+  }
+
+  /**
+   * Wake the lead once when every worker in the project has settled, with all
+   * pending reviews in one message, so it can verify and deliver as a batch.
+   * @param project - project whose task batch just changed.
+   */
+  private async wakeLeadForSettledBatch(project: Project): Promise<void> {
+    const tasks = this.list(project)
+    const signature = tasks
+      .filter(task => task.status === 'review' || task.status === 'failed')
+      .map(task => `${task.id}:${task.status}:${task.updatedAt}`)
+      .sort()
+      .join('|')
+    if (signature === '' || this.batchWakeSignatures.get(project.id) === signature) return
+    const lastWake = this.batchWakeAt.get(project.id) ?? 0
+    if (Date.now() - lastWake < 5_000) return
+    const stillWorking = tasks.some(task => task.status === 'todo' || task.status === 'ready'
+      || task.status === 'running' || task.status === 'waiting_input')
+    if (stillWorking) return
+    const pending = tasks.filter(task => task.status === 'review' || task.status === 'failed')
+    if (pending.length === 0) return
+    const lines = [
+      `[批次完成] 本项目本轮共有 ${pending.length} 个任务等待你的集中验收。`,
+      '请一次完成所有任务的验收，再用一条汇总消息向用户集中交付；不要逐任务汇报，也不要漏掉任何产物。',
+      '',
+      ...pending.map((task, index) => {
+        const artifacts = task.result?.artifacts ?? []
+        return [
+          `${index + 1}. ${task.title}（${task.status}）`,
+          `   摘要：${task.result?.summary ?? '无'}`,
+          artifacts.length > 0 ? `   产物：${artifacts.join('、')}` : '   产物：无',
+        ].join('\n')
+      }),
+    ]
+    this.batchWakeSignatures.set(project.id, signature)
+    this.batchWakeAt.set(project.id, Date.now())
+    await this.orchestrator.notifyLead(project, lines.join('\n'), { wake: true, source: 'ea-batch' })
   }
 
   /** Called when a worker settles without task_complete; never lose the turn. */

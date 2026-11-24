@@ -245,6 +245,7 @@ export class AgentOrchestrator {
           '- 这是项目的唯一用户对话，不是你的个人页；当前项目已绑定，禁止使用 bot_dispatch 做个人委派。',
           '- 所有执行必须走项目任务：task_create 建任务、task_assign 指定本项目子 Bot；任务完成后用 task_review 验收。',
           '- 派发后不要自己执行 Worker 工作；Worker 的接棒与交付会以 handoff 卡出现在本会话，随后由你验收和汇报。',
+          '- 同一批只验收一次、只汇报一次：等这一批 Worker 全部结束，集中 task_review 所有任务，再用一条消息交付全部结论和产物；禁止逐个任务发验收消息。',
           '- 如果只是回答问题、不需要执行，就直接回复，不要建任务。',
         )
       }

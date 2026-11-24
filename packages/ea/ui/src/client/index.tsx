@@ -298,6 +298,7 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
   onOpenApprovals: () => void
   onOpenAttention: () => void
   onProjectCreated: (project: { id: string }) => void
+  onProjectFallback: (projectId: string) => void
 }): ReactNode {
   const state = useSyncExternalStore(props.shell.subscribe, props.shell.getSnapshot, props.shell.getSnapshot)
   const [createOpen, setCreateOpen] = useState(false)
@@ -311,6 +312,18 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
   })
   const bots = useApiData<Bot[]>('ea:bots', botsApi.list, { cacheMs: 8_000, pollMs: 20_000 })
   const defaults = useApiData<WorkspaceDefaults>('ea:settings:defaults', settingsApi.defaults, { cacheMs: 30_000 })
+  const sessionLinks = useApiData('ea:header-session-links', botsApi.sessionLinks, { cacheMs: 3_000, pollMs: 10_000 })
+  useEffect(() => {
+    document.body.dataset.eaMode = state.mode
+    return () => { delete document.body.dataset.eaMode }
+  }, [state.mode])
+  useEffect(() => {
+    if (state.mode !== 'projects' || state.sessionId === undefined) return
+    const activeProject = sessionLinks.data?.find(link => link.sessionId === state.sessionId)?.projectId
+    if (activeProject !== undefined && activeProject !== null) return
+    const target = state.projectId ?? window.localStorage.getItem('ea:last-project')
+    if (target !== null && target !== '') props.onProjectFallback(target)
+  }, [state.mode, state.projectId, state.sessionId, sessionLinks.data, props.onProjectFallback])
   return (
     <>
       <SidebarHeader
@@ -355,6 +368,9 @@ function installHeader(ctx: ClientContext, shell: ShellStore): void {
         onProjectCreated={(project) => {
           invalidate('ea:projects')
           navigationFor(ctx, shell).openProjectConversation(project.id)
+        }}
+        onProjectFallback={(projectId) => {
+          navigationFor(ctx, shell).openProjectConversation(projectId)
         }}
       />
     ),

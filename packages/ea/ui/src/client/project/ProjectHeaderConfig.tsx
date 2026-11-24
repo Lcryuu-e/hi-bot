@@ -16,7 +16,10 @@ export function ProjectHeaderConfig({ projectId, enabled }: { projectId: string 
   const [target, setTarget] = useState<Element | null>(null)
   const [open, setOpen] = useState(false)
   const lastProjectId = useRef<string | undefined>(undefined)
-  if (projectId !== undefined) lastProjectId.current = projectId
+  if (projectId !== undefined) {
+    lastProjectId.current = projectId
+    window.localStorage.setItem('ea:last-project', projectId)
+  }
   const activeId = enabled ? (projectId ?? lastProjectId.current) : undefined
   const project = useApiData<Project | undefined>(
     activeId === undefined ? 'ea:header-config:none' : `ea:header-config:${activeId}`,

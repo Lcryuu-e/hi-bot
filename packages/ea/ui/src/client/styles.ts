@@ -28,6 +28,7 @@ export const styles = String.raw`
   --ea-radius: 14px;
   --ea-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
+body[data-ea-mode="projects"] button[aria-label^="在“"][aria-label$="中新建会话"] { display: none !important; }
 .ea-page {
   box-sizing: border-box;
   min-height: 100%;

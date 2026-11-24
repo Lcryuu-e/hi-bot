@@ -99,6 +99,25 @@ describe('task review', () => {
     await expect(tasks.review(project, gate.id, { decision: 'accepted' })).rejects.toThrow('产物缺失')
   })
 
+  it('requires an assignee for integration work', async () => {
+    const { tasks, project } = setup()
+    expect(() => tasks.create(project, { kind: 'integration', title: '集成', brief: '合并产物' })).toThrow('Integration')
+  })
+
+  it('keeps a reworked gate ready without passing it', async () => {
+    const { tasks, project } = setup()
+    const work = tasks.create(project, { title: '工作', brief: '做一件事' })
+    const gate = tasks.create(project, { kind: 'gate', title: '门禁', brief: '验收', dependsOn: [work.id] })
+    await tasks.update(project, work.id, { status: 'running' })
+    await tasks.update(project, work.id, { status: 'review' })
+    await tasks.review(project, work.id, { decision: 'accepted' })
+    await tasks.update(project, gate.id, { status: 'ready' })
+    const reworked = await tasks.review(project, gate.id, { decision: 'rework', summary: '重做' })
+    expect(reworked.status).toBe('ready')
+    expect(reworked.reviewState).toBe('rework')
+    expect(reworked.result).toBeUndefined()
+  })
+
   it('refuses to mark a task done without review', async () => {
     const { tasks, project } = setup()
     const task = tasks.create(project, { title: '交付', brief: '做一件事' })

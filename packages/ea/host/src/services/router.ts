@@ -195,6 +195,7 @@ export class RouterService {
     const gates = this.options.tasks.list(project).filter(task =>
       task.kind === 'gate'
       && task.status === 'ready'
+      && task.reviewState !== 'rework'
       && task.dependsOn.every(id => this.options.store.getTask(project.id, id)?.status === 'done'))
     if (gates.length > 0) {
       const last = this.lastGateNotice.get(project.id) ?? 0

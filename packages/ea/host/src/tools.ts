@@ -1036,6 +1036,7 @@ export function registerEaTools(deps: ToolDeps): void {
     const project = scope.projectId === undefined || scope.projectId === '' ? undefined : store.getProject(scope.projectId)
     if (project !== undefined) {
       for (const task of deps.tasks.list(project)) {
+        if (task.kind !== 'gate') continue
         if (task.result !== undefined && (task.status === 'review' || task.status === 'done') && !store.isResultReported(`task:${task.id}`)) readyUnreported.add(`task:${task.id}`)
       }
     } else {

@@ -1,7 +1,11 @@
 /** Project page styles: theme-token driven for light and dark shells. */
 
 export const projectStyles = String.raw`
+.ea-project-head-actions { display: flex; align-items: center; gap: 12px; }
 .ea-project-members-picker { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+.ea-project-config { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+.ea-project-config .ea-field { margin: 0; }
+.ea-config-note { margin-top: 8px; }
 .ea-project-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .ea-project-empty {
   margin: auto; padding: 24px; max-width: 320px; text-align: center;

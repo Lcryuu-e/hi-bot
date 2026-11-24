@@ -41,6 +41,7 @@ import { styles as baseStyles } from './styles.ts'
 import { BOT_TAB_KIND, installBotRightSeat } from './bots/rightSeat.ts'
 import { BotChromeButton } from './bots/BotChromeButton.tsx'
 import { ProjectPage } from './project/ProjectPage.tsx'
+import { ProjectConfigPage } from './project/ProjectConfigPage.tsx'
 import {
   ProjectComposerHint,
   ProjectSessionAvatars,
@@ -75,6 +76,7 @@ export const inject = [
 
 /** Global panel id of the project page. */
 const PROJECT_PANEL = 'ea-project'
+const PROJECT_CONFIG_PANEL = 'ea-project-config'
 
 /** Global panel id of the approvals page behind the header inbox. */
 const APPROVALS_PANEL = 'ea-approvals'
@@ -114,6 +116,10 @@ function navigationFor(ctx: ClientContext, shell: ShellStore): EaNavigation {
         openSession(ctx, lead.sessionId)
       }).catch(() => { ctx.layout.selectPanel(PROJECT_PANEL as never) })
     },
+    openProjectConfig: (projectId) => {
+      shell.enterProjects(projectId)
+      ctx.layout.selectPanel(PROJECT_CONFIG_PANEL as never)
+    },
     closeProject: () => {
       shell.enterHome()
       ctx.layout.selectPanel(null)
@@ -132,6 +138,10 @@ function installPanels(ctx: ClientContext, shell: ShellStore): void {
     { name: 'main', key: PROJECT_PANEL as never },
     () => <ProjectMain ctx={ctx} shell={shell} />,
   )), 'ea-ui: main-project')
+  ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register(
+    { name: 'main', key: PROJECT_CONFIG_PANEL as never },
+    () => <ProjectConfigMain ctx={ctx} shell={shell} />,
+  )), 'ea-ui: main-project-config')
   ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register(
     { name: 'main', key: APPROVALS_PANEL as never },
     () => (
@@ -186,7 +196,23 @@ function ProjectMain({ ctx, shell }: { ctx: ClientContext; shell: ShellStore }):
               openSession(ctx, sessionId)
             }}
             onClose={() => { ctx.layout.selectPanel(null) }}
+            onOpenConfig={() => { ctx.layout.selectPanel(PROJECT_CONFIG_PANEL as never) }}
           />
+        </ToastProvider>
+      </ErrorBoundary>
+    </DshProvider>
+  )
+}
+
+/** Project configuration bound to the current shell selection. */
+function ProjectConfigMain({ ctx, shell }: { ctx: ClientContext; shell: ShellStore }): ReactNode {
+  const state = useSyncExternalStore(shell.subscribe, shell.getSnapshot, shell.getSnapshot)
+  if (state.projectId === undefined) return null
+  return (
+    <DshProvider ctx={ctx as never}>
+      <ErrorBoundary label="项目配置">
+        <ToastProvider>
+          <ProjectConfigPage projectId={state.projectId} onBack={() => { ctx.layout.selectPanel(PROJECT_PANEL as never) }} />
         </ToastProvider>
       </ErrorBoundary>
     </DshProvider>
@@ -303,7 +329,7 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
   openBot: (botId: string) => void
   onOpenApprovals: () => void
   onOpenAttention: () => void
-  onProjectCreated: () => void
+  onProjectCreated: (project: { id: string }) => void
 }): ReactNode {
   const state = useSyncExternalStore(props.shell.subscribe, props.shell.getSnapshot, props.shell.getSnapshot)
   const [createOpen, setCreateOpen] = useState(false)
@@ -329,7 +355,7 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
         onOpenAttention={props.onOpenAttention}
         onOpenApprovals={props.onOpenApprovals}
         onCreateBot={() => { setCreateOpen(true) }}
-        onProjectCreated={() => { props.onProjectCreated() }}
+        onProjectCreated={(project) => { props.onProjectCreated(project) }}
       />
       <BotCreateDialog
         open={createOpen}
@@ -357,7 +383,10 @@ function installHeader(ctx: ClientContext, shell: ShellStore): void {
         openBot={makeBotOpener(ctx, shell)}
         onOpenApprovals={() => { ctx.layout.selectPanel(APPROVALS_PANEL as never) }}
         onOpenAttention={() => { ctx.layout.selectPanel(ATTENTION_PANEL as never) }}
-        onProjectCreated={() => { invalidate('ea:projects') }}
+        onProjectCreated={(project) => {
+          invalidate('ea:projects')
+          navigationFor(ctx, shell).openProjectPage(project.id)
+        }}
       />
     ),
   )), 'ea-ui: sidebar header')

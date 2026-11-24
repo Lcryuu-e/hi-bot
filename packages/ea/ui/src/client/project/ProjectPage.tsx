@@ -23,6 +23,8 @@ export interface ProjectPageProps {
   readonly onOpenSession: (sessionId: string) => void
   /** Leave the open project (sidebar back). */
   readonly onClose: () => void
+  /** Open the dedicated project configuration page. */
+  readonly onOpenConfig: () => void
 }
 
 /** Avatar stack of the Bots working in this project. */
@@ -41,7 +43,7 @@ function BotStack({ bots }: { bots: readonly Bot[] }): ReactNode {
 }
 
 /** Level-two main column. */
-export function ProjectPage({ projectId, onBack, onOpenSession, onClose }: ProjectPageProps): ReactNode {
+export function ProjectPage({ projectId, onBack, onOpenSession, onClose, onOpenConfig }: ProjectPageProps): ReactNode {
   const members = useApiData<Bot[]>(`ea:project-members:${projectId}`, () => projectsApi.members(projectId), {
     cacheMs: 6_000,
     pollMs: 15_000,
@@ -61,7 +63,10 @@ export function ProjectPage({ projectId, onBack, onOpenSession, onClose }: Proje
             {members.data !== undefined ? `${members.data.length} 个 Bot 在项目内` : ''}
           </span>
         </div>
-        <BotStack bots={members.data ?? []} />
+        <div className="ea-project-head-actions">
+          <button type="button" className="ea-btn" onClick={onOpenConfig}>项目配置</button>
+          <BotStack bots={members.data ?? []} />
+        </div>
       </header>
       <ProjectDetailPage
         projectId={projectId}

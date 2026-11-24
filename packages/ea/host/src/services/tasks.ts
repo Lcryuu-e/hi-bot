@@ -203,7 +203,7 @@ export class TaskService {
     const lead = this.store.getBot(project.leadBotId)
     const stepCount = this.list(project).length
     await this.orchestrator.recordHandoff(project, {
-      id: `handoff-${task.id}-dispatch`,
+      id: `handoff-${task.id}`,
       kind: 'dispatch',
       fromBotId: project.leadBotId,
       fromBotName: lead?.name,
@@ -219,7 +219,7 @@ export class TaskService {
       ...(stepCount > 1 ? { stepCount } : {}),
     })
     await this.orchestrator.recordHandoff(project, {
-      id: `handoff-${task.id}-accepted`,
+      id: `handoff-${task.id}`,
       kind: 'accepted',
       fromBotId: project.leadBotId,
       fromBotName: lead?.name,
@@ -549,24 +549,11 @@ export class TaskService {
       }
     }
     const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined
-    if (bot) {
-      await this.feedback.create(
-        project,
-        {
-          taskId,
-          kind: result.status === 'blocked' ? 'blocker' : 'delivery',
-          content: result.summary || result.output || '任务已完成，等待验收。',
-          evidence: result.evidence,
-          requiresAttention: true,
-        },
-        bot.id,
-      )
-    } else {
-      await this.orchestrator.notifyLead(project, `[任务完成] ${task.title}：${result.summary}`, { wake: true, source: 'ea-task-result' })
-    }
+    // Commit the worker's delivery card before waking the lead, so the native
+    // transcript reads worker output followed by the lead's review.
     if (bot) {
       await this.orchestrator.recordHandoff(project, {
-        id: `handoff-${task.id}-delivered`,
+        id: `handoff-${task.id}`,
         kind: 'delivered',
         fromBotId: project.leadBotId,
         fromBotName: this.store.getBot(project.leadBotId)?.name,
@@ -583,6 +570,21 @@ export class TaskService {
           path: artifactPath,
         })),
       })
+    }
+    if (bot) {
+      await this.feedback.create(
+        project,
+        {
+          taskId,
+          kind: result.status === 'blocked' ? 'blocker' : 'delivery',
+          content: result.summary || result.output || '任务已完成，等待验收。',
+          evidence: result.evidence,
+          requiresAttention: true,
+        },
+        bot.id,
+      )
+    } else {
+      await this.orchestrator.notifyLead(project, `[任务完成] ${task.title}：${result.summary}`, { wake: true, source: 'ea-task-result' })
     }
     this.audit.append({
       actorType: 'bot',

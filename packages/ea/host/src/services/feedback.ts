@@ -84,6 +84,25 @@ export class FeedbackService {
       result: `${feedback.kind}: ${feedback.content.slice(0, 200)}`,
     })
 
+    // A delivery feedback is also the worker's inline transcript card. The task
+    // service may already have committed the same id; the Chat definition folds
+    // duplicate ids into one card.
+    if (feedback.kind === 'delivery' && task !== undefined && authorBotId !== undefined) {
+      await this.orchestrator.recordHandoff(project, {
+        id: `handoff-${task.id}`,
+        kind: 'delivered',
+        fromBotId: project.leadBotId,
+        fromBotName: this.store.getBot(project.leadBotId)?.name,
+        toBotId: authorBotId,
+        agentName: author.name,
+        agentRole: author.role,
+        title: task.title,
+        summary: feedback.content,
+        status: 'done',
+        taskId: task.id,
+        childSessionId: task.sessionId,
+      })
+    }
     await this.notifyProject(project, feedback, author.name, task)
     if (feedback.targetBotId && feedback.targetBotId !== authorBotId) {
       await this.notifyTarget(project, feedback, feedback.targetBotId)

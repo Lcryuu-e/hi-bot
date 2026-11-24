@@ -8,10 +8,11 @@
  * @module @deepseek-ai/dsh-ea-ui/client/project/ProjectSessionHeader
  */
 
-import type { ReactNode } from 'react'
-import type { Bot, Task } from '@ea/shared'
+import { useState, type ReactNode } from 'react'
+import type { Bot, Project, Task } from '@ea/shared'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { botsApi, projectsApi } from '../api.ts'
+import { ProjectConfigDialog } from './ProjectConfigDialog.tsx'
 import { BotGlyph } from '../components/BotGlyph.tsx'
 import { useApiData } from '../data.ts'
 
@@ -73,12 +74,44 @@ export function ProjectSessionStatus({ sessionId }: StatusProps): ReactNode {
   )
 }
 
-/** Ambient hint above the composer for the project lead Session. */
+/** Project configuration action inside the native project conversation header. */
+export function ProjectConfigAction({ sessionId }: StatusProps): ReactNode {
+  const link = useProjectLink(sessionId)
+  const [open, setOpen] = useState(false)
+  const project = useApiData<Project | undefined>(
+    link?.projectId ? `ea:config-project:${link.projectId}` : 'ea:config-project:none',
+    () => (link?.projectId ? projectsApi.get(link.projectId) : Promise.resolve(undefined)),
+    { enabled: link?.projectId !== undefined, cacheMs: 5_000 },
+  )
+  if (link?.projectId === undefined || project.data === undefined) return null
+  return (
+    <>
+      <button type="button" className="ea-btn ea-btn-sm" onClick={() => setOpen(true)}>项目配置</button>
+      <ProjectConfigDialog project={project.data} open={open} onClose={() => { setOpen(false); project.refresh() }} />
+    </>
+  )
+}
+
+/** Ambient hint and project configuration entry above the project composer. */
 export function ProjectComposerHint({ sessionId }: HintProps): ReactNode {
   const link = useProjectLink(sessionId)
+  const [open, setOpen] = useState(false)
+  const project = useApiData<Project | undefined>(
+    link?.projectId ? `ea:hint-project:${link.projectId}` : 'ea:hint-project:none',
+    () => (link?.projectId ? projectsApi.get(link.projectId) : Promise.resolve(undefined)),
+    { enabled: link?.projectId !== undefined, cacheMs: 5_000 },
+  )
   if (link === undefined || link.kind !== 'lead') return null
   return (
-    <p className="ea-project-hint">主 Bot 会自动拆步并指派子 Bot，Enter 发送</p>
+    <div className="ea-project-hint-row">
+      <p className="ea-project-hint">主 Bot 会自动拆步并指派子 Bot，Enter 发送</p>
+      {project.data === undefined ? null : (
+        <>
+          <button type="button" className="ea-project-hint-config" onClick={() => setOpen(true)}>项目配置</button>
+          <ProjectConfigDialog project={project.data} open={open} onClose={() => { setOpen(false); project.refresh() }} />
+        </>
+      )}
+    </div>
   )
 }
 

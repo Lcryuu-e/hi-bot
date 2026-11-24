@@ -32,7 +32,6 @@ import { eaHandoffDefinition } from './handoff/definition.ts'
 import { HandoffCard } from './handoff/HandoffCard.tsx'
 import { handoffStyles } from './handoff/styles.ts'
 import { EaSidebar } from './sidebar/EaSidebar.tsx'
-import { ProjectsSidebar } from './sidebar/ProjectsSidebar.tsx'
 import { SidebarHeader, type EaSidebarHeaderOwnerProps } from './sidebar/SidebarHeader.tsx'
 import { NavRail, type EaNavRailOwnerProps } from './nav/NavRail.tsx'
 import { sidebarStyles } from './sidebar/styles.ts'
@@ -42,9 +41,9 @@ import { styles as baseStyles } from './styles.ts'
 import { BOT_TAB_KIND, installBotRightSeat } from './bots/rightSeat.ts'
 import { BotChromeButton } from './bots/BotChromeButton.tsx'
 import { ProjectPage } from './project/ProjectPage.tsx'
-import { ProjectConfigPage } from './project/ProjectConfigPage.tsx'
 import {
   ProjectComposerHint,
+  ProjectConfigAction,
   ProjectSessionAvatars,
   ProjectSessionStatus,
 } from './project/ProjectSessionHeader.tsx'
@@ -77,7 +76,6 @@ export const inject = [
 
 /** Global panel id of the project page. */
 const PROJECT_PANEL = 'ea-project'
-const PROJECT_CONFIG_PANEL = 'ea-project-config'
 
 /** Global panel id of the approvals page behind the header inbox. */
 const APPROVALS_PANEL = 'ea-approvals'
@@ -117,10 +115,6 @@ function navigationFor(ctx: ClientContext, shell: ShellStore): EaNavigation {
         openSession(ctx, lead.sessionId)
       }).catch(() => { ctx.layout.selectPanel(PROJECT_PANEL as never) })
     },
-    openProjectConfig: (projectId) => {
-      shell.enterProjects(projectId)
-      ctx.layout.selectPanel(PROJECT_CONFIG_PANEL as never)
-    },
     closeProject: () => {
       shell.enterHome()
       ctx.layout.selectPanel(null)
@@ -139,10 +133,6 @@ function installPanels(ctx: ClientContext, shell: ShellStore): void {
     { name: 'main', key: PROJECT_PANEL as never },
     () => <ProjectMain ctx={ctx} shell={shell} />,
   )), 'ea-ui: main-project')
-  ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register(
-    { name: 'main', key: PROJECT_CONFIG_PANEL as never },
-    () => <ProjectConfigMain ctx={ctx} shell={shell} />,
-  )), 'ea-ui: main-project-config')
   ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register(
     { name: 'main', key: APPROVALS_PANEL as never },
     () => (
@@ -197,23 +187,7 @@ function ProjectMain({ ctx, shell }: { ctx: ClientContext; shell: ShellStore }):
               openSession(ctx, sessionId)
             }}
             onClose={() => { ctx.layout.selectPanel(null) }}
-            onOpenConfig={() => { ctx.layout.selectPanel(PROJECT_CONFIG_PANEL as never) }}
           />
-        </ToastProvider>
-      </ErrorBoundary>
-    </DshProvider>
-  )
-}
-
-/** Project configuration bound to the current shell selection. */
-function ProjectConfigMain({ ctx, shell }: { ctx: ClientContext; shell: ShellStore }): ReactNode {
-  const state = useSyncExternalStore(shell.subscribe, shell.getSnapshot, shell.getSnapshot)
-  if (state.projectId === undefined) return null
-  return (
-    <DshProvider ctx={ctx as never}>
-      <ErrorBoundary label="项目配置">
-        <ToastProvider>
-          <ProjectConfigPage projectId={state.projectId} onBack={() => { ctx.layout.selectPanel(PROJECT_PANEL as never) }} />
         </ToastProvider>
       </ErrorBoundary>
     </DshProvider>
@@ -292,22 +266,18 @@ function installSidebar(ctx: ClientContext, shell: ShellStore, links: LinkIndex)
   const openBot = makeBotOpener(ctx, shell)
   ctx.effect(() => {
     let dispose: (() => void) | undefined
-    let registeredMode: string | undefined
     const sync = (): void => {
       const mode = shell.getSnapshot().mode
-      if (mode !== registeredMode) {
+      if (mode !== 'home') {
         dispose?.()
         dispose = undefined
-        registeredMode = mode
+        return
       }
-      if (mode === 'board') return
       if (dispose !== undefined) return
       dispose = ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register(
         { name: 'sidebar.workspaces', priority: -100 },
         (props: { wide: boolean; expandSidebar: () => void }) => (
-          mode === 'projects'
-            ? <ProjectsSidebar onOpenProject={projectId => { navigationFor(ctx, shell).openProjectPage(projectId) }} />
-            : <HomeSidebar wide={props.wide} expandSidebar={props.expandSidebar} shell={shell} links={links} openBot={openBot} />
+          <HomeSidebar wide={props.wide} expandSidebar={props.expandSidebar} shell={shell} links={links} openBot={openBot} />
         ),
       ))
     }
@@ -383,7 +353,7 @@ function installHeader(ctx: ClientContext, shell: ShellStore): void {
         onOpenAttention={() => { ctx.layout.selectPanel(ATTENTION_PANEL as never) }}
         onProjectCreated={(project) => {
           invalidate('ea:projects')
-          navigationFor(ctx, shell).openProjectPage(project.id)
+          navigationFor(ctx, shell).openProjectConversation(project.id)
         }}
       />
     ),
@@ -662,6 +632,11 @@ export function apply(ctx: ClientContext): void {
     { name: 'conversation.session.header.actions', id: 'ea-project-status', order: 100 },
     ProjectSessionStatus as never,
   )), 'ea-ui: project session status')
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
+    { name: 'conversation.session.header.actions', id: 'ea-project-config', order: 90 },
+    ((props: { sessionId: never }) => <ProjectConfigAction sessionId={props.sessionId} />) as never,
+  )), 'ea-ui: project config action')
+
   ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register(
     { name: 'conversation.session.header.utilities', id: 'ea-project-bots', order: 100 },
     ProjectSessionAvatars as never,

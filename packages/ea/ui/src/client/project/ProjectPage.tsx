@@ -13,7 +13,6 @@ import { projectsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
 import { useApiData } from '../data.ts'
 import { ProjectDetailPage } from '../pages/project-detail.tsx'
-import { SettingsIcon } from '../icons.ts'
 
 /** Props the project page needs from the plugin body. */
 export interface ProjectPageProps {
@@ -24,8 +23,6 @@ export interface ProjectPageProps {
   readonly onOpenSession: (sessionId: string) => void
   /** Leave the open project (sidebar back). */
   readonly onClose: () => void
-  /** Open the dedicated project configuration page. */
-  readonly onOpenConfig: () => void
 }
 
 /** Avatar stack of the Bots working in this project. */
@@ -44,7 +41,7 @@ function BotStack({ bots }: { bots: readonly Bot[] }): ReactNode {
 }
 
 /** Level-two main column. */
-export function ProjectPage({ projectId, onBack, onOpenSession, onClose, onOpenConfig }: ProjectPageProps): ReactNode {
+export function ProjectPage({ projectId, onBack, onOpenSession, onClose }: ProjectPageProps): ReactNode {
   const members = useApiData<Bot[]>(`ea:project-members:${projectId}`, () => projectsApi.members(projectId), {
     cacheMs: 6_000,
     pollMs: 15_000,
@@ -64,10 +61,7 @@ export function ProjectPage({ projectId, onBack, onOpenSession, onClose, onOpenC
             {members.data !== undefined ? `${members.data.length} 个 Bot 在项目内` : ''}
           </span>
         </div>
-        <div className="ea-project-head-actions">
-          <button type="button" className="ea-btn" onClick={onOpenConfig}><SettingsIcon size={14} /> 项目配置</button>
-          <BotStack bots={members.data ?? []} />
-        </div>
+        <BotStack bots={members.data ?? []} />
       </header>
       <ProjectDetailPage
         projectId={projectId}

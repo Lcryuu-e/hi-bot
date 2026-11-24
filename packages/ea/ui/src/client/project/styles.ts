@@ -1,6 +1,10 @@
 /** Project page styles: theme-token driven for light and dark shells. */
 
 export const projectStyles = String.raw`
+.ea-project-hint-row { display: flex; align-items: center; gap: 8px; }
+.ea-project-hint-row .ea-project-hint { flex: 1; margin: 0; }
+.ea-project-hint-config { border: none; background: transparent; color: var(--dsw-alias-state-accent-primary, #8ea1ff); font-size: 11px; cursor: pointer; }
+.ea-project-hint-config:hover { text-decoration: underline; }
 .ea-project-head-actions { display: flex; align-items: center; gap: 12px; }
 .ea-project-members-picker { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
 .ea-project-config { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }

@@ -16,8 +16,6 @@ export interface EaNavigation {
   openProjectConversation: (projectId: string) => void
   /** Open one project's page (conversation/tasks/memory tabs). */
   openProjectPage: (projectId: string) => void
-  /** Open the dedicated project configuration page. */
-  openProjectConfig: (projectId: string) => void
   /** Return to the first level. */
   closeProject: () => void
   /** Open a Session in the conversation column. */

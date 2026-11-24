@@ -309,6 +309,13 @@ body[data-ea-mode="projects"] button[aria-label^="在“"][aria-label$="中新�
 /* ---------- boards ---------- */
 .ea-tasks-view { display: flex; flex-direction: column; gap: 14px; }
 .ea-board { display: grid; grid-template-columns: repeat(6, minmax(164px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.ea-gate-strip { margin: 14px 0; padding: 12px; border: 1px solid var(--ea-border); border-radius: 12px; background: var(--ea-subtle); }
+.ea-gate-strip-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
+.ea-gate-strip-body { display: flex; flex-wrap: wrap; gap: 8px; }
+.ea-gate-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 220px; max-width: 340px; padding: 10px 12px; border: 1px solid var(--ea-border); border-radius: 10px; background: var(--ea-elev); color: inherit; text-align: left; cursor: pointer; }
+.ea-gate-chip:hover { border-color: var(--ea-border-strong); }
+.ea-gate-chip-title { font-size: 12px; font-weight: 600; }
+.ea-gate-chip-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11px; }
 .ea-board-column { background: var(--ea-subtle); border: 1px solid var(--ea-border); border-radius: 12px; display: flex; flex-direction: column; min-height: 240px; }
 .ea-board-column-head { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; font-size: 12px; font-weight: 650; border-bottom: 1px solid var(--ea-border); }
 .ea-board-count { background: var(--ea-elev); border: 1px solid var(--ea-border); border-radius: 999px; font-size: 10.5px; padding: 0 6px; color: var(--ea-sub); }

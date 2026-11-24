@@ -85,6 +85,7 @@ export function ProjectTasks({
   }, [tasks, query, assigneeFilter, statusFilter])
 
   const selectedTask = selectedId ? tasks.find(task => task.id === selectedId) ?? null : null
+  const gates = tasks.filter(task => task.kind === 'gate')
   const abnormal = filtered.filter(task => task.status === 'failed' || task.status === 'cancelled')
 
   return (
@@ -123,6 +124,27 @@ export function ProjectTasks({
           </button>
         </div>
       </div>
+
+      {gates.length > 0 ? (
+        <div className="ea-gate-strip">
+          <div className="ea-gate-strip-head">
+            <span>验收门</span>
+            <span className="ea-muted">{gates.filter(gate => gate.status === 'done').length} / {gates.length} 已通过</span>
+          </div>
+          <div className="ea-gate-strip-body">
+            {gates.map(gate => (
+              <button type="button" className="ea-gate-chip" key={gate.id} onClick={() => setSelectedId(gate.id)}>
+                <span className="ea-gate-chip-title">{gate.title}</span>
+                <span className="ea-gate-chip-meta">
+                  <TaskStatusBadge status={gate.status} />
+                  {gate.reviewState === 'rework' ? <Badge tone="warn">返工</Badge> : null}
+                  <span className="ea-muted">依赖 {gate.dependsOn.length} · 产物 {gate.result?.artifacts?.length ?? 0}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {tasksState.loading && tasks.length === 0 ? (
         <LoadingBlock label="加载任务…" />

@@ -13,7 +13,7 @@
 
 import type { ReactNode } from 'react'
 import { FishLogo } from '@deepseek-ai/dsh-client-ui-primitives'
-import { BoardIcon, BotsIcon, ProjectsIcon } from '../icons.tsx'
+import { BoardIcon, BotsIcon, ProjectsIcon, SettingsIcon } from '../icons.tsx'
 
 /** Owner share the sidebar shell passes to the rail. */
 export interface EaNavRailOwnerProps {
@@ -35,6 +35,10 @@ export interface EaNavRailInjected {
   readonly onProjects: () => void
   /** Show the board. */
   readonly onBoard: () => void
+  /** Whether a project is open, enabling its config shortcut. */
+  readonly projectActive: boolean
+  /** Open the current project's configuration. */
+  readonly onProjectConfig: () => void
 }
 
 /** One rail entry: a glyph over its label. */
@@ -97,6 +101,14 @@ export function NavRail(props: EaNavRailOwnerProps & EaNavRailInjected): ReactNo
           active={props.mode === 'board'}
           onClick={props.onBoard}
         />
+        {props.projectActive ? (
+          <NavItem
+            label="项目配置"
+            icon={<SettingsIcon size={iconSize} />}
+            active={false}
+            onClick={props.onProjectConfig}
+          />
+        ) : null}
       </nav>
     </div>
   )

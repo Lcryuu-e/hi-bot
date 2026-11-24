@@ -8,7 +8,7 @@
  * @module @deepseek-ai/dsh-ea-ui/client/project/ProjectSessionHeader
  */
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Bot, Project, Task } from '@ea/shared'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { botsApi, projectsApi } from '../api.ts'
@@ -74,24 +74,6 @@ export function ProjectSessionStatus({ sessionId }: StatusProps): ReactNode {
   )
 }
 
-/** Project configuration action inside the native project conversation header. */
-export function ProjectConfigAction({ sessionId }: StatusProps): ReactNode {
-  const link = useProjectLink(sessionId)
-  const [open, setOpen] = useState(false)
-  const project = useApiData<Project | undefined>(
-    link?.projectId ? `ea:config-project:${link.projectId}` : 'ea:config-project:none',
-    () => (link?.projectId ? projectsApi.get(link.projectId) : Promise.resolve(undefined)),
-    { enabled: link?.projectId !== undefined, cacheMs: 5_000 },
-  )
-  if (link?.projectId === undefined || project.data === undefined) return null
-  return (
-    <>
-      <button type="button" className="ea-btn ea-btn-sm" onClick={() => setOpen(true)}>项目配置</button>
-      <ProjectConfigDialog project={project.data} open={open} onClose={() => { setOpen(false); project.refresh() }} />
-    </>
-  )
-}
-
 /** Ambient hint and project configuration entry above the project composer. */
 export function ProjectComposerHint({ sessionId }: HintProps): ReactNode {
   const link = useProjectLink(sessionId)
@@ -101,17 +83,31 @@ export function ProjectComposerHint({ sessionId }: HintProps): ReactNode {
     () => (link?.projectId ? projectsApi.get(link.projectId) : Promise.resolve(undefined)),
     { enabled: link?.projectId !== undefined, cacheMs: 5_000 },
   )
+  useEffect(() => {
+    const handler = (event: Event): void => {
+      const projectId = (event as CustomEvent<string>).detail
+      if (projectId === link?.projectId) setOpen(true)
+    }
+    window.addEventListener('ea:project-config', handler)
+    return () => window.removeEventListener('ea:project-config', handler)
+  }, [link?.projectId])
+  useEffect(() => {
+    if (link === undefined || link.kind !== 'lead') return
+    const input = document.querySelector<HTMLElement>('[data-composer-input]')
+    if (input === null) return
+    const original = input.getAttribute('data-placeholder') ?? ''
+    const suffix = '，主 Bot 会自动拆步并指派子 Bot，Enter 发送'
+    const next = original.endsWith(suffix) ? original : `${original}${suffix}`
+    input.setAttribute('data-placeholder', next)
+    input.setAttribute('aria-label', next)
+    return () => {
+      input.setAttribute('data-placeholder', original)
+      input.setAttribute('aria-label', original)
+    }
+  }, [link?.kind])
   if (link === undefined || link.kind !== 'lead') return null
-  return (
-    <div className="ea-project-hint-row">
-      <p className="ea-project-hint">主 Bot 会自动拆步并指派子 Bot，Enter 发送</p>
-      {project.data === undefined ? null : (
-        <>
-          <button type="button" className="ea-project-hint-config" onClick={() => setOpen(true)}>项目配置</button>
-          <ProjectConfigDialog project={project.data} open={open} onClose={() => { setOpen(false); project.refresh() }} />
-        </>
-      )}
-    </div>
+  return project.data === undefined ? null : (
+    <ProjectConfigDialog project={project.data} open={open} onClose={() => { setOpen(false); project.refresh() }} />
   )
 }
 

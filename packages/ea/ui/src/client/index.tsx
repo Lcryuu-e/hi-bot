@@ -43,7 +43,6 @@ import { BotChromeButton } from './bots/BotChromeButton.tsx'
 import { ProjectPage } from './project/ProjectPage.tsx'
 import {
   ProjectComposerHint,
-  ProjectConfigAction,
   ProjectSessionAvatars,
   ProjectSessionStatus,
 } from './project/ProjectSessionHeader.tsx'
@@ -366,14 +365,19 @@ function NavSeat(props: EaNavRailOwnerProps & {
   onHome: () => void
   onProjects: () => void
   onBoard: () => void
+  onProjectConfig: (projectId: string) => void
 }): ReactNode {
   const state = useSyncExternalStore(props.shell.subscribe, props.shell.getSnapshot, props.shell.getSnapshot)
+  const links = useApiData<Array<{ sessionId: string; projectId?: string | null }>>('ea:nav-project-link', botsApi.sessionLinks, { cacheMs: 5_000, pollMs: 10_000 })
+  const projectId = links.data?.find(link => link.sessionId === state.sessionId)?.projectId ?? undefined
   return (
     <NavRail
       wide={props.wide}
       collapsed={props.collapsed}
       toggleSidebar={props.toggleSidebar}
       mode={state.mode}
+      projectActive
+      onProjectConfig={() => { if (projectId !== undefined) props.onProjectConfig(projectId) }}
       onHome={props.onHome}
       onProjects={props.onProjects}
       onBoard={props.onBoard}
@@ -394,6 +398,10 @@ function installNav(ctx: ClientContext, shell: ShellStore): void {
           ctx.layout.selectPanel(null)
         }}
         onProjects={() => { shell.enterProjects(shell.getSnapshot().projectId) }}
+        onProjectConfig={(projectId) => {
+          navigationFor(ctx, shell).openProjectConversation(projectId)
+          window.setTimeout(() => window.dispatchEvent(new CustomEvent('ea:project-config', { detail: projectId })), 600)
+        }}
         onBoard={() => {
           shell.enterBoard()
           ctx.layout.selectPanel(BOARD_PANEL as never)
@@ -632,11 +640,6 @@ export function apply(ctx: ClientContext): void {
     { name: 'conversation.session.header.actions', id: 'ea-project-status', order: 100 },
     ProjectSessionStatus as never,
   )), 'ea-ui: project session status')
-  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
-    { name: 'conversation.session.header.actions', id: 'ea-project-config', order: 90 },
-    ((props: { sessionId: never }) => <ProjectConfigAction sessionId={props.sessionId} />) as never,
-  )), 'ea-ui: project config action')
-
   ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register(
     { name: 'conversation.session.header.utilities', id: 'ea-project-bots', order: 100 },
     ProjectSessionAvatars as never,

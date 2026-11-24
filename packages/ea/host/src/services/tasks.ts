@@ -429,6 +429,18 @@ export class TaskService {
       })
       if (!next) throw new Error('Task review failed')
       this.event(project, next, 'task.review', review.reviewer, { decision: 'accepted' })
+      // Present on the lead's review turn: the cards belong after the final
+      // acceptance prose, not on an earlier dispatch turn.
+      if ((next.result?.artifacts?.length ?? 0) > 0) {
+        const leadLink = this.store.findSessionLink(link => link.projectId === project.id && link.kind === 'lead')
+        if (leadLink !== undefined) {
+          try {
+            await this.orchestrator.presentArtifacts(leadLink.sessionId, (next.result?.artifacts ?? []).map(path => ({ path, name: path.split('/').pop() ?? path })))
+          } catch (error) {
+            this.log('task review deliverable bridge failed', error)
+          }
+        }
+      }
       this.audit.append({
         actorType: review.reviewer === 'user' ? 'user' : 'bot',
         projectId: project.id,
@@ -538,16 +550,6 @@ export class TaskService {
       status: result.status,
       summary: result.summary,
     })
-    if (result.status !== 'failed' && (result.artifacts?.length ?? 0) > 0) {
-      const leadLink = this.store.findSessionLink(link => link.projectId === project.id && link.kind === 'lead')
-      if (leadLink !== undefined) {
-        try {
-          await this.orchestrator.presentArtifacts(leadLink.sessionId, (result.artifacts ?? []).map(path => ({ path, name: path.split('/').pop() ?? path })))
-        } catch (error) {
-          this.log('task native deliverable bridge failed', error)
-        }
-      }
-    }
     const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined
     // Commit the worker's delivery card before waking the lead, so the native
     // transcript reads worker output followed by the lead's review.

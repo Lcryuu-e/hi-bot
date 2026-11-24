@@ -509,6 +509,8 @@ export const ProjectPatchSchema = z.object({
   status: ProjectStatus.optional(),
   memberBotIds: z.array(Id).optional(),
   ontologyDomain: z.string().optional(),
+  /** Apply or change the business flow; applying instantiates its tasks once. */
+  flowId: Id.optional(),
 })
 export type ProjectPatch = z.infer<typeof ProjectPatchSchema>
 

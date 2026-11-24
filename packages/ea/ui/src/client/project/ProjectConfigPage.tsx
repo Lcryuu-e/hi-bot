@@ -1,10 +1,10 @@
 /** Dedicated project configuration page, separate from creation. */
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Bot, Project } from '@ea/shared'
-import { botsApi, projectsApi } from '../api.ts'
+import type { Bot, BusinessFlow, Project } from '@ea/shared'
+import { botsApi, flowsApi, projectsApi } from '../api.ts'
 import { useApiData } from '../data.ts'
 import { useToast } from '../toast.ts'
-import { Badge, Checkbox, Field, Page, PageHeader, TextArea, TextInput } from '../components.tsx'
+import { Badge, Checkbox, Field, Page, PageHeader, Select, TextArea, TextInput } from '../components.tsx'
 
 /**
  * Edit project-level settings without cluttering creation.
@@ -15,11 +15,13 @@ export function ProjectConfigPage({ projectId, onBack }: { projectId: string; on
   const toast = useToast()
   const projectRes = useApiData<Project>(`ea:project-config:${projectId}`, () => projectsApi.get(projectId), { cacheMs: 0 })
   const botsRes = useApiData<Bot[]>('ea:project-config-bots', botsApi.list, { cacheMs: 10_000 })
+  const flowsRes = useApiData<BusinessFlow[]>('ea:project-config-flows', flowsApi.list, { cacheMs: 10_000 })
   const [name, setName] = useState('')
   const [goal, setGoal] = useState('')
   const [scope, setScope] = useState('')
   const [criteria, setCriteria] = useState('')
   const [memberIds, setMemberIds] = useState<string[]>([])
+  const [flowId, setFlowId] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -30,6 +32,7 @@ export function ProjectConfigPage({ projectId, onBack }: { projectId: string; on
     setScope(project.scope)
     setCriteria(project.successCriteria.join('\n'))
     setMemberIds(project.memberBotIds)
+    setFlowId(project.flowId ?? '')
   }, [projectRes.data])
 
   const save = (): void => {
@@ -41,6 +44,7 @@ export function ProjectConfigPage({ projectId, onBack }: { projectId: string; on
       scope,
       successCriteria: criteria.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
       memberBotIds: memberIds,
+      ...(flowId === '' ? {} : { flowId }),
     }).then(() => {
       toast.push('ok', '项目配置已保存')
       projectRes.refresh()
@@ -66,6 +70,13 @@ export function ProjectConfigPage({ projectId, onBack }: { projectId: string; on
         <Field label="范围" hint="可选：明确不做什么"><TextArea value={scope} onChange={setScope} rows={2} /></Field>
         <Field label="成功标准" hint="每行一条，主 Bot 验收时使用">
           <TextArea value={criteria} onChange={setCriteria} rows={4} />
+        </Field>
+        <Field label="业务流" hint="首次应用会生成流程任务；留空则不使用业务流">
+          <Select
+            value={flowId}
+            onChange={setFlowId}
+            options={[{ value: '', label: '不使用业务流' }, ...(flowsRes.data ?? []).filter(flow => flow.enabled).map(flow => ({ value: flow.id, label: `${flow.name}（${flow.graph.nodes.length} 节点）` }))]}
+          />
         </Field>
         <Field label="参与子 Bot" hint="可随时增减，不限制数量">
           <div className="ea-project-members-picker">

@@ -204,8 +204,24 @@ export class ProjectService {
   }
 
   async update(project: Project, patch: ProjectPatch): Promise<Project> {
-    const next = this.store.updateProject(project.id, patch)
+    const flow = patch.flowId === undefined ? undefined : this.store.getFlow(patch.flowId)
+    if (patch.flowId !== undefined && flow === undefined) throw new Error(`Unknown business flow: ${patch.flowId}`)
+    const snapshot = flow === undefined ? undefined : {
+      id: flow.id,
+      name: flow.name,
+      nodes: flow.graph.nodes.map(node => ({
+        id: node.id, title: node.title, position: node.position,
+        outputCount: node.outputs.filter(output => output.required).length,
+        acceptanceCount: node.acceptance.length, approval: node.approval,
+      })),
+      edges: flow.graph.edges.map(edge => ({ from: edge.from, to: edge.to })),
+    }
+    const next = this.store.updateProject(project.id, {
+      ...patch,
+      ...(flow === undefined ? {} : { flowId: flow.id, flow: snapshot, ontologyDomain: flow.ontologyDomain }),
+    })
     if (!next) throw new Error('Project not found')
+    if (flow !== undefined && project.flowId !== flow.id) await this.applyFlow(next, flow)
     if (patch.status === 'archived' && this.workspaceService !== undefined) {
       for (const task of this.getTasks?.()?.list(next) ?? []) {
         if (task.workspacePath === undefined) continue

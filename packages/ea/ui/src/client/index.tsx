@@ -32,6 +32,7 @@ import { eaHandoffDefinition } from './handoff/definition.ts'
 import { HandoffCard } from './handoff/HandoffCard.tsx'
 import { handoffStyles } from './handoff/styles.ts'
 import { EaSidebar } from './sidebar/EaSidebar.tsx'
+import { ProjectsSidebar } from './sidebar/ProjectsSidebar.tsx'
 import { SidebarHeader, type EaSidebarHeaderOwnerProps } from './sidebar/SidebarHeader.tsx'
 import { NavRail, type EaNavRailOwnerProps } from './nav/NavRail.tsx'
 import { sidebarStyles } from './sidebar/styles.ts'
@@ -291,25 +292,22 @@ function installSidebar(ctx: ClientContext, shell: ShellStore, links: LinkIndex)
   const openBot = makeBotOpener(ctx, shell)
   ctx.effect(() => {
     let dispose: (() => void) | undefined
+    let registeredMode: string | undefined
     const sync = (): void => {
-      // Both project surfaces browse the native Workspace/Session tree; only the
-      // main column differs, so the hub owns the pane in home mode alone.
-      if (shell.getSnapshot().mode !== 'home') {
+      const mode = shell.getSnapshot().mode
+      if (mode !== registeredMode) {
         dispose?.()
         dispose = undefined
-        return
+        registeredMode = mode
       }
+      if (mode === 'board') return
       if (dispose !== undefined) return
       dispose = ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register(
         { name: 'sidebar.workspaces', priority: -100 },
         (props: { wide: boolean; expandSidebar: () => void }) => (
-          <HomeSidebar
-            wide={props.wide}
-            expandSidebar={props.expandSidebar}
-            shell={shell}
-            links={links}
-            openBot={openBot}
-          />
+          mode === 'projects'
+            ? <ProjectsSidebar onOpenProject={projectId => { navigationFor(ctx, shell).openProjectPage(projectId) }} />
+            : <HomeSidebar wide={props.wide} expandSidebar={props.expandSidebar} shell={shell} links={links} openBot={openBot} />
         ),
       ))
     }

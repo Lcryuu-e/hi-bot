@@ -48,6 +48,7 @@ const NOTICE_COOLDOWN_MS = 10 * 60 * 1000
 export class RouterService {
   private timer?: ReturnType<typeof setInterval>
   private readonly lastNotice = new Map<string, number>()
+  private readonly lastGateNotice = new Map<string, number>()
   private readonly options: RouterServiceOptions
   private readonly intervalMs: number
   private readonly stallMs: number
@@ -188,6 +189,22 @@ export class RouterService {
           `${names}${actionable.length > 6 ? ` 等 ${actionable.length} 个` : ''}`,
           '请先检查依赖和负责人，再决定 task_assign 或重派；不需要建新任务时直接忽略本 tick。',
         ].join('\n'), { wake: true, source: 'ea-router-tick' })
+        notified = true
+      }
+    }
+    const gates = this.options.tasks.list(project).filter(task =>
+      task.kind === 'gate'
+      && task.status === 'ready'
+      && task.dependsOn.every(id => this.options.store.getTask(project.id, id)?.status === 'done'))
+    if (gates.length > 0) {
+      const last = this.lastGateNotice.get(project.id) ?? 0
+      if (Date.now() - last >= NOTICE_COOLDOWN_MS) {
+        this.lastGateNotice.set(project.id, Date.now())
+        await this.options.orchestrator.notifyLead(project, [
+          '[Gate ready] 以下验收门已满足输入，请集中验收：',
+          ...gates.map(task => `- ${task.title}（${task.id}）`),
+          '请用 task_review 逐门验收；Gate 通过后统一汇报，不要把上游工作项逐条汇报给用户。',
+        ].join('\n'), { wake: true, source: 'ea-gate-ready' })
         notified = true
       }
     }

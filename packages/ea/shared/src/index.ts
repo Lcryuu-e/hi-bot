@@ -533,6 +533,10 @@ export type TaskStatus = z.infer<typeof TaskStatus>
 export const TaskPriority = z.enum(['low', 'normal', 'high', 'urgent'])
 export type TaskPriority = z.infer<typeof TaskPriority>
 
+/** Work executes; gate accepts its upstream work and is the report node. */
+export const TaskKind = z.enum(['work', 'gate'])
+export type TaskKind = z.infer<typeof TaskKind>
+
 export const TaskResultSchema = z.object({
   summary: z.string().default(''),
   output: z.string().default(''),
@@ -574,6 +578,7 @@ export type TaskReview = z.infer<typeof TaskReviewSchema>
 export const TaskSchema = z.object({
   ...EntityMeta,
   projectId: Id,
+  kind: TaskKind.optional(),
   title: z.string().min(1).max(200),
   brief: z.string().min(1),
   acceptance: z.array(z.string()).default([]),
@@ -598,6 +603,7 @@ export const TaskSchema = z.object({
 export type Task = z.infer<typeof TaskSchema>
 
 export const TaskCreateSchema = z.object({
+  kind: TaskKind.optional(),
   title: z.string().min(1).max(200),
   brief: z.string().min(1),
   acceptance: z.array(z.string()).optional(),

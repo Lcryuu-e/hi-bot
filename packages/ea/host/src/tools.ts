@@ -14,6 +14,7 @@ import {
   type Bot,
   type Project,
   type Task,
+  type TaskKind,
 } from '@ea/shared'
 import type { CordisContextLike, ToolRunContextLike } from './dsh.ts'
 import { defineEaTool } from './dsh.ts'
@@ -441,6 +442,7 @@ export function registerEaTools(deps: ToolDeps): void {
     obj(
       {
         ...projectArgs,
+        kind: sv('任务类型：work=执行任务（默认）/ gate=验收门，可选'),
         title: sv('任务标题'),
         brief: sv('任务书：要做什么、约束、输入、期望产出'),
         acceptance: arr('验收标准，可选'),
@@ -457,6 +459,7 @@ export function registerEaTools(deps: ToolDeps): void {
       const task = deps.tasks.create(
         project,
         {
+          kind: (args.kind === undefined ? undefined : String(args.kind)) as TaskKind | undefined,
           title: String(args.title),
           brief: String(args.brief),
           acceptance: Array.isArray(args.acceptance) ? args.acceptance.map(String) : undefined,
@@ -482,6 +485,7 @@ export function registerEaTools(deps: ToolDeps): void {
       if (args.assigneeBotId) items = items.filter(task => task.assigneeBotId === String(args.assigneeBotId))
       return ok(items.map(task => ({
         id: task.id,
+        kind: task.kind ?? 'work',
         title: task.title,
         status: task.status,
         assigneeBotId: task.assigneeBotId,

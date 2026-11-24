@@ -2,7 +2,7 @@
  * Task review is the commit point for a delivered task: workers can only move
  * work into review, and a Router decision marks it done or sends it back.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -27,6 +27,7 @@ function setup(): { store: ReturnType<typeof createStore>; tasks: TaskService; p
     updatedAt: '2026-01-01T00:00:00.000Z',
   })
   store.createProject(project)
+  mkdirSync(join(root, 'project'), { recursive: true })
   const tasks = new TaskService({
     store,
     orchestrator: {} as never,
@@ -57,6 +58,45 @@ describe('task review', () => {
     expect(reviewed.status).toBe('done')
     expect(reviewed.reviewState).toBe('accepted')
     expect(reviewed.review?.criteria[0]).toMatchObject({ index: 0, met: true })
+  })
+
+  it('creates a gate that depends on upstream work and cannot be assigned', async () => {
+    const { tasks, project } = setup()
+    const work = tasks.create(project, { title: '工作', brief: '做一件事' })
+    expect(() => tasks.create(project, { kind: 'gate', title: '门禁', brief: '验收', dependsOn: [] })).toThrow('至少一个')
+    const gate = tasks.create(project, { kind: 'gate', title: '门禁', brief: '验收', dependsOn: [work.id] })
+    expect(gate.kind).toBe('gate')
+    await expect(tasks.assign(project, gate.id, 'bot_worker')).rejects.toThrow('Gate')
+  })
+
+  it('accepts a gate only after upstream work and artifacts exist', async () => {
+    const { tasks, project } = setup()
+    const work = tasks.create(project, { title: '工作', brief: '做一件事' })
+    const gate = tasks.create(project, { kind: 'gate', title: '门禁', brief: '验收', dependsOn: [work.id] })
+    await expect(tasks.review(project, gate.id, { decision: 'accepted' })).rejects.toThrow('Gate 尚未满足输入')
+    await tasks.update(project, work.id, { status: 'running' })
+    await tasks.update(project, work.id, { status: 'review' })
+    const artifact = join(project.workspacePath, 'gate.txt')
+    writeFileSync(artifact, 'gate')
+    await tasks.review(project, work.id, { decision: 'accepted' })
+    tasks.update(project, work.id, { result: { summary: 'done', output: '', evidence: [], artifacts: [artifact], status: 'completed' } })
+    await tasks.update(project, gate.id, { status: 'ready' })
+    const passed = await tasks.review(project, gate.id, { decision: 'accepted', summary: '一次交付' })
+    expect(passed.status).toBe('done')
+    expect(passed.kind).toBe('gate')
+    expect(passed.result?.artifacts).toEqual([artifact])
+  })
+
+  it('refuses a gate when an upstream artifact is missing', async () => {
+    const { tasks, project } = setup()
+    const work = tasks.create(project, { title: '工作', brief: '做一件事' })
+    const gate = tasks.create(project, { kind: 'gate', title: '门禁', brief: '验收', dependsOn: [work.id] })
+    await tasks.update(project, work.id, { status: 'running' })
+    await tasks.update(project, work.id, { status: 'review' })
+    await tasks.review(project, work.id, { decision: 'accepted' })
+    await tasks.update(project, work.id, { result: { summary: 'done', output: '', evidence: [], artifacts: [join(project.workspacePath, 'missing.txt')], status: 'completed' } })
+    await tasks.update(project, gate.id, { status: 'ready' })
+    await expect(tasks.review(project, gate.id, { decision: 'accepted' })).rejects.toThrow('产物缺失')
   })
 
   it('refuses to mark a task done without review', async () => {

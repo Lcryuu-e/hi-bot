@@ -16,6 +16,7 @@ import {
   type TaskStatus,
   type TaskSteer,
 } from '@ea/shared'
+import { existsSync } from 'node:fs'
 import { makeId, nowIso, type EnterpriseStore, type TaskEvent } from '../store.ts'
 import type { AgentOrchestrator } from './agents.ts'
 import type { FeedbackService } from './feedback.ts'
@@ -111,10 +112,16 @@ export class TaskService {
 
   create(project: Project, input: TaskCreate, actor: 'user' | 'lead' = 'lead'): Task {
     if (project.status === 'archived') throw new Error('Project is archived')
+    const kind = input.kind ?? 'work'
     const dependsOn = input.dependsOn ?? []
+    if (kind === 'gate') {
+      if (dependsOn.length === 0) throw new Error('Gate 必须依赖至少一个上游任务')
+      if (input.assigneeBotId !== undefined) throw new Error('Gate 不能指定执行 Bot')
+    }
     for (const dependency of dependsOn) {
       const existing = this.store.getTask(project.id, dependency)
       if (!existing) throw new Error(`Unknown dependency: ${dependency}`)
+      if (existing.kind === 'gate' && kind === 'work') throw new Error('普通任务不能依赖 Gate')
     }
     if (input.assigneeBotId) {
       const bot = this.store.getBot(input.assigneeBotId)
@@ -125,11 +132,14 @@ export class TaskService {
     const task = TaskSchema.parse({
       id: makeId('task'),
       projectId: project.id,
+      kind,
       title: input.title,
       brief: input.brief,
       acceptance: input.acceptance ?? [],
       assigneeBotId: input.assigneeBotId,
-      status: dependsOn.length > 0 ? 'todo' : 'ready',
+      status: kind === 'gate'
+        ? (dependsOn.every(dependency => this.store.getTask(project.id, dependency)?.status === 'done') ? 'ready' : 'todo')
+        : (dependsOn.length > 0 ? 'todo' : 'ready'),
       priority: input.priority ?? 'normal',
       dependsOn,
       ...(input.flowNodeId === undefined ? {} : { flowNodeId: input.flowNodeId }),
@@ -157,6 +167,7 @@ export class TaskService {
 
   async update(project: Project, taskId: string, patch: TaskPatch, actor: 'user' | 'lead' | 'worker' = 'lead'): Promise<Task> {
     const task = this.require(project, taskId)
+    if (task.kind === 'gate' && patch.assigneeBotId !== undefined) throw new Error('Gate 不能指定执行 Bot')
     if (patch.status === 'done') {
       throw new Error('任务必须通过 task_review 验收后才能完成。')
     }
@@ -173,6 +184,7 @@ export class TaskService {
 
   async assign(project: Project, taskId: string, botId: string, actor: 'user' | 'lead' = 'lead'): Promise<Task> {
     const original = this.require(project, taskId)
+    if (original.kind === 'gate') throw new Error('Gate 由主 Bot 验收，不能派给工作 Bot')
     if (original.status === 'done' || original.status === 'cancelled') throw new Error(`Cannot assign a ${original.status} task`)
     const maxActive = this.maxActiveTasks?.()
     if (maxActive !== undefined) {
@@ -394,6 +406,81 @@ export class TaskService {
   }
 
   /**
+   * Accept a gate once every direct upstream task is done and all upstream
+   * artifacts exist. The gate result is the manifest that becomes the report.
+   * @param project - project owning the gate.
+   * @param task - gate task in ready/review.
+   * @param input - lead decision and summary.
+   * @returns the updated gate.
+   */
+  private async reviewGate(
+    project: Project,
+    task: Task,
+    input: { decision: TaskReviewDecision; summary?: string; criteria?: readonly { index: number; met: boolean; note?: string }[]; reviewer?: 'user' | 'lead' },
+  ): Promise<Task> {
+    if (task.status !== 'ready' && task.status !== 'review') throw new Error('Gate 尚未满足输入，不能验收')
+    const upstream = task.dependsOn.map(id => this.store.getTask(project.id, id)).filter((item): item is Task => item !== undefined)
+    const blocked = upstream.filter(item => item.status !== 'done')
+    if (blocked.length > 0) throw new Error(`Gate 上游未完成：${blocked.map(item => item.title).join('、')}`)
+    const now = nowIso()
+    const review: TaskReview = {
+      decision: input.decision,
+      summary: input.summary ?? '',
+      criteria: (input.criteria ?? []).map(item => ({ index: item.index, met: item.met, note: item.note ?? '' })),
+      reviewer: input.reviewer ?? 'lead',
+      createdAt: now,
+    }
+    if (input.decision !== 'accepted') {
+      const next = this.store.updateTask(project.id, task.id, {
+        status: 'ready',
+        review,
+        reviewState: input.decision === 'rework' ? 'rework' : 'escalated',
+      })
+      if (!next) throw new Error('Gate review failed')
+      this.event(project, next, 'task.review', review.reviewer, { decision: input.decision })
+      return next
+    }
+    const artifacts = [...new Set(upstream.flatMap(item => [
+      ...(item.result?.artifacts ?? []),
+      ...item.artifacts,
+    ]))]
+    const missing = artifacts.filter(path => !existsSync(path))
+    if (missing.length > 0) throw new Error(`Gate 产物缺失：${missing.join('、')}`)
+    const next = this.store.updateTask(project.id, task.id, {
+      status: 'done',
+      review,
+      reviewState: 'accepted',
+      result: {
+        summary: input.summary ?? `Gate 通过：${task.title}`,
+        output: artifacts.join('\n'),
+        evidence: [],
+        artifacts,
+        status: 'completed',
+        completedAt: now,
+      },
+    })
+    if (!next) throw new Error('Gate review failed')
+    this.event(project, next, 'task.review', review.reviewer, { decision: 'accepted', artifacts: artifacts.length })
+    const leadLink = this.store.findSessionLink(link => link.projectId === project.id && link.kind === 'lead')
+    if (leadLink !== undefined && artifacts.length > 0) {
+      try {
+        await this.orchestrator.presentArtifacts(leadLink.sessionId, artifacts.map(path => ({ path, name: path.split('/').pop() ?? path })))
+      } catch (error) {
+        this.log('gate deliverable bridge failed', error)
+      }
+    }
+    this.audit.append({
+      actorType: review.reviewer === 'user' ? 'user' : 'bot',
+      projectId: project.id,
+      taskId: task.id,
+      action: 'task.review',
+      decision: 'executed',
+      result: `gate accepted: ${artifacts.length} artifacts`,
+    })
+    return next
+  }
+
+  /**
    * Accept, rework, or escalate a delivered task.
    *
    * The worker's completion only reaches review. A Router decision is the
@@ -414,6 +501,7 @@ export class TaskService {
     },
   ): Promise<Task> {
     const task = this.require(project, taskId)
+    if (task.kind === 'gate') return this.reviewGate(project, task, input)
     if (task.status !== 'review') throw new Error('Only a task in review can be reviewed')
     const now = nowIso()
     const review: TaskReview = {
@@ -431,18 +519,6 @@ export class TaskService {
       })
       if (!next) throw new Error('Task review failed')
       this.event(project, next, 'task.review', review.reviewer, { decision: 'accepted' })
-      // Present on the lead's review turn: the cards belong after the final
-      // acceptance prose, not on an earlier dispatch turn.
-      if ((next.result?.artifacts?.length ?? 0) > 0) {
-        const leadLink = this.store.findSessionLink(link => link.projectId === project.id && link.kind === 'lead')
-        if (leadLink !== undefined) {
-          try {
-            await this.orchestrator.presentArtifacts(leadLink.sessionId, (next.result?.artifacts ?? []).map(path => ({ path, name: path.split('/').pop() ?? path })))
-          } catch (error) {
-            this.log('task review deliverable bridge failed', error)
-          }
-        }
-      }
       this.audit.append({
         actorType: review.reviewer === 'user' ? 'user' : 'bot',
         projectId: project.id,
@@ -539,6 +615,7 @@ export class TaskService {
     botId: string | undefined,
   ): Promise<Task> {
     const task = this.require(project, taskId)
+    if (task.kind === 'gate') throw new Error('Gate 只能由主 Bot 通过 task_review 验收')
     if (botId && task.assigneeBotId && task.assigneeBotId !== botId) {
       throw new Error('Only the assigned worker can complete this task')
     }
@@ -625,8 +702,8 @@ export class TaskService {
     if (signature === '' || this.batchWakeSignatures.get(project.id) === signature) return
     const lastWake = this.batchWakeAt.get(project.id) ?? 0
     if (Date.now() - lastWake < 5_000) return
-    const stillWorking = tasks.some(task => task.status === 'todo' || task.status === 'ready'
-      || task.status === 'running' || task.status === 'waiting_input')
+    const stillWorking = tasks.some(task => task.kind !== 'gate' && (task.status === 'todo' || task.status === 'ready'
+      || task.status === 'running' || task.status === 'waiting_input'))
     if (stillWorking) return
     const pending = tasks.filter(task => task.status === 'review' || task.status === 'failed')
     if (pending.length === 0) return

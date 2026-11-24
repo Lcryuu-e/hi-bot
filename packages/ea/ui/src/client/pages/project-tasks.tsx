@@ -259,6 +259,7 @@ function BoardCard({
     <button className="ea-board-card" onClick={onClick}>
       <div className="ea-board-card-title">{task.title}</div>
       <div className="ea-board-card-meta">
+        {task.kind === 'gate' ? <Badge tone="accent">验收门</Badge> : null}
         <Badge tone={priorityTone(task.priority)}>{PRIORITY_LABEL[task.priority]}</Badge>
         {task.status === 'running' ? <Badge tone="accent">已接棒</Badge> : null}
         {task.status === 'waiting_input' ? <Badge tone="warn">等输入</Badge> : null}

@@ -71,6 +71,10 @@ export class RouterService {
     return this.options.defaults?.get().router.maxTaskRuntimeMs ?? Number.POSITIVE_INFINITY
   }
 
+  private autoReplanEnabled(): boolean {
+    return this.options.defaults?.get().router.autoReplan !== false
+  }
+
   start(): void {
     if (this.timer) return
     this.timer = setInterval(() => void this.tick(), this.currentIntervalMs())
@@ -114,6 +118,7 @@ export class RouterService {
     const tasks = this.options.tasks.list(project)
     let ready = 0
     let stalled = 0
+    let notified = false
     for (const task of tasks) {
       if (task.kind === 'gate' && task.status === 'ready'
         && task.dependsOn.some(id => this.options.store.getTask(project.id, id)?.status !== 'done')) {
@@ -122,6 +127,24 @@ export class RouterService {
         } catch (error) {
           this.options.log?.('router gate invalidation failed', task.id, error)
         }
+        continue
+      }
+      if (task.status === 'failed' && this.autoReplanEnabled()
+        && (task.autoReassignCount ?? 0) < (this.options.defaults?.get().router.maxAutoReassign ?? 0)) {
+        if (await this.options.tasks.autoReplan(project, task, 'task failed')) {
+          notified = true
+          continue
+        }
+      }
+      if (task.status === 'failed') {
+        this.options.attention?.create({
+          projectId: project.id,
+          taskId: task.id,
+          authorBotId: task.assigneeBotId,
+          kind: 'blocked',
+          question: `任务「${task.title}」失败，且自动重排预算已用尽，需要你决定返工、换人还是停止。`,
+          context: task.brief,
+        })
         continue
       }
       if (task.status === 'todo' && task.dependsOn.every((id) => this.options.store.getTask(project.id, id)?.status === 'done')) {
@@ -149,6 +172,13 @@ export class RouterService {
         continue
       }
       if (task.status === 'running' && Date.now() - Date.parse(task.updatedAt) > this.currentStallMs()) {
+        if (this.autoReplanEnabled()
+          && Date.now() - Date.parse(task.updatedAt) <= this.currentMaxRuntimeMs()
+          && (task.autoReassignCount ?? 0) < (this.options.defaults?.get().router.maxAutoReassign ?? 0)
+          && await this.options.tasks.autoReplan(project, task, 'task stalled')) {
+          notified = true
+          continue
+        }
         const botId = task.assigneeBotId
         if (botId !== undefined) {
           try {
@@ -187,7 +217,6 @@ export class RouterService {
     }
     const actionable = this.options.tasks.list(project).filter(task =>
       task.status === 'ready' && task.assigneeBotId !== undefined && task.sessionId === undefined)
-    let notified = false
     if (actionable.length > 0) {
       const last = this.lastNotice.get(project.id) ?? 0
       if (Date.now() - last >= NOTICE_COOLDOWN_MS) {

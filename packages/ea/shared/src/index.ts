@@ -598,6 +598,8 @@ export const TaskSchema = z.object({
   revisions: z.array(TaskRevisionSchema).default([]),
   maxRework: z.number().int().nonnegative().default(3),
   reworkCount: z.number().int().nonnegative().default(0),
+  /** Automatic reassignments already spent on this task. */
+  autoReassignCount: z.number().int().nonnegative().optional(),
   createdBy: z.enum(['user', 'lead']).default('lead'),
 })
 export type Task = z.infer<typeof TaskSchema>
@@ -1111,7 +1113,9 @@ export const WorkspaceDefaultsSchema = z.object({
     staleMs: z.number().int().min(60_000).max(86_400_000).default(1_800_000),
     maxTaskRuntimeMs: z.number().int().min(60_000).max(86_400_000).default(7_200_000),
     maxActiveTasksPerProject: z.number().int().min(1).max(50).default(8),
-  }).default({ intervalMs: 20_000, staleMs: 1_800_000, maxTaskRuntimeMs: 7_200_000, maxActiveTasksPerProject: 8 }),
+    autoReplan: z.boolean().default(true),
+    maxAutoReassign: z.number().int().min(0).max(10).default(1),
+  }).default({ intervalMs: 20_000, staleMs: 1_800_000, maxTaskRuntimeMs: 7_200_000, maxActiveTasksPerProject: 8, autoReplan: true, maxAutoReassign: 1 }),
   memory: MemoryDefaultsSchema.default({ profileMaxBytes: 8 * 1024, scratchMaxBytes: 2 * 1024, logMaxBytes: 256 * 1024, scratchTtlHours: 2 }),
   reporting: ReportingPolicySchema.default({ mode: 'milestones', batchWindowMinutes: 15, quietHours: { start: '22:00', end: '08:00' }, reportOn: ['decision', 'final', 'failed', 'blocked', 'risk'] }),
   ontology: z.object({ defaultDomain: z.string().min(1).max(120).default('project-delivery') }).default({ defaultDomain: 'project-delivery' }),
@@ -1132,6 +1136,10 @@ export const WorkspaceDefaultsPatchSchema = z.object({
     staleMs: z.number().int().min(60_000).max(86_400_000),
     maxTaskRuntimeMs: z.number().int().min(60_000).max(86_400_000),
     maxActiveTasksPerProject: z.number().int().min(1).max(50),
+    /** Allow the Router to reassign a failed/stalled task inside the retry budget. */
+    autoReplan: z.boolean().optional(),
+    /** Automatic reassignments per task before escalation. */
+    maxAutoReassign: z.number().int().min(0).max(10).optional(),
   }).partial().optional(),
   memory: MemoryDefaultsSchema.partial().optional(),
   ontology: z.object({ defaultDomain: z.string().min(1).max(120) }).partial().optional(),

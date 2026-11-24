@@ -190,6 +190,48 @@ export class TaskService {
     return next
   }
 
+  /**
+   * Reassign a failed or stalled task within the configured retry budget.
+   * The Router calls this before opening an Attention item.
+   * @param project - project owning the task.
+   * @param task - failed or stalled task.
+   * @param reason - audit reason for the automatic reassignment.
+   * @returns whether a new Worker was assigned.
+   */
+  async autoReplan(project: Project, task: Task, reason: string): Promise<boolean> {
+    if (task.kind === 'gate') return false
+    const max = this.defaults?.get().router.maxAutoReassign ?? 0
+    if ((task.autoReassignCount ?? 0) >= max) return false
+    const workers = this.store.listBots().filter(bot => bot.kind === 'worker' && bot.enabled && bot.id !== task.assigneeBotId)
+    if (workers.length === 0) return false
+    const active = new Map<string, number>()
+    for (const item of this.list(project)) {
+      if (item.assigneeBotId !== undefined && (item.status === 'running' || item.status === 'waiting_input')) {
+        active.set(item.assigneeBotId, (active.get(item.assigneeBotId) ?? 0) + 1)
+      }
+    }
+    workers.sort((left, right) => (active.get(left.id) ?? 0) - (active.get(right.id) ?? 0))
+    const target = workers[0]
+    if (target === undefined) return false
+    try {
+      await this.assign(project, task.id, target.id, 'lead')
+      this.store.updateTask(project.id, task.id, { autoReassignCount: (task.autoReassignCount ?? 0) + 1 })
+      this.audit.append({
+        actorType: 'bot',
+        actorId: project.leadBotId,
+        projectId: project.id,
+        taskId: task.id,
+        action: 'task.auto_replan',
+        decision: 'executed',
+        result: `${task.assigneeBotId ?? 'unassigned'} -> ${target.id}: ${reason}`,
+      })
+      return true
+    } catch (error) {
+      this.log('task auto replan failed', task.id, error)
+      return false
+    }
+  }
+
   async assign(project: Project, taskId: string, botId: string, actor: 'user' | 'lead' = 'lead'): Promise<Task> {
     const original = this.require(project, taskId)
     if (original.kind === 'gate') throw new Error('Gate 由主 Bot 验收，不能派给工作 Bot')

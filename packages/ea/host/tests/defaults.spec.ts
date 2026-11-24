@@ -33,6 +33,8 @@ describe('workspace defaults', () => {
     expect(value.version).toBe(1)
     expect(value.approval.minRiskForApproval).toBe('medium')
     expect(value.router.maxActiveTasksPerProject).toBe(8)
+    expect(value.router.autoReplan).toBe(true)
+    expect(value.router.maxAutoReassign).toBe(1)
     expect(JSON.parse(readFileSync(join(root, 'defaults.json'), 'utf8'))).toMatchObject({ version: 1 })
   })
 

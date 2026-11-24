@@ -238,6 +238,16 @@ export class AgentOrchestrator {
         '## 项目记忆摘要',
         this.memory.contextSummary(project, task ? `${task.title}\n${task.brief}` : undefined),
       )
+      if (bot.kind === 'lead' && kind === 'lead') {
+        lines.push(
+          '',
+          '## 当前会话：项目主会话',
+          '- 这是项目的唯一用户对话，不是你的个人页；当前项目已绑定，禁止使用 bot_dispatch 做个人委派。',
+          '- 所有执行必须走项目任务：task_create 建任务、task_assign 指定本项目子 Bot；任务完成后用 task_review 验收。',
+          '- 派发后不要自己执行 Worker 工作；Worker 的接棒与交付会以 handoff 卡出现在本会话，随后由你验收和汇报。',
+          '- 如果只是回答问题、不需要执行，就直接回复，不要建任务。',
+        )
+      }
     }
     return lines.filter(Boolean).join('\n')
   }

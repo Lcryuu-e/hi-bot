@@ -13,7 +13,7 @@ import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 
 /** Handoff lifecycle stage. */
-export type EaHandoffKind = 'dispatch' | 'accepted' | 'delivered'
+export type EaHandoffKind = 'dispatch' | 'accepted' | 'progress' | 'delivered'
 
 /** State of the handed-off work item. */
 export type EaHandoffStatus = 'running' | 'done' | 'failed'
@@ -67,7 +67,7 @@ export function handoffOf(event: SessionEvent): EaHandoffData | undefined {
   if (record === undefined || record.type !== HANDOFF_RECORD) return undefined
   const data = record.data as Partial<EaHandoffData>
   if (typeof data.id !== 'string' || typeof data.title !== 'string' || typeof data.agentName !== 'string') return undefined
-  if (data.kind !== 'dispatch' && data.kind !== 'accepted' && data.kind !== 'delivered') return undefined
+  if (data.kind !== 'dispatch' && data.kind !== 'accepted' && data.kind !== 'progress' && data.kind !== 'delivered') return undefined
   if (data.status !== 'running' && data.status !== 'done' && data.status !== 'failed') return undefined
   return data as EaHandoffData
 }

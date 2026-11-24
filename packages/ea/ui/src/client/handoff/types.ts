@@ -1,7 +1,7 @@
 /** Browser mirror of the @ea/host handoff payload. Keep both sides in step. */
 
 /** Handoff lifecycle stage. */
-export type HandoffKind = 'dispatch' | 'accepted' | 'delivered'
+export type HandoffKind = 'dispatch' | 'accepted' | 'progress' | 'delivered'
 
 /** State of the handed-off work item. */
 export type HandoffStatus = 'running' | 'done' | 'failed'

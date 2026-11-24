@@ -56,6 +56,7 @@ function cardBadge(payload: { kind: string; status: 'running' | 'done' | 'failed
       : `已派发 ${count} 个子任务`
   }
   if (payload.kind === 'accepted') return '已接棒'
+  if (payload.kind === 'progress') return '进行中'
   if (payload.status === 'failed') return '失败'
   if (payload.reviewState === 'pending') return '待验收'
   if (payload.reviewState === 'accepted') return '验收通过'

@@ -31,7 +31,7 @@ function readPayload(data: unknown): HandoffPayload | null {
   const record = data as { payload?: unknown; kind?: unknown; id?: unknown; title?: unknown; agentName?: unknown }
   const candidate = (record.payload ?? record) as Partial<HandoffPayload>
   if (typeof candidate.id !== 'string' || typeof candidate.title !== 'string' || typeof candidate.agentName !== 'string') return null
-  if (candidate.kind !== 'dispatch' && candidate.kind !== 'accepted' && candidate.kind !== 'delivered') return null
+  if (candidate.kind !== 'dispatch' && candidate.kind !== 'accepted' && candidate.kind !== 'progress' && candidate.kind !== 'delivered') return null
   if (candidate.status !== 'running' && candidate.status !== 'done' && candidate.status !== 'failed') return null
   return candidate as HandoffPayload
 }
@@ -80,6 +80,7 @@ export const eaHandoffDefinition: ConversationNodeDefinition<HandoffState> = {
       anchorSeq: context.start?.event.seq ?? 0,
       location: context.start?.location ?? { kind: 'unresolved' },
       visibility: 'visible',
+      groupTree: 'turn',
       data: { payload: state.payload },
     }
   },

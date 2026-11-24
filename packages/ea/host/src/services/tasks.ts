@@ -24,6 +24,7 @@ import type { AuditService } from './memory.ts'
 import type { DefaultsService } from './defaults.ts'
 import type { AttentionService } from './attention.ts'
 import type { WorkspaceService } from './workspaces.ts'
+import type { ImDeliveryService } from './im-delivery.ts'
 
 export interface TaskServiceOptions {
   store: EnterpriseStore
@@ -33,6 +34,8 @@ export interface TaskServiceOptions {
   defaults?: DefaultsService
   attention?: AttentionService
   workspace?: WorkspaceService
+  /** Optional asynchronous IM mirror for accepted gate artifacts. */
+  imDelivery?: ImDeliveryService
   maxActiveTasks?: () => number
   onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   log?: (...args: unknown[]) => void
@@ -64,6 +67,7 @@ export class TaskService {
   private readonly defaults?: DefaultsService
   private readonly attention?: AttentionService
   private readonly workspaceService?: WorkspaceService
+  private readonly imDelivery?: ImDeliveryService
   private readonly maxActiveTasks?: () => number
   private readonly onEvent?: (event: string, project: Project, task: Task) => void | Promise<void>
   private readonly log: (...args: unknown[]) => void
@@ -78,6 +82,7 @@ export class TaskService {
     this.defaults = options.defaults
     this.attention = options.attention
     this.workspaceService = options.workspace
+    this.imDelivery = options.imDelivery
     this.maxActiveTasks = options.maxActiveTasks
     this.onEvent = options.onEvent
     this.log = options.log ?? (() => {})
@@ -467,6 +472,18 @@ export class TaskService {
         await this.orchestrator.presentArtifacts(leadLink.sessionId, artifacts.map(path => ({ path, name: path.split('/').pop() ?? path })))
       } catch (error) {
         this.log('gate deliverable bridge failed', error)
+      }
+      if (this.imDelivery !== undefined) {
+        try {
+          await this.imDelivery.deliverArtifacts(
+            leadLink.sessionId,
+            `项目交付：${project.name}`,
+            `Gate 通过：${task.title}`,
+            artifacts.map(path => ({ path, name: path.split('/').pop() ?? path })),
+          )
+        } catch (error) {
+          this.log('gate IM mirror failed', error)
+        }
       }
     }
     this.audit.append({

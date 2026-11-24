@@ -211,6 +211,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     defaults,
     attention,
     workspace: workspaces,
+    imDelivery,
     maxActiveTasks: () => defaults.get().router.maxActiveTasksPerProject,
     onEvent: async (event, project, task) => {
       await triggers?.emit(event, { projectId: project.id, taskId: task.id, summary: task.result?.summary })

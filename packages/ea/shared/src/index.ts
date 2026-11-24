@@ -534,7 +534,7 @@ export const TaskPriority = z.enum(['low', 'normal', 'high', 'urgent'])
 export type TaskPriority = z.infer<typeof TaskPriority>
 
 /** Work executes; gate accepts its upstream work and is the report node. */
-export const TaskKind = z.enum(['work', 'gate'])
+export const TaskKind = z.enum(['work', 'integration', 'gate'])
 export type TaskKind = z.infer<typeof TaskKind>
 
 export const TaskResultSchema = z.object({

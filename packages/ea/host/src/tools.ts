@@ -442,7 +442,7 @@ export function registerEaTools(deps: ToolDeps): void {
     obj(
       {
         ...projectArgs,
-        kind: sv('任务类型：work=执行任务（默认）/ gate=验收门，可选'),
+        kind: sv('任务类型：work=执行任务（默认）/ integration=多产物集成 / gate=验收门，可选'),
         title: sv('任务标题'),
         brief: sv('任务书：要做什么、约束、输入、期望产出'),
         acceptance: arr('验收标准，可选'),
@@ -1022,15 +1022,63 @@ export function registerEaTools(deps: ToolDeps): void {
     }))
   })
 
-  register('mark_results_reported', '把已经告知用户的结果标记为已汇报，避免管理快照里重复出现。', obj({
+  register('mark_results_reported', '把已经告知用户的结果标记为已汇报，并把该节点全部产物挂到本回合尾部。', obj({
     resultIds: arr('已汇报的结果 ID（ResultEnvelope id）'),
     channel: sv('chat / feishu / dingtalk / wecom，可选'),
     note: sv('可选：本次汇报摘要'),
+    allowPartial: bool('是否允许部分汇报，可选；默认要求覆盖当前节点全部未汇报结果'),
+    reason: sv('部分汇报原因，allowPartial=true 时必填'),
   }, ['resultIds']), async (args, exec) => {
     const scope = resolveScope(exec, args)
     requireLead(scope)
     const ids = Array.isArray(args.resultIds) ? args.resultIds.map(String) : []
-    return ok({ marked: ids.map(id => store.markResultReported(id, String(args.channel ?? 'chat'), args.note === undefined ? undefined : String(args.note)).resultId) })
+    const readyUnreported = new Set<string>()
+    const project = scope.projectId === undefined || scope.projectId === '' ? undefined : store.getProject(scope.projectId)
+    if (project !== undefined) {
+      for (const task of deps.tasks.list(project)) {
+        if (task.result !== undefined && (task.status === 'review' || task.status === 'done') && !store.isResultReported(`task:${task.id}`)) readyUnreported.add(`task:${task.id}`)
+      }
+    } else {
+      for (const delegation of store.listDelegations({ parentSessionId: scope.sessionId })) {
+        if ((delegation.status === 'review' || delegation.status === 'done') && !store.isResultReported(`deleg:${delegation.id}`)) readyUnreported.add(`deleg:${delegation.id}`)
+      }
+    }
+    const missingReported = [...readyUnreported].filter(id => !ids.includes(id))
+    if (missingReported.length > 0 && args.allowPartial !== true) {
+      throw new EaToolError('E_REPORT_INCOMPLETE', `本次汇报缺少未汇报结果：${missingReported.join('、')}；请先 reporting_digest 合并，或显式 allowPartial + reason。`)
+    }
+    if (args.allowPartial === true && (args.reason === undefined || String(args.reason).trim() === '')) {
+      throw new EaToolError('E_REPORT_PARTIAL_REASON', '部分汇报必须填写 reason。')
+    }
+    const marked = ids.map(id => store.markResultReported(id, String(args.channel ?? 'chat'), args.note === undefined ? undefined : String(args.note)).resultId)
+    // The report commit point also owns the artifacts: every result marked here
+    // is presented on this turn, so the user never has to search for files.
+    const paths = new Set<string>()
+    for (const project of store.listProjects()) {
+      for (const task of deps.tasks.list(project)) {
+        if (ids.includes(`task:${task.id}`)) {
+          for (const path of task.result?.artifacts ?? []) paths.add(path)
+          for (const path of task.artifacts ?? []) paths.add(path)
+        }
+      }
+    }
+    for (const id of ids) {
+      if (!id.startsWith('deleg:')) continue
+      const delegation = store.getDelegation(id.slice('deleg:'.length))
+      if (delegation === undefined) continue
+      for (const artifact of delegation.artifacts) {
+        if (artifact.path !== undefined) paths.add(artifact.path)
+      }
+    }
+    const files = [...paths].map(path => ({ path, name: path.split('/').pop() ?? path }))
+    if (files.length > 0) {
+      try {
+        await deps.orchestrator.presentArtifacts(scope.sessionId, files)
+      } catch (error) {
+        deps.log?.('report artifact presentation failed', error)
+      }
+    }
+    return ok({ marked, artifacts: files.length })
   })
 
   register('reporting_digest', '把多个未汇报结果整理成一份汇报素材；用于合并汇报，不替主 Bot 决定说还是不说。', obj({
@@ -1061,7 +1109,7 @@ export function registerEaTools(deps: ToolDeps): void {
         status: item.status,
         botName: store.getBot(item.botId)?.name ?? item.botId,
         summary: item.summary ?? '',
-        artifacts: item.artifacts.map(artifact => artifact.name),
+        artifacts: item.artifacts.map(artifact => artifact.path ?? artifact.name),
         confidence: item.confidence,
         limitations: item.limitations,
       }))

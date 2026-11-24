@@ -123,6 +123,9 @@ export class TaskService {
       if (dependsOn.length === 0) throw new Error('Gate 必须依赖至少一个上游任务')
       if (input.assigneeBotId !== undefined) throw new Error('Gate 不能指定执行 Bot')
     }
+    if (kind === 'integration' && input.assigneeBotId === undefined) {
+      throw new Error('Integration 任务必须指定执行 Bot')
+    }
     for (const dependency of dependsOn) {
       const existing = this.store.getTask(project.id, dependency)
       if (!existing) throw new Error(`Unknown dependency: ${dependency}`)

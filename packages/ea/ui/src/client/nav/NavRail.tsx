@@ -95,12 +95,6 @@ export function NavRail(props: EaNavRailOwnerProps & EaNavRailInjected): ReactNo
           active={props.mode === 'projects'}
           onClick={props.onProjects}
         />
-        <NavItem
-          label="看板"
-          icon={<BoardIcon size={iconSize} />}
-          active={props.mode === 'board'}
-          onClick={props.onBoard}
-        />
         {props.projectActive ? (
           <NavItem
             label="项目配置"
@@ -109,6 +103,12 @@ export function NavRail(props: EaNavRailOwnerProps & EaNavRailInjected): ReactNo
             onClick={props.onProjectConfig}
           />
         ) : null}
+        <NavItem
+          label="看板"
+          icon={<BoardIcon size={iconSize} />}
+          active={props.mode === 'board'}
+          onClick={props.onBoard}
+        />
       </nav>
     </div>
   )

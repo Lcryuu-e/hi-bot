@@ -325,7 +325,7 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
         onCreateBot={() => { setCreateOpen(true) }}
         onProjectCreated={(project) => { props.onProjectCreated(project) }}
       />
-      <ProjectHeaderConfig projectId={state.projectId} />
+      <ProjectHeaderConfig projectId={state.projectId} enabled={state.mode === 'projects'} />
       <BotCreateDialog
         open={createOpen}
         bots={bots.data ?? []}

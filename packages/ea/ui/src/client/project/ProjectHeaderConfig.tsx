@@ -1,5 +1,5 @@
 /** Project config icon rendered beside the shell's top-right sidebar control. */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Project } from '@ea/shared'
 import { projectsApi } from '../api.ts'
@@ -12,24 +12,27 @@ import { ProjectConfigDialog } from './ProjectConfigDialog.tsx'
  * @param props - active project id, absent outside a project.
  * @returns portal content.
  */
-export function ProjectHeaderConfig({ projectId }: { projectId: string | undefined }): ReactNode {
+export function ProjectHeaderConfig({ projectId, enabled }: { projectId: string | undefined; enabled: boolean }): ReactNode {
   const [target, setTarget] = useState<Element | null>(null)
   const [open, setOpen] = useState(false)
+  const lastProjectId = useRef<string | undefined>(undefined)
+  if (projectId !== undefined) lastProjectId.current = projectId
+  const activeId = enabled ? (projectId ?? lastProjectId.current) : undefined
   const project = useApiData<Project | undefined>(
-    projectId === undefined ? 'ea:header-config:none' : `ea:header-config:${projectId}`,
-    () => (projectId === undefined ? Promise.resolve(undefined) : projectsApi.get(projectId)),
-    { enabled: projectId !== undefined, cacheMs: 4_000 },
+    activeId === undefined ? 'ea:header-config:none' : `ea:header-config:${activeId}`,
+    () => (activeId === undefined ? Promise.resolve(undefined) : projectsApi.get(activeId)),
+    { enabled: activeId !== undefined, cacheMs: 4_000 },
   )
   useEffect(() => {
-    if (projectId === undefined) { setTarget(null); return }
+    if (activeId === undefined) { setTarget(null); return }
     const find = (): Element | null => document.querySelector('[class*="headerCorner"]')
     setTarget(find())
     const observer = new MutationObserver(() => setTarget(find()))
     observer.observe(document.body, { childList: true, subtree: true })
     return () => observer.disconnect()
-  }, [projectId])
+  }, [activeId])
   useEffect(() => {
-    if (projectId === undefined) return
+    if (activeId === undefined) return
     const suffix = '，主 Bot 会自动拆步并指派子 Bot，Enter 发送'
     const apply = (): void => {
       const input = document.querySelector<HTMLElement>('[data-composer-input]')
@@ -42,8 +45,8 @@ export function ProjectHeaderConfig({ projectId }: { projectId: string | undefin
     apply()
     const timer = window.setTimeout(apply, 400)
     return () => window.clearTimeout(timer)
-  }, [projectId])
-  if (projectId === undefined || project.data === undefined || target === null) return null
+  }, [activeId])
+  if (activeId === undefined || project.data === undefined || target === null) return null
   return createPortal(
     <>
       <button type="button" className="ea-icon-btn" aria-label="项目配置" title="项目配置" onClick={() => setOpen(true)}>

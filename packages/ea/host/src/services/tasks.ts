@@ -2,6 +2,7 @@ import {
   TaskSchema,
   analyzeFlowGraph,
   buildFlowTaskBrief,
+  type Bot,
   type BusinessFlow,
   type Feedback,
   type Project,
@@ -123,8 +124,9 @@ export class TaskService {
       if (dependsOn.length === 0) throw new Error('Gate 必须依赖至少一个上游任务')
       if (input.assigneeBotId !== undefined) throw new Error('Gate 不能指定执行 Bot')
     }
-    if (kind === 'integration' && input.assigneeBotId === undefined) {
-      throw new Error('Integration 任务必须指定执行 Bot')
+    if (kind === 'integration') {
+      if (dependsOn.length === 0) throw new Error('Integration 任务必须依赖至少一个上游任务')
+      if (input.assigneeBotId === undefined) throw new Error('Integration 任务必须指定执行 Bot')
     }
     for (const dependency of dependsOn) {
       const existing = this.store.getTask(project.id, dependency)
@@ -200,6 +202,9 @@ export class TaskService {
    */
   async autoReplan(project: Project, task: Task, reason: string): Promise<boolean> {
     if (task.kind === 'gate') return false
+    // A worker that explicitly reported a blocker needs its own context/decision;
+    // silently moving the same task to another Worker duplicates the blocker.
+    if (task.result?.status === 'blocked') return false
     const max = this.defaults?.get().router.maxAutoReassign ?? 0
     if ((task.autoReassignCount ?? 0) >= max) return false
     const workers = this.store.listBots().filter(bot => bot.kind === 'worker' && bot.enabled && bot.id !== task.assigneeBotId)
@@ -210,8 +215,17 @@ export class TaskService {
         active.set(item.assigneeBotId, (active.get(item.assigneeBotId) ?? 0) + 1)
       }
     }
-    workers.sort((left, right) => (active.get(left.id) ?? 0) - (active.get(right.id) ?? 0))
-    const target = workers[0]
+    const text = `${task.title} ${task.brief}`.toLowerCase()
+    const terms = [...new Set(text.split(/[\s,，、/·:：()（）]+/u).filter(term => term.length >= 2))]
+    const score = (bot: Bot): number => {
+      const haystack = [bot.name, bot.role, bot.profile, ...(bot.library ?? []).map(file => file.title)].join(' ').toLowerCase()
+      return terms.reduce((total, term) => total + (haystack.includes(term) ? 1 : 0), 0)
+    }
+    const ranked = workers.map(bot => ({ bot, score: score(bot), load: active.get(bot.id) ?? 0 }))
+      .sort((left, right) => right.score - left.score || left.load - right.load)
+    const target = ranked.find(item => item.score > 0)?.bot
+    // No capability evidence means an automatic reassignment is a guess; let
+    // the main Bot choose instead of silently misassigning the work.
     if (target === undefined) return false
     try {
       await this.assign(project, task.id, target.id, 'lead')

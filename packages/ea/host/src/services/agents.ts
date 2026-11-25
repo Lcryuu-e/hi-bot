@@ -11,7 +11,7 @@
  * lives in the store; this file never invents task results.
  */
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import type { Bot, Delegation, Project, Task } from '@ea/shared'
 import { libraryPromptSection, routinePromptSection } from './bot-context.ts'
 import type {
@@ -971,10 +971,23 @@ export class AgentOrchestrator {
     return { id: makeId('msg'), role: 'user', content: [{ type: 'text', text }], source }
   }
 
+  private upstreamArtifacts(project: Project, task: Task): string[] {
+    const paths = new Set<string>()
+    for (const id of task.dependsOn) {
+      const dependency = this.store.getTask(project.id, id)
+      if (dependency === undefined) continue
+      for (const path of [...(dependency.result?.artifacts ?? []), ...dependency.artifacts]) {
+        paths.add(isAbsolute(path) ? path : resolve(dependency.workspacePath ?? project.workspacePath, path))
+      }
+    }
+    return [...paths]
+  }
+
   async sendTask(project: Project, task: Task): Promise<{ sessionId: string }> {
     const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined
     if (!bot) throw new Error('Task has no assignable bot')
     const { sessionId, agent } = await this.ensureWorkerSession(project, task, bot)
+    const upstream = task.kind === 'integration' ? this.upstreamArtifacts(project, task) : []
     const prompt = [
       `[项目任务] ${task.title}`,
       '',
@@ -987,6 +1000,13 @@ export class AgentOrchestrator {
       '',
       '## 验收标准',
       ...(task.acceptance.length ? task.acceptance.map(item => `- ${item}`) : ['- （未提供，按任务书交付）']),
+      '',
+      ...(upstream.length > 0 ? [
+        '',
+        '## 上游产物（集成输入）',
+        ...upstream.map(path => `- ${path}`),
+        '必须读取并核对以上产物，再完成集成；不要假设内容，不要丢失输入。',
+      ] : []),
       '',
       '## 执行要求',
       '1. 先读项目目录下的 PROJECT.md 和 MEMORY.md，了解共享上下文。',

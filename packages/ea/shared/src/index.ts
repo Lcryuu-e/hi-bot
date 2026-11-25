@@ -560,6 +560,17 @@ export const TaskRevisionSchema = z.object({
 })
 export type TaskRevision = z.infer<typeof TaskRevisionSchema>
 
+/** Host-enforced checks for a gate's upstream artifact set. */
+export const GateRulesSchema = z.object({
+  /** Required artifact path or basename; missing any one rejects the gate. */
+  requiredArtifacts: z.array(z.string()).default([]),
+  /** Allowed file extensions, lower-case without the dot. */
+  allowedExtensions: z.array(z.string()).default([]),
+  /** Minimum byte size for every artifact. */
+  minBytes: z.number().int().nonnegative().default(0),
+})
+export type GateRules = z.infer<typeof GateRulesSchema>
+
 export const TaskReviewDecision = z.enum(['accepted', 'rework', 'escalated'])
 export type TaskReviewDecision = z.infer<typeof TaskReviewDecision>
 
@@ -595,6 +606,8 @@ export const TaskSchema = z.object({
   sessionId: z.string().optional(),
   workspacePath: z.string().optional(),
   result: TaskResultSchema.optional(),
+  /** Gate-only validation rules. */
+  gateRules: GateRulesSchema.optional(),
   review: TaskReviewSchema.optional(),
   reviewState: z.enum(['pending', 'accepted', 'rework', 'escalated']).optional(),
   artifacts: z.array(z.string()).default([]),
@@ -613,6 +626,7 @@ export const TaskCreateSchema = z.object({
   title: z.string().min(1).max(200),
   brief: z.string().min(1),
   acceptance: z.array(z.string()).optional(),
+  gateRules: GateRulesSchema.optional(),
   assigneeBotId: Id.optional(),
   priority: TaskPriority.optional(),
   dependsOn: z.array(Id).optional(),

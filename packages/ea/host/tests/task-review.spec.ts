@@ -141,6 +141,22 @@ describe('task review', () => {
     await expect(tasks.update(project, first.id, { dependsOn: [second.id] })).rejects.toThrow('cycle')
   })
 
+  it('enforces gate artifact rules', async () => {
+    const { tasks, project } = setup()
+    const work = tasks.create(project, { title: '工作', brief: '做一件事' })
+    const gate = tasks.create(project, {
+      kind: 'gate', title: '门禁', brief: '验收', dependsOn: [work.id],
+      gateRules: { requiredArtifacts: ['report.pdf'], allowedExtensions: ['pdf'], minBytes: 10 },
+    })
+    const artifact = join(project.workspacePath, 'gate.txt')
+    writeFileSync(artifact, 'short')
+    await tasks.update(project, work.id, { status: 'running' })
+    await tasks.update(project, work.id, { status: 'review' })
+    await tasks.review(project, work.id, { decision: 'accepted' })
+    await tasks.update(project, work.id, { result: { summary: 'done', output: '', evidence: [], artifacts: ['gate.txt'], status: 'completed' } })
+    await expect(tasks.review(project, gate.id, { decision: 'accepted' })).rejects.toThrow('必需产物缺失')
+  })
+
   it('refuses to mark a task done without review', async () => {
     const { tasks, project } = setup()
     const task = tasks.create(project, { title: '交付', brief: '做一件事' })

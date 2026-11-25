@@ -12,6 +12,7 @@ import {
   TaskResultSchema,
   TaskStatus,
   type Bot,
+  type GateRules,
   type Project,
   type Task,
   type TaskKind,
@@ -443,6 +444,11 @@ export function registerEaTools(deps: ToolDeps): void {
       {
         ...projectArgs,
         kind: sv('任务类型：work=执行任务（默认）/ integration=多产物集成 / gate=验收门，可选'),
+        gateRules: obj({
+          requiredArtifacts: arr('必需产物的路径或文件名，可选'),
+          allowedExtensions: arr('允许的扩展名，如 pdf/docx，可选'),
+          minBytes: num('每个产物的最小字节数，可选'),
+        }),
         title: sv('任务标题'),
         brief: sv('任务书：要做什么、约束、输入、期望产出'),
         acceptance: arr('验收标准，可选'),
@@ -463,6 +469,7 @@ export function registerEaTools(deps: ToolDeps): void {
           title: String(args.title),
           brief: String(args.brief),
           acceptance: Array.isArray(args.acceptance) ? args.acceptance.map(String) : undefined,
+          gateRules: args.gateRules === undefined ? undefined : args.gateRules as GateRules,
           assigneeBotId: args.assigneeBotId ? String(args.assigneeBotId) : undefined,
           priority: (args.priority ? String(args.priority) : undefined) as TaskPriority | undefined,
           dependsOn: Array.isArray(args.dependsOn) ? args.dependsOn.map(String) : undefined,

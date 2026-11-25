@@ -257,6 +257,7 @@ export class RouterService {
           '[Gate ready] 以下验收门已满足输入，请集中验收：',
           ...gates.map(task => `- ${task.title}（${task.id}）`),
           '请用 task_review 逐门验收；Gate 通过后统一汇报，不要把上游工作项逐条汇报给用户。',
+          '如果收到本条时该 Gate 已经验收完成，请直接忽略，不要重复处理或重复汇报。',
         ].join('\n'), { wake: true, source: 'ea-gate-ready' })
         notified = true
       }

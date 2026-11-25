@@ -17,8 +17,8 @@ import {
   type TaskStatus,
   type TaskSteer,
 } from '@ea/shared'
-import { existsSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { existsSync, statSync } from 'node:fs'
+import { basename, extname, isAbsolute, resolve } from 'node:path'
 import { makeId, nowIso, type EnterpriseStore, type TaskEvent } from '../store.ts'
 import type { AgentOrchestrator } from './agents.ts'
 import type { FeedbackService } from './feedback.ts'
@@ -124,6 +124,8 @@ export class TaskService {
     if (kind === 'gate') {
       if (dependsOn.length === 0) throw new Error('Gate 必须依赖至少一个上游任务')
       if (input.assigneeBotId !== undefined) throw new Error('Gate 不能指定执行 Bot')
+    } else if (input.gateRules !== undefined) {
+      throw new Error('gateRules 只能用于 Gate 任务')
     }
     if (kind === 'integration') {
       if (dependsOn.length === 0) throw new Error('Integration 任务必须依赖至少一个上游任务')
@@ -147,6 +149,7 @@ export class TaskService {
       title: input.title,
       brief: input.brief,
       acceptance: input.acceptance ?? [],
+      ...(input.gateRules === undefined ? {} : { gateRules: input.gateRules }),
       assigneeBotId: input.assigneeBotId,
       status: kind === 'gate'
         ? (dependsOn.every(dependency => this.store.getTask(project.id, dependency)?.status === 'done') ? 'ready' : 'todo')
@@ -533,6 +536,20 @@ export class TaskService {
     ].map(path => isAbsolute(path) ? path : resolve(item.workspacePath ?? project.workspacePath, path))))]
     const missing = artifacts.filter(path => !existsSync(path))
     if (missing.length > 0) throw new Error(`Gate 产物缺失：${missing.join('、')}`)
+    const rules = task.gateRules
+    if (rules !== undefined) {
+      const required = rules.requiredArtifacts.filter(requiredPath => !artifacts.some(path => path === requiredPath || basename(path) === requiredPath))
+      if (required.length > 0) throw new Error(`Gate 必需产物缺失：${required.join('、')}`)
+      const allowed = rules.allowedExtensions.map(extension => extension.toLowerCase().replace(/^\./, ''))
+      if (allowed.length > 0) {
+        const invalid = artifacts.filter(path => !allowed.includes(extname(path).slice(1).toLowerCase()))
+        if (invalid.length > 0) throw new Error(`Gate 产物类型不允许：${invalid.join('、')}`)
+      }
+      if (rules.minBytes > 0) {
+        const tooSmall = artifacts.filter(path => statSync(path).size < rules.minBytes)
+        if (tooSmall.length > 0) throw new Error(`Gate 产物过小：${tooSmall.join('、')}`)
+      }
+    }
     const next = this.store.updateTask(project.id, task.id, {
       status: 'done',
       review,

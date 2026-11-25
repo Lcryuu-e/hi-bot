@@ -172,20 +172,21 @@ export class ProjectService {
     }
     try {
       const created = tasks.instantiateFlow(project, flow)
+      const workCount = created.filter(task => task.kind !== 'gate').length
       const now = nowIso()
       this.store.appendMessage({
         id: makeId('msg'),
         projectId: project.id,
         authorType: 'system',
         content: [
-          `项目已套用业务流「${flow.name}」（${created.length} 个节点任务）：`,
+          `项目已套用业务流「${flow.name}」（${workCount} 个节点任务 + 终态 Gate）：`,
           ...flow.graph.nodes.map((node, index) => `- ${index + 1}. ${node.title}${node.outputs.length > 0 ? `（文档：${node.outputs.map(item => item.title).join('、')}）` : ''}`),
         ].join('\n'),
         createdAt: now,
         updatedAt: now,
       })
       await this.orchestrator.wakeLeadWithInstruction(project, [
-        `项目已按业务流「${flow.name}」创建，共 ${created.length} 个节点。`,
+        `项目已按业务流「${flow.name}」创建，共 ${workCount} 个节点，并生成终态 Gate。`,
         '请按节点顺序派活：每个节点交付前必须产出指定文档并满足验收标准；缺文档或标准不满足就退回返工。执行者由你根据 Bot 能力选择。',
         ...flow.graph.nodes.map((node, index) => `${index + 1}. ${node.title}${node.outputs.length > 0 ? ` — 必须交付：${node.outputs.map(item => item.title).join('、')}` : ''}`),
       ].join('\n'))

@@ -20,7 +20,6 @@ export function BotSkillDialog({ open, skill, saving, error, onClose, onSave }: 
   const [content, setContent] = useState('')
   const [enabled, setEnabled] = useState(true)
   const [modelInvocable, setModelInvocable] = useState(true)
-  const [userInvocable, setUserInvocable] = useState(true)
 
   useEffect(() => {
     if (!open) return
@@ -29,7 +28,6 @@ export function BotSkillDialog({ open, skill, saving, error, onClose, onSave }: 
     setContent(skill?.content ?? '')
     setEnabled(skill?.enabled ?? true)
     setModelInvocable(skill?.modelInvocable ?? true)
-    setUserInvocable(skill?.userInvocable ?? true)
   }, [open, skill])
 
   const submit = (): void => {
@@ -41,7 +39,7 @@ export function BotSkillDialog({ open, skill, saving, error, onClose, onSave }: 
       content,
       enabled,
       modelInvocable,
-      userInvocable,
+      userInvocable: skill?.userInvocable ?? true,
       updatedAt: new Date().toISOString(),
     })
   }
@@ -73,8 +71,7 @@ export function BotSkillDialog({ open, skill, saving, error, onClose, onSave }: 
       </Field>
       <div className="ea-bot-skill-options">
         <Checkbox checked={enabled} onChange={setEnabled} label="启用" />
-        <Checkbox checked={modelInvocable} onChange={setModelInvocable} label="允许模型自动加载" />
-        <Checkbox checked={userInvocable} onChange={setUserInvocable} label="允许 /技能名 调用" />
+        <Checkbox checked={modelInvocable} onChange={setModelInvocable} label="允许模型加载" />
       </div>
       {error === undefined ? null : <p className="ea-form-error">{error}</p>}
     </Modal>

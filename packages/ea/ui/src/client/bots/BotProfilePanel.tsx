@@ -364,7 +364,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
                 <span className="ea-bot-file-title">{skill.name}</span>
                 <span className="ea-bot-file-meta">{skill.description}</span>
                 <span className="ea-bot-skill-flags">
-                  {skill.enabled ? '启用' : '停用'} · {skill.modelInvocable ? '模型加载' : '仅用户调用'}{skill.userInvocable ? '' : ' · 禁止 / 调用'}
+                  {skill.enabled ? '启用' : '停用'} · {skill.modelInvocable ? '模型可加载' : '模型不可加载'}
                 </span>
               </span>
               <button type="button" className="ea-bot-file-edit" aria-label={`编辑 ${skill.name}`} title="编辑" onClick={() => { setSkillError(undefined); setSkillEditor(skill) }}><EditIcon size={14} /></button>

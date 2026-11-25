@@ -576,7 +576,26 @@ export class TaskService {
       decision: 'executed',
       result: `gate accepted: ${artifacts.length} artifacts`,
     })
+    await this.promoteDependentGates(project)
     return next
+  }
+
+  /**
+   * Promote gates as soon as all direct inputs are done, without waiting for
+   * the Router's next polling interval.
+   * @param project - project whose gates are re-evaluated.
+   */
+  private async promoteDependentGates(project: Project): Promise<void> {
+    for (const gate of this.list(project)) {
+      if (gate.kind !== 'gate' || gate.status !== 'todo') continue
+      if (gate.dependsOn.every(id => this.store.getTask(project.id, id)?.status === 'done')) {
+        try {
+          await this.update(project, gate.id, { status: 'ready' }, 'lead')
+        } catch (error) {
+          this.log('gate promotion failed', gate.id, error)
+        }
+      }
+    }
   }
 
   /**
@@ -626,6 +645,7 @@ export class TaskService {
         decision: 'executed',
         result: 'accepted',
       })
+      await this.promoteDependentGates(project)
       return next
     }
     if (input.decision === 'escalated') {
@@ -801,8 +821,10 @@ export class TaskService {
     if (signature === '' || this.batchWakeSignatures.get(project.id) === signature) return
     const lastWake = this.batchWakeAt.get(project.id) ?? 0
     if (Date.now() - lastWake < 5_000) return
-    const stillWorking = tasks.some(task => task.kind !== 'gate' && (task.status === 'todo' || task.status === 'ready'
-      || task.status === 'running' || task.status === 'waiting_input'))
+    // todo/ready is queued or dependency-blocked, not actively working. Only a
+    // live Worker should hold back the batch review wake.
+    const stillWorking = tasks.some(task => task.kind !== 'gate'
+      && (task.status === 'running' || task.status === 'waiting_input'))
     if (stillWorking) return
     const pending = tasks.filter(task => task.status === 'review' || task.status === 'failed')
     if (pending.length === 0) return

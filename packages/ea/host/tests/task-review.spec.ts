@@ -80,7 +80,7 @@ describe('task review', () => {
     writeFileSync(artifact, 'gate')
     await tasks.review(project, work.id, { decision: 'accepted' })
     tasks.update(project, work.id, { result: { summary: 'done', output: '', evidence: [], artifacts: ['gate.txt'], status: 'completed' } })
-    await tasks.update(project, gate.id, { status: 'ready' })
+    expect(tasks.get(project, gate.id)?.status).toBe('ready')
     const passed = await tasks.review(project, gate.id, { decision: 'accepted', summary: '一次交付' })
     expect(passed.status).toBe('done')
     expect(passed.kind).toBe('gate')

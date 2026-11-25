@@ -382,6 +382,7 @@ export class EnterpriseStore {
           toolPolicy: parsed.toolPolicy,
           maxStepsPerTask: parsed.maxStepsPerTask,
           enabled: parsed.enabled,
+          skills: parsed.skills,
         }
       })
       if (JSON.stringify(normalized) !== JSON.stringify(this.bots)) {

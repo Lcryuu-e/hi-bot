@@ -1465,6 +1465,38 @@ export function registerEaTools(deps: ToolDeps): void {
     },
   )
 
+  register(
+    'bot_skill',
+    '读取当前 Bot 的技能包：action=list 查看技能目录，action=load 加载某个技能的完整内容。技能只属于当前 Bot，不会跨 Bot 共享。',
+    obj({
+      action: sv('list 或 load'),
+      name: sv('load 时的技能名称，例如 project-acceptance'),
+    }, ['action']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const bot = requireOwnBot(scope)
+      const enabled = (bot.skills ?? []).filter(skill => skill.enabled)
+      const action = String(args.action)
+      if (action === 'list') {
+        return ok({
+          botId: bot.id,
+          items: enabled.map(skill => ({
+            name: skill.name,
+            description: skill.description,
+            modelInvocable: skill.modelInvocable,
+            userInvocable: skill.userInvocable,
+          })),
+        })
+      }
+      if (action !== 'load') throw new EaToolError('E_ACTION', 'action 只能是 list 或 load。')
+      const name = String(args.name ?? '')
+      const skill = enabled.find(item => item.name === name)
+      if (skill === undefined) throw new EaToolError('E_SKILL_NOT_FOUND', `当前 Bot 没有技能：${name}`)
+      if (!skill.modelInvocable) throw new EaToolError('E_SKILL_POLICY', `技能 ${name} 不允许模型加载。`)
+      return ok({ botId: bot.id, name: skill.name, description: skill.description, content: skill.content })
+    },
+  )
+
   /* ------------------------------ ontology ------------------------------- */
 
   const ontology = () => {

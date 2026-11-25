@@ -32,7 +32,7 @@ import type { ProjectMemoryService } from './memory.ts'
 import { resolveToolPolicy } from './policy.ts'
 
 /** Bump when Router/Worker tools or mode prompts change. */
-const CURRENT_POLICY_VERSION = 4
+const CURRENT_POLICY_VERSION = 5
 
 export interface OrchestratorOptions {
   ctx: CordisContextLike

@@ -18,6 +18,7 @@ import {
   type TaskSteer,
 } from '@ea/shared'
 import { existsSync } from 'node:fs'
+import { isAbsolute, resolve } from 'node:path'
 import { makeId, nowIso, type EnterpriseStore, type TaskEvent } from '../store.ts'
 import type { AgentOrchestrator } from './agents.ts'
 import type { FeedbackService } from './feedback.ts'
@@ -182,6 +183,7 @@ export class TaskService {
       throw new Error('任务必须通过 task_review 验收后才能完成。')
     }
     if (patch.status && patch.status !== task.status) assertTransition(task.status, patch.status)
+    if (patch.dependsOn !== undefined) this.assertNoCycle(project, taskId, patch.dependsOn)
     if (patch.assigneeBotId) {
       const bot = this.store.getBot(patch.assigneeBotId)
       if (!bot || bot.kind !== 'worker') throw new Error('Tasks can only be assigned to worker bots')
@@ -244,6 +246,27 @@ export class TaskService {
       this.log('task auto replan failed', task.id, error)
       return false
     }
+  }
+
+  /**
+   * Reject a dependency edit that would make the task graph cyclic.
+   * @param project - project owning the task.
+   * @param taskId - task whose dependencies are being changed.
+   * @param next - proposed direct dependencies.
+   */
+  private assertNoCycle(project: Project, taskId: string, next: readonly string[]): void {
+    for (const dependency of next) {
+      if (this.store.getTask(project.id, dependency) === undefined) throw new Error(`Unknown dependency: ${dependency}`)
+    }
+    const visit = (id: string, seen: Set<string>): boolean => {
+      if (id === taskId) return true
+      if (seen.has(id)) return false
+      seen.add(id)
+      const task = this.store.getTask(project.id, id)
+      if (task === undefined) return false
+      return task.dependsOn.some(child => visit(child, seen))
+    }
+    if (next.some(id => visit(id, new Set()))) throw new Error('Task dependency cycle detected')
   }
 
   async assign(project: Project, taskId: string, botId: string, actor: 'user' | 'lead' = 'lead'): Promise<Task> {
@@ -507,7 +530,7 @@ export class TaskService {
     const artifacts = [...new Set(upstream.flatMap(item => [
       ...(item.result?.artifacts ?? []),
       ...item.artifacts,
-    ]))]
+    ].map(path => isAbsolute(path) ? path : resolve(item.workspacePath ?? project.workspacePath, path))))]
     const missing = artifacts.filter(path => !existsSync(path))
     if (missing.length > 0) throw new Error(`Gate 产物缺失：${missing.join('、')}`)
     const next = this.store.updateTask(project.id, task.id, {

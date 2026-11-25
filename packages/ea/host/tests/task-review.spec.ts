@@ -79,7 +79,7 @@ describe('task review', () => {
     const artifact = join(project.workspacePath, 'gate.txt')
     writeFileSync(artifact, 'gate')
     await tasks.review(project, work.id, { decision: 'accepted' })
-    tasks.update(project, work.id, { result: { summary: 'done', output: '', evidence: [], artifacts: [artifact], status: 'completed' } })
+    tasks.update(project, work.id, { result: { summary: 'done', output: '', evidence: [], artifacts: ['gate.txt'], status: 'completed' } })
     await tasks.update(project, gate.id, { status: 'ready' })
     const passed = await tasks.review(project, gate.id, { decision: 'accepted', summary: '一次交付' })
     expect(passed.status).toBe('done')
@@ -132,6 +132,13 @@ describe('task review', () => {
     const passed = await tasks.review(project, outer.id, { decision: 'accepted' })
     expect(passed.kind).toBe('gate')
     expect(passed.status).toBe('done')
+  })
+
+  it('rejects a dependency edit that creates a cycle', async () => {
+    const { tasks, project } = setup()
+    const first = tasks.create(project, { title: 'A', brief: 'A' })
+    const second = tasks.create(project, { title: 'B', brief: 'B', dependsOn: [first.id] })
+    await expect(tasks.update(project, first.id, { dependsOn: [second.id] })).rejects.toThrow('cycle')
   })
 
   it('refuses to mark a task done without review', async () => {

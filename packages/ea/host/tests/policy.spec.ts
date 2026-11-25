@@ -41,6 +41,14 @@ describe('resolveToolPolicy', () => {
     expect(policy.allow).not.toContain('task_complete')
   })
 
+  it('removes personal delegation tools from a project-scoped lead', () => {
+    const policy = resolveToolPolicy(bot({ kind: 'lead' }), true)
+    expect(policy.deny).toContain('bot_dispatch')
+    expect(policy.allow).not.toContain('bot_dispatch')
+    expect(policy.allow).toContain('task_create')
+    expect(policy.allow).toContain('task_review')
+  })
+
   it('cannot widen the Router allowlist through Bot policy', () => {
     const policy = resolveToolPolicy(bot({ kind: 'lead', toolPolicy: { allow: ['bot_dispatch', 'read', 'bash'], deny: [] } }))
     expect(policy.allow).toEqual(['bot_dispatch'])

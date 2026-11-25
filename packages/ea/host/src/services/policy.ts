@@ -35,8 +35,13 @@ export function toolPolicyFloor(kind: BotKind): readonly string[] {
  * @param bot - the Bot whose Session is starting.
  * @returns the deny list and, when the Bot named one, the allowlist.
  */
-export function resolveToolPolicy(bot: Bot): EffectiveToolPolicy {
+export function resolveToolPolicy(bot: Bot, projectScoped = false): EffectiveToolPolicy {
   const deny = new Set<string>([...toolPolicyFloor(bot.kind), ...bot.toolPolicy.deny])
+  if (projectScoped && bot.kind === 'lead') {
+    for (const name of ['bot_dispatch', 'bot_delegations', 'bot_delegation_cancel', 'delegation_revise', 'delegation_review']) {
+      deny.add(name)
+    }
+  }
   const requested = bot.toolPolicy.allow
   if (bot.kind === 'lead') {
     // A Router is a fixed role, not a generalist Bot. Keep only the router

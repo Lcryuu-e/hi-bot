@@ -874,6 +874,21 @@ export class TaskService {
       created.set(node.id, task.id)
       tasks.push(task)
     }
+    const terminalNodes = flow.graph.nodes.filter(node => !flow.graph.edges.some(edge => edge.from === node.id))
+    const terminalIds = (terminalNodes.length > 0 ? terminalNodes : flow.graph.nodes)
+      .map(node => created.get(node.id))
+      .filter((id): id is string => id !== undefined)
+    if (terminalIds.length > 0) {
+      const gate = this.create(project, {
+        kind: 'gate',
+        title: `${flow.name} · 交付验收`,
+        brief: `业务流「${flow.name}」已完成全部节点，汇总验收并交付。`,
+        acceptance: ['所有流程节点已完成并验收', '所有节点产物齐全'],
+        dependsOn: terminalIds,
+        createdBy: 'lead',
+      }, 'lead')
+      tasks.push(gate)
+    }
     return tasks
   }
 

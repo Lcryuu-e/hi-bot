@@ -136,9 +136,13 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
     )
   }
 
-  const taskCount = tasks.length || project.summaries.taskCount
-  const doneCount = tasks.filter(task => task.status === 'done').length || project.summaries.doneCount
-  const runningCount = tasks.filter(task => task.status === 'running' || task.status === 'waiting_input').length
+  const workTasks = tasks.filter(task => task.kind !== 'gate')
+  const gateTasks = tasks.filter(task => task.kind === 'gate')
+  const taskCount = workTasks.length || project.summaries.taskCount
+  const doneCount = workTasks.filter(task => task.status === 'done').length || project.summaries.doneCount
+  const gateCount = gateTasks.length || project.summaries.gateCount || 0
+  const gateDoneCount = gateTasks.filter(task => task.status === 'done').length || project.summaries.gateDoneCount || 0
+  const runningCount = workTasks.filter(task => task.status === 'running' || task.status === 'waiting_input').length
   const openApprovals = project.summaries.openApprovals
 
   return (
@@ -172,6 +176,11 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
           <div className="ea-stat-label">任务进度</div>
           <div className="ea-stat-value">{doneCount}/{taskCount}</div>
           <Progress value={doneCount} max={taskCount || 1} />
+        </div>
+        <div className="ea-stat">
+          <div className="ea-stat-label">验收门</div>
+          <div className="ea-stat-value">{gateDoneCount}/{gateCount}</div>
+          <Progress value={gateDoneCount} max={gateCount || 1} />
         </div>
         <div className="ea-stat">
           <div className="ea-stat-label">进行中 / 等待输入</div>

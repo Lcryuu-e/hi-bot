@@ -324,7 +324,7 @@ export class AgentOrchestrator {
         if (tools?.restrict) {
           const existing = new Set((tools.definitions?.() ?? []).map(definition => definition.name))
           const known = (name: string): boolean => existing.size === 0 || existing.has(name)
-          const policy = resolveToolPolicy(bot)
+          const policy = resolveToolPolicy(bot, project !== undefined)
           const deny = policy.deny.filter(known)
           const allow = (policy.allow ?? []).filter(known)
           if (policy.allow !== undefined || deny.length > 0) {

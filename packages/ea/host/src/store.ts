@@ -685,11 +685,17 @@ export class EnterpriseStore {
     const project = this.getProject(projectId)
     if (!project) return
     const tasks = this.tasks.get(projectId) ?? []
-    const done = tasks.filter(task => task.status === 'done').length
+    const work = tasks.filter(task => task.kind !== 'gate' && task.kind !== 'integration')
+    const integration = tasks.filter(task => task.kind === 'integration')
+    const gates = tasks.filter(task => task.kind === 'gate')
     project.summaries = {
       ...project.summaries,
-      taskCount: tasks.length,
-      doneCount: done,
+      taskCount: work.length + integration.length,
+      doneCount: [...work, ...integration].filter(task => task.status === 'done').length,
+      workCount: work.length,
+      integrationCount: integration.length,
+      gateCount: gates.length,
+      gateDoneCount: gates.filter(task => task.status === 'done').length,
       lastActivityAt: nowIso(),
     }
     this.saveProjects()

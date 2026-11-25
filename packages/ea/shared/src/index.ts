@@ -465,6 +465,10 @@ export const ProjectSchema = z.object({
     .object({
       taskCount: z.number().int().nonnegative().default(0),
       doneCount: z.number().int().nonnegative().default(0),
+      workCount: z.number().int().nonnegative().optional(),
+      integrationCount: z.number().int().nonnegative().optional(),
+      gateCount: z.number().int().nonnegative().optional(),
+      gateDoneCount: z.number().int().nonnegative().optional(),
       openApprovals: z.number().int().nonnegative().default(0),
       lastActivityAt: IsoDate.optional(),
     })

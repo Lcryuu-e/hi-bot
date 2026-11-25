@@ -568,6 +568,9 @@ export class TaskService {
         }
       }
     }
+    for (const item of upstream) {
+      this.store.markResultReported(`task:${item.id}`, 'chat', `covered by Gate ${task.title}`)
+    }
     this.audit.append({
       actorType: review.reviewer === 'user' ? 'user' : 'bot',
       projectId: project.id,

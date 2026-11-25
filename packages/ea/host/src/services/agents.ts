@@ -178,6 +178,12 @@ export class AgentOrchestrator {
       bot.persona,
       libraryPromptSection(bot),
       routinePromptSection(bot),
+      ...(bot.skills ?? []).filter(skill => skill.enabled && skill.modelInvocable).flatMap(skill => [
+        '',
+        `## 技能：${skill.name}`,
+        skill.description,
+        skill.content,
+      ]),
       '',
       '## 运行规则',
       '- 不要伪造工具结果、文件内容或外部系统回执。',

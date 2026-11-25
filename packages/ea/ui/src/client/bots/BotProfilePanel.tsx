@@ -6,13 +6,14 @@
  * library files through the Bot PATCH route.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Bot, BotLibraryFile, BotRoutine } from '@ea/shared'
+import type { Bot, BotLibraryFile, BotRoutine, BotSkill } from '@ea/shared'
 import { botsApi } from '../api.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
 import { CloseIcon, EditIcon } from '../icons.tsx'
 import { invalidate, useApiData } from '../data.ts'
 import { BotEditDialog } from './BotEditDialog.tsx'
 import { BotLibraryFileDialog, LIBRARY_GROUP_LABELS, type LibraryGroup } from './BotLibraryFileDialog.tsx'
+import { BotSkillDialog } from './BotSkillDialog.tsx'
 
 /** Props supplied by the right Sidebar tab body registration. */
 export interface BotProfilePanelProps {
@@ -71,7 +72,7 @@ function RoutineRow({ routine, onToggle, onDelete, pending }: {
 
 /** The two-tab Bot profile body. */
 export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): ReactNode {
-  const [tab, setTab] = useState<'detail' | 'library'>('detail')
+  const [tab, setTab] = useState<'detail' | 'library' | 'skills'>('detail')
   const [editOpen, setEditOpen] = useState(false)
   const [pendingRoutine, setPendingRoutine] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -80,6 +81,9 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
   const [fileEditor, setFileEditor] = useState<{ file?: BotLibraryFile; group: LibraryGroup } | undefined>(undefined)
   const [fileSaving, setFileSaving] = useState(false)
   const [fileError, setFileError] = useState<string | undefined>(undefined)
+  const [skillEditor, setSkillEditor] = useState<BotSkill | null | undefined>(undefined)
+  const [skillSaving, setSkillSaving] = useState(false)
+  const [skillError, setSkillError] = useState<string | undefined>(undefined)
   const botRes = useApiData<Bot>(`ea:bot:${botId}`, () => botsApi.get(botId), { cacheMs: 4_000, pollMs: 10_000 })
   const memoryRes = useApiData(`ea:bot-memory:${botId}`, () => botsApi.memory(botId), { cacheMs: 6_000, pollMs: 20_000 })
   const memory = memoryRes.data
@@ -89,6 +93,9 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
     setFileEditor(undefined)
     setFileError(undefined)
     setFileSaving(false)
+    setSkillEditor(undefined)
+    setSkillError(undefined)
+    setSkillSaving(false)
     setRoutineForm(undefined)
   }, [botId])
 
@@ -131,6 +138,35 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
     }).catch((cause: unknown) => {
       setFileError(cause instanceof Error ? cause.message : String(cause))
     }).finally(() => { setFileSaving(false) })
+  }
+
+  const saveSkill = (nextSkill: BotSkill): void => {
+    if (bot === undefined || skillEditor === undefined) return
+    setSkillSaving(true)
+    setSkillError(undefined)
+    const skills = skillEditor === null
+      ? [...(bot.skills ?? []), nextSkill]
+      : (bot.skills ?? []).map(skill => (skill.id === nextSkill.id ? nextSkill : skill))
+    void botsApi.patch(bot.id, { skills }).then((updated) => {
+      invalidate(`ea:bot:${bot.id}`)
+      invalidate('ea:bots')
+      botRes.setData(updated)
+      setSkillEditor(undefined)
+    }).catch((cause: unknown) => {
+      setSkillError(cause instanceof Error ? cause.message : String(cause))
+    }).finally(() => { setSkillSaving(false) })
+  }
+
+  const deleteSkill = (skill: BotSkill): void => {
+    if (bot === undefined) return
+    setSkillError(undefined)
+    void botsApi.patch(bot.id, { skills: (bot.skills ?? []).filter(item => item.id !== skill.id) }).then((updated) => {
+      invalidate(`ea:bot:${bot.id}`)
+      invalidate('ea:bots')
+      botRes.setData(updated)
+    }).catch((cause: unknown) => {
+      setSkillError(cause instanceof Error ? cause.message : String(cause))
+    })
   }
 
   const createRoutine = (): void => {
@@ -193,10 +229,19 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
         onClose={() => { setFileEditor(undefined); setFileError(undefined) }}
         onSave={saveFile}
       />
+      <BotSkillDialog
+        open={skillEditor !== undefined}
+        skill={skillEditor ?? undefined}
+        saving={skillSaving}
+        error={skillError}
+        onClose={() => { setSkillEditor(undefined); setSkillError(undefined) }}
+        onSave={saveSkill}
+      />
 
       <div className="ea-bot-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'detail'} className={`ea-bot-tab${tab === 'detail' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('detail')}>详情</button>
         <button type="button" role="tab" aria-selected={tab === 'library'} className={`ea-bot-tab${tab === 'library' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('library')}>资料库</button>
+        <button type="button" role="tab" aria-selected={tab === 'skills'} className={`ea-bot-tab${tab === 'skills' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('skills')}>技能</button>
       </div>
 
       {error !== undefined ? <div className="ea-bot-error">{error}</div> : null}
@@ -302,6 +347,30 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
             </div>
           ))}
           <p className="ea-bot-footnote">资料库文档可编辑，保存后对新会话生效。</p>
+        </div>
+      ) : tab === 'skills' ? (
+        <div className="ea-bot-skills">
+          <div className="ea-bot-section-head">
+            <span>技能包</span>
+            <button type="button" className="ea-bot-link" onClick={() => { setSkillError(undefined); setSkillEditor(null) }}>添加技能</button>
+          </div>
+          <p className="ea-bot-footnote">技能只注入当前 Bot 的会话身份层；其他 Bot 不可见。保存后对新会话生效。</p>
+          {skillError === undefined ? null : <p className="ea-bot-error">{skillError}</p>}
+          {(bot.skills ?? []).length === 0 ? <div className="ea-bot-muted">还没有技能，点击「添加技能」。</div> : null}
+          {(bot.skills ?? []).map(skill => (
+            <div className="ea-bot-skill" key={skill.id}>
+              <span className="ea-bot-skill-icon" aria-hidden="true">✦</span>
+              <span className="ea-bot-file-body">
+                <span className="ea-bot-file-title">{skill.name}</span>
+                <span className="ea-bot-file-meta">{skill.description}</span>
+                <span className="ea-bot-skill-flags">
+                  {skill.enabled ? '启用' : '停用'} · {skill.modelInvocable ? '模型加载' : '仅用户调用'}{skill.userInvocable ? '' : ' · 禁止 / 调用'}
+                </span>
+              </span>
+              <button type="button" className="ea-bot-file-edit" aria-label={`编辑 ${skill.name}`} title="编辑" onClick={() => { setSkillError(undefined); setSkillEditor(skill) }}><EditIcon size={14} /></button>
+              <button type="button" className="ea-bot-link" onClick={() => deleteSkill(skill)}>删除</button>
+            </div>
+          ))}
         </div>
       ) : null}
     </div>

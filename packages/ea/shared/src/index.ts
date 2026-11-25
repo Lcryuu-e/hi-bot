@@ -395,6 +395,21 @@ export const BotLibraryFileSchema = z.object({
 })
 export type BotLibraryFile = z.infer<typeof BotLibraryFileSchema>
 
+/** One Bot-scoped skill loaded through the native DSH skill catalog. */
+export const BotSkillSchema = z.object({
+  id: Id,
+  /** Kebab-case skill name used by the model and /name invocation. */
+  name: z.string().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  description: z.string().min(1).max(2000),
+  /** Markdown instructions loaded on demand. */
+  content: z.string().min(1),
+  enabled: z.boolean().default(true),
+  modelInvocable: z.boolean().default(true),
+  userInvocable: z.boolean().default(true),
+  updatedAt: IsoDate.optional(),
+})
+export type BotSkill = z.infer<typeof BotSkillSchema>
+
 export const BotSchema = z.object({
   ...EntityMeta,
   name: z.string().min(1).max(80),
@@ -418,6 +433,8 @@ export const BotSchema = z.object({
   routines: z.array(BotRoutineSchema).default([]),
   /** Library files grouped on the 「资料库」 tab. */
   library: z.array(BotLibraryFileSchema).default([]),
+  /** Bot-scoped skills; only these are registered into the Bot's agent scope. */
+  skills: z.array(BotSkillSchema).optional(),
 })
 export type Bot = z.infer<typeof BotSchema>
 
@@ -433,6 +450,7 @@ export const BotCreateSchema = BotSchema.omit({ id: true, createdAt: true, updat
   profile: true,
   routines: true,
   library: true,
+  skills: true,
 })
 export type BotCreate = z.infer<typeof BotCreateSchema>
 export const BotPatchSchema = BotCreateSchema.partial()

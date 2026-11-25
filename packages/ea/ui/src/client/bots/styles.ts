@@ -143,6 +143,11 @@ export const botPanelStyles = String.raw`
   width: 26px; height: 26px; border-radius: 8px; cursor: pointer; font-size: 13px;
   border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); background: transparent; color: inherit;
 }
+.ea-bot-skills { display: flex; flex-direction: column; gap: 8px; }
+.ea-bot-skill { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); border-radius: 10px; background: var(--dsw-alias-card-fill, #fff); }
+.ea-bot-skill-icon { color: #7b61ff; font-size: 14px; }
+.ea-bot-skill-flags { font-size: 10px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-bot-skill-options { display: flex; flex-wrap: wrap; gap: 12px; padding: 4px 0 8px; }
 .ea-bot-library-group { display: flex; flex-direction: column; gap: 5px; }
 .ea-bot-file {
   display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;

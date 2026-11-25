@@ -366,6 +366,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     routines,
     imBindings,
     imDiscovery,
+    imDelivery,
     listImBots,
     audit,
     defaults,

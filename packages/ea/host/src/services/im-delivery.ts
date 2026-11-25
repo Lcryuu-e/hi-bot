@@ -63,6 +63,21 @@ export interface ImDeliveryResult {
   delivered: boolean
   reason?: string
   sentFiles: number
+  /** Number of attempts spent on this delivery. */
+  attempts?: number
+}
+
+/** One durable delivery outcome shown in the IM settings panel. */
+export interface ImDeliveryRecord {
+  readonly key: string
+  readonly sessionId?: string
+  readonly title: string
+  readonly channel?: string
+  readonly delivered: boolean
+  readonly reason?: string
+  readonly sentFiles: number
+  readonly attempts: number
+  readonly at: string
 }
 
 /** Channel-neutral asynchronous delivery for completed delegations. */
@@ -83,20 +98,83 @@ export class ImDeliveryService {
   }
 
   private delivered(key: string): boolean {
-    try {
-      if (!existsSync(this.markerFile)) return false
-      return readFileSync(this.markerFile, 'utf8').split('\n').some(line => line.includes(`"key":"${key}"`))
-    } catch {
-      return false
-    }
+    return this.records(500).some(record => record.key === key && record.delivered)
   }
 
-  private mark(key: string): void {
+  private mark(record: ImDeliveryRecord): void {
     try {
-      appendFileSync(this.markerFile, JSON.stringify({ key, at: new Date().toISOString() }) + '\n')
+      appendFileSync(this.markerFile, JSON.stringify(record) + '\n')
     } catch (error) {
       this.log('im delivery marker write failed', error)
     }
+  }
+
+  /**
+   * Read recent delivery outcomes, newest first.
+   * @param limit - maximum records to return.
+   * @returns durable outcomes.
+   */
+  records(limit = 20): ImDeliveryRecord[] {
+    try {
+      if (!existsSync(this.markerFile)) return []
+      return readFileSync(this.markerFile, 'utf8').split('\n').filter(Boolean).flatMap((line) => {
+        try {
+          const record = JSON.parse(line) as Partial<ImDeliveryRecord>
+          if (typeof record.key !== 'string' || typeof record.title !== 'string') return []
+          return [{
+            key: record.key,
+            ...(record.sessionId === undefined ? {} : { sessionId: record.sessionId }),
+            title: record.title,
+            ...(record.channel === undefined ? {} : { channel: record.channel }),
+            delivered: record.delivered === true || record.delivered === undefined,
+            ...(record.reason === undefined ? {} : { reason: record.reason }),
+            sentFiles: typeof record.sentFiles === 'number' ? record.sentFiles : 0,
+            attempts: typeof record.attempts === 'number' ? record.attempts : 1,
+            at: typeof record.at === 'string' ? record.at : new Date().toISOString(),
+          }]
+        } catch {
+          return []
+        }
+      }).reverse().slice(0, limit)
+    } catch (error) {
+      this.log('im delivery records read failed', error)
+      return []
+    }
+  }
+
+  private async deliverWithRetry(info: DshImInfo, payload: DeliveryPayload, key: string, sessionId?: string): Promise<ImDeliveryResult> {
+    const maxAttempts = 3
+    let last: ImDeliveryResult = { delivered: false, reason: 'not-attempted', sentFiles: 0 }
+    let attempts = 0
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      attempts = attempt
+      try {
+        last = await this.deliverPayload(info, payload)
+      } catch (error) {
+        last = { delivered: false, reason: error instanceof Error ? error.message : String(error), sentFiles: 0 }
+      }
+      if (last.delivered) break
+      const terminal = last.reason === 'unbound' || last.reason === 'only-dm'
+        || last.reason?.startsWith('unsupported') === true
+        || last.reason?.endsWith('-config-missing') === true
+        || last.reason?.endsWith('-auth-failed') === true
+        || last.reason?.endsWith('-target-unsupported') === true
+      if (terminal || attempt === maxAttempts) break
+      await new Promise(resolve => setTimeout(resolve, 500 * attempt))
+    }
+    const result = { ...last, attempts }
+    this.mark({
+      key,
+      ...(sessionId === undefined ? {} : { sessionId }),
+      title: payload.title,
+      channel: info.channel,
+      delivered: result.delivered,
+      ...(result.reason === undefined ? {} : { reason: result.reason }),
+      sentFiles: result.sentFiles,
+      attempts: result.attempts,
+      at: new Date().toISOString(),
+    })
+    return result
   }
 
   /**
@@ -138,17 +216,22 @@ export class ImDeliveryService {
     try {
       const dshIm = this.ctx.get?.('dshIm') as DshImLike | undefined
       const info = await dshIm?.describeConversation?.(delegation.parentSessionId)
-      if (info === null || info === undefined) return { delivered: false, reason: 'unbound', sentFiles: 0 }
-      if (info.chatType !== 'dm') return { delivered: false, reason: 'only-dm', sentFiles: 0 }
-      const result = await this.deliverPayload(info, {
+      if (info === null || info === undefined) {
+        const result = { delivered: false, reason: 'unbound', sentFiles: 0, attempts: 1 }
+        this.mark({ key, sessionId: delegation.parentSessionId, title: delegation.title, delivered: false, reason: 'unbound', sentFiles: 0, attempts: 1, at: new Date().toISOString() })
+        return result
+      }
+      if (info.chatType !== 'dm') {
+        this.mark({ key, sessionId: delegation.parentSessionId, title: delegation.title, channel: info.channel, delivered: false, reason: 'only-dm', sentFiles: 0, attempts: 1, at: new Date().toISOString() })
+        return { delivered: false, reason: 'only-dm', sentFiles: 0, attempts: 1 }
+      }
+      return await this.deliverWithRetry(info, {
         title: delegation.title,
         ...(delegation.summary === undefined ? {} : { summary: delegation.summary }),
         brief: delegation.brief,
         status: delegation.status,
         artifacts: delegation.artifacts,
-      })
-      if (result.delivered) this.mark(key)
-      return result
+      }, key, delegation.parentSessionId)
     } catch (error) {
       this.log('async IM delivery failed', delegation.id, error)
       return { delivered: false, reason: error instanceof Error ? error.message : String(error), sentFiles: 0 }
@@ -177,6 +260,7 @@ export class ImDeliveryService {
    * @returns delivery result.
    */
   async deliverArtifacts(sessionId: string, title: string, summary: string, artifacts: readonly { path?: string; name?: string }[], channel?: string): Promise<ImDeliveryResult> {
+    const key = `artifacts:${sessionId}:${Date.now()}`
     try {
       const rows = new ImBindingDiscovery().discover(sessionId)
       const row = rows.find(item => channel === undefined || item.channel === channel) ?? rows[0]
@@ -190,9 +274,15 @@ export class ImDeliveryService {
       }
       const dshIm = this.ctx.get?.('dshIm') as DshImLike | undefined
       const info = discovered ?? await dshIm?.describeConversation?.(sessionId)
-      if (info === null || info === undefined) return { delivered: false, reason: 'unbound', sentFiles: 0 }
-      if (info.chatType !== 'dm') return { delivered: false, reason: 'only-dm', sentFiles: 0 }
-      return await this.deliverPayload(info, { title, summary, artifacts })
+      if (info === null || info === undefined) {
+        this.mark({ key, sessionId, title, delivered: false, reason: 'unbound', sentFiles: 0, attempts: 1, at: new Date().toISOString() })
+        return { delivered: false, reason: 'unbound', sentFiles: 0, attempts: 1 }
+      }
+      if (info.chatType !== 'dm') {
+        this.mark({ key, sessionId, title, channel: info.channel, delivered: false, reason: 'only-dm', sentFiles: 0, attempts: 1, at: new Date().toISOString() })
+        return { delivered: false, reason: 'only-dm', sentFiles: 0, attempts: 1 }
+      }
+      return await this.deliverWithRetry(info, { title, summary, artifacts }, key, sessionId)
     } catch (error) {
       return { delivered: false, reason: error instanceof Error ? error.message : String(error), sentFiles: 0 }
     }

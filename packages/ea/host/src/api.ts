@@ -66,6 +66,7 @@ export interface ApiDeps {
   routines: RoutineService
   imBindings: ImBindingService
   imDiscovery: ImBindingDiscovery
+  imDelivery?: { records: (limit?: number) => unknown[] }
   listImBots?: () => Promise<Array<{ botId: string; channel: string }>>
   botMemory: BotMemoryService
   audit: AuditService
@@ -458,6 +459,13 @@ async function route(
   if (segments[0] === 'api' && segments[1] === 'im-bots' && segments.length === 2 && method === 'GET') {
     const items = await deps.listImBots?.() ?? []
     sendJson(res, 200, { items })
+    return
+  }
+
+  /* IM delivery status */
+  if (segments[0] === 'api' && segments[1] === 'im-deliveries' && segments.length === 2 && method === 'GET') {
+    const limit = Math.min(100, Math.max(1, Number(query.get('limit') ?? 20)))
+    sendJson(res, 200, { items: deps.imDelivery?.records(limit) ?? [] })
     return
   }
 

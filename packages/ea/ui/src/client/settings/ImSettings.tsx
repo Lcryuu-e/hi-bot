@@ -7,8 +7,8 @@
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Bot } from '@ea/shared'
-import { botsApi } from '../api.ts'
-import { Badge, Section } from '../components.ts'
+import { botsApi, type ImDeliveryRecord } from '../api.ts'
+import { Badge, Section, TimeAgo } from '../components.ts'
 
 interface DshImClientPanel {
   version: number
@@ -36,6 +36,7 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
   const [bots, setBots] = useState<Bot[]>([])
   const [discovered, setDiscovered] = useState<Record<string, DiscoveredBinding[]>>({})
   const [commands, setCommands] = useState<Record<string, string>>({})
+  const [deliveries, setDeliveries] = useState<ImDeliveryRecord[]>([])
   const [pending, setPending] = useState<string | undefined>(undefined)
   const [message, setMessage] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -48,8 +49,14 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
     })
   }
 
+  const refreshDeliveries = (): void => {
+    void botsApi.imDeliveries(20).then(setDeliveries).catch(() => {})
+  }
+
   useEffect(() => {
     let active = true
+    refreshDeliveries()
+    const timer = window.setInterval(refreshDeliveries, 15_000)
     void botsApi.list().then((list) => {
       if (!active) return
       setBots(list)
@@ -57,7 +64,10 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
     }).catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : String(cause))
     })
-    return () => { active = false }
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
   }, [])
 
   let im: DshImClientPanel | undefined
@@ -85,7 +95,8 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
 
   const refresh = (): void => {
     refreshBindings(bots)
-    setMessage('已读取 dsh-im 当前绑定。')
+    refreshDeliveries()
+    setMessage('已读取 dsh-im 当前绑定和最近投递。')
   }
 
   const copy = (botId: string): void => {
@@ -143,6 +154,27 @@ export function ImSettings({ ctx }: { ctx: { get?: (name: string) => unknown } }
         </div>
         {message === undefined ? null : <p className="ea-role">{message}</p>}
         {error === undefined ? null : <p className="ea-im-error">{error}</p>}
+      </Section>
+
+      <Section title="最近投递">
+        <p className="ea-role">Gate 和委派完成后的外部 IM 投递结果。失败会保留原因，便于重试。</p>
+        <div className="ea-im-delivery-list">
+          {deliveries.length === 0 ? <span className="ea-muted">暂无投递记录</span> : null}
+          {deliveries.map(record => (
+            <div className="ea-im-delivery-row" key={record.key}>
+              <div className="ea-im-delivery-main">
+                <strong>{record.title}</strong>
+                <Badge tone={record.delivered ? 'ok' : 'warn'}>{record.delivered ? '已送达' : '失败'}</Badge>
+                {record.channel === undefined ? null : <span className="ea-muted">{CHANNEL_LABEL[record.channel] ?? record.channel}</span>}
+                <span className="ea-muted">{record.sentFiles} 个文件 · {record.attempts} 次尝试</span>
+              </div>
+              <div className="ea-im-delivery-meta">
+                {record.reason === undefined ? null : <span className="ea-im-error">{record.reason}</span>}
+                <TimeAgo iso={record.at} />
+              </div>
+            </div>
+          ))}
+        </div>
       </Section>
 
       <Section title="渠道与机器人">

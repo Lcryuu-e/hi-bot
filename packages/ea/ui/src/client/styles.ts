@@ -620,6 +620,10 @@ body.ea-child-session [class*="composerStack"] { display: none !important; }
 .ea-task-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
 .ea-task-time { font-size: 10px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-im-embedded { min-height: 320px; }
+.ea-im-delivery-list { display: flex; flex-direction: column; gap: 6px; }
+.ea-im-delivery-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--ea-border); border-radius: 8px; background: var(--ea-elev); }
+.ea-im-delivery-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.ea-im-delivery-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; font-size: 11px; }
 .ea-im-bot-list { display: flex; flex-direction: column; gap: 10px; }
 .ea-im-bot-row {
   display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;

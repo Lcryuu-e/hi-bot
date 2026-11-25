@@ -53,6 +53,18 @@ import type {
 
 export const API_BASE = '/enterprise'
 
+/** One recent external-IM delivery outcome. */
+export interface ImDeliveryRecord {
+  key: string
+  title: string
+  delivered: boolean
+  reason?: string
+  sentFiles: number
+  attempts: number
+  at: string
+  channel?: string
+}
+
 /** Authenticated same-origin URL for a recorded task/delegation artifact. */
 export function artifactUrl(path: string): string {
   return `${API_BASE}/api/artifacts/file?path=${encodeURIComponent(path)}`
@@ -256,6 +268,7 @@ export const botsApi = {
     normalizeList(await get<{ items: Array<{ channel: string; imBotId: string; conversationKey: string }> }>(`/api/bots/${enc(id)}/im-discovered`)),
   /** All IM bindings, used by the unified Settings › External IM page. */
   imBindingsAll: async () => normalizeList(await get<{ items: ImBinding[] }>('/api/im-bindings')),
+  imDeliveries: async (limit = 20) => normalizeList(await get<{ items: ImDeliveryRecord[] }>('/api/im-deliveries', { query: { limit } })),
   /** IM chats currently bound to this Bot. */
   imBindings: async (id: string) =>
     normalizeList(await get<{ items: ImBinding[] }>(`/api/bots/${enc(id)}/im-bindings`)),

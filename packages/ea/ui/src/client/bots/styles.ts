@@ -148,6 +148,9 @@ export const botPanelStyles = String.raw`
 }
 .ea-bot-skills { display: flex; flex-direction: column; gap: 8px; }
 .ea-bot-skill-actions { display: inline-flex; gap: 10px; align-items: center; }
+.ea-skill-import-mode { display: inline-flex; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 9px; background: var(--dsw-alias-bg-layer-2, #f2f4f7); }
+.ea-skill-import-mode button { border: none; border-radius: 7px; padding: 5px 14px; background: transparent; color: var(--dsw-alias-label-secondary, #5b6470); font-size: 12px; cursor: pointer; }
+.ea-skill-import-mode button.active { background: var(--dsw-alias-card-fill, #fff); color: var(--dsw-alias-label-primary, #14181d); font-weight: 600; }
 .ea-skill-import-preview { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; }
 .ea-skill-import-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ea-skill-import-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--dsw-alias-label-tertiary, #7c8590); }

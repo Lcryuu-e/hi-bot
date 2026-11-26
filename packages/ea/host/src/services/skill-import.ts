@@ -7,8 +7,8 @@
  * @module @deepseek-ai/dsh-ea-host/skill-import
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, extname, join, normalize, sep } from 'node:path'
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, join, normalize, sep } from 'node:path'
 import { load as parseYaml } from 'js-yaml'
 import type { Bot, BotSkill, BotSkillFile } from '@ea/shared'
 import type { EnterpriseStore } from '../store.ts'
@@ -152,10 +152,8 @@ export class SkillImportService {
     const blobs = tree.tree.filter((entry): entry is GithubTreeEntry & { type: 'blob' } => entry.type === 'blob')
     const root = this.resolveRoot(ref, blobs)
     const files = await this.fetchFiles(ref.repo, commit.sha, root, blobs)
-    const skillFile = files.find(file => file.path === (root === '' ? 'SKILL.md' : `${root}/SKILL.md`))
-    if (skillFile === undefined) {
-      throw new SkillImportError('SKILL_NOT_FOUND', root === '' ? '目录根没有 SKILL.md' : `${root}/SKILL.md 不存在`)
-    }
+    const skillFile = files.find(file => file.path === 'SKILL.md')
+    if (skillFile === undefined) throw new SkillImportError('SKILL_NOT_FOUND', '技能目录根没有 SKILL.md')
     const markdown = skillFile.bytes.toString('utf8')
     const { frontmatter, body } = splitFrontmatter(markdown)
     if (body === '') throw new SkillImportError('INVALID_SKILL', 'SKILL.md 正文为空')
@@ -178,7 +176,7 @@ export class SkillImportService {
         modelInvocable: true,
         userInvocable: true,
       },
-      files: files.map(file => ({ path: file.path.slice(root === '' ? 0 : root.length + 1), size: file.size, kind: file.kind })),
+      files: files.map(file => ({ path: file.path, size: file.size, kind: file.kind })),
       contents: files,
       source: {
         kind: 'github',
@@ -196,6 +194,85 @@ export class SkillImportService {
     this.previews.set(preview.id, preview)
     const { contents: _contents, ...response } = preview
     return response
+  }
+
+  /**
+   * Read a local skill directory (or its SKILL.md) and create a preview.
+   * @param inputPath - absolute path to a skill directory or SKILL.md.
+   * @returns a short-lived preview and its file manifest.
+   */
+  async previewLocal(inputPath: string): Promise<Omit<Preview, 'contents'>> {
+    this.sweep()
+    const raw = inputPath.trim()
+    if (raw === '') throw new SkillImportError('PATH_REQUIRED', '请输入本地技能路径')
+    let resolved: string
+    try {
+      resolved = realpathSync(raw)
+    } catch {
+      throw new SkillImportError('PATH_NOT_FOUND', '本地路径不存在')
+    }
+    const stat = statSync(resolved)
+    const fileInput = stat.isFile()
+    if (fileInput && basename(resolved) !== 'SKILL.md') throw new SkillImportError('INVALID_SKILL', '文件路径必须是 SKILL.md')
+    if (!stat.isFile() && !stat.isDirectory()) throw new SkillImportError('INVALID_PATH', '本地路径不是文件或目录')
+    const root = fileInput ? dirname(resolved) : resolved
+    const files = this.readLocalFiles(root)
+    const skillFile = files.find(file => file.path === 'SKILL.md')
+    if (skillFile === undefined) throw new SkillImportError('SKILL_NOT_FOUND', '本地目录根没有 SKILL.md')
+    const markdown = skillFile.bytes.toString('utf8')
+    const { frontmatter, body } = splitFrontmatter(markdown)
+    if (body === '') throw new SkillImportError('INVALID_SKILL', 'SKILL.md 正文为空')
+    const description = typeof frontmatter.description === 'string' ? frontmatter.description.trim() : ''
+    if (description === '') throw new SkillImportError('INVALID_SKILL', 'SKILL.md 缺少 description')
+    const name = safeName(frontmatter.name)
+    const warnings: string[] = []
+    if (files.some(file => file.kind === 'binary')) warnings.push('技能包含二进制文件，已保存但不会在预览中展示')
+    if (files.some(file => file.kind === 'text' && /(^|\/)(scripts?|bin)\//.test(file.path))) warnings.push('技能包含脚本文件，导入后不会自动执行')
+    const preview: Preview = {
+      id: `skillprev_${randomUUID().replaceAll('-', '')}`,
+      expiresAt: Date.now() + PREVIEW_TTL_MS,
+      skill: { name, description, content: body, enabled: false, modelInvocable: true, userInvocable: true },
+      files: files.map(file => ({ path: file.path, size: file.size, kind: file.kind })),
+      contents: files,
+      source: {
+        kind: 'local',
+        path: root,
+        contentHash: sha256(markdown),
+        importMode: fileInput ? 'file' : 'directory',
+      },
+      warnings,
+    }
+    this.previews.set(preview.id, preview)
+    const { contents: _contents, ...response } = preview
+    return response
+  }
+
+  private readLocalFiles(root: string): PreviewFile[] {
+    const files: PreviewFile[] = []
+    let total = 0
+    const walk = (dir: string, prefix: string): void => {
+      for (const name of readdirSync(dir).sort()) {
+        const full = join(dir, name)
+        const relative = prefix === '' ? name : `${prefix}/${name}`
+        if (isExcluded(relative)) continue
+        const stat = lstatSync(full)
+        if (stat.isSymbolicLink()) continue
+        if (stat.isDirectory()) {
+          walk(full, relative)
+          continue
+        }
+        if (!stat.isFile()) continue
+        if (stat.size > MAX_FILE_BYTES) throw new SkillImportError('FILE_TOO_LARGE', `文件过大：${relative}`)
+        total += stat.size
+        if (total > MAX_TOTAL_BYTES) throw new SkillImportError('SKILL_TOO_LARGE', '技能目录总大小超过 4 MB')
+        if (files.length >= MAX_FILES) throw new SkillImportError('TOO_MANY_FILES', `技能文件超过 ${MAX_FILES} 个，无法导入`)
+        const bytes = readFileSync(full)
+        files.push({ path: relative.split(sep).join('/'), size: bytes.byteLength, bytes, kind: kindOf(relative) })
+      }
+    }
+    walk(root, '')
+    if (files.length === 0) throw new SkillImportError('SKILL_NOT_FOUND', '技能目录为空')
+    return files
   }
 
   /**
@@ -218,8 +295,7 @@ export class SkillImportService {
     mkdirSync(resourceRoot, { recursive: true })
     const files: BotSkillFile[] = []
     for (const file of preview.contents) {
-      const relative = file.path.slice(preview.source.path.split('/').slice(0, -1).join('/').length).replace(/^\/+/, '')
-      const safePath = normalize(relative).replace(/^\.\.(?:\/|$)/, '')
+      const safePath = normalize(file.path).replace(/^\.\.(?:\/|$)/, '')
       const destination = join(resourceRoot, safePath)
       if (!destination.startsWith(resourceRoot + sep)) throw new SkillImportError('INVALID_PATH', '技能文件路径非法')
       mkdirSync(dirname(destination), { recursive: true })
@@ -285,7 +361,8 @@ export class SkillImportService {
       if (!response.ok) throw new SkillImportError('FETCH_FAILED', `无法下载 ${blob.path}（HTTP ${response.status}）`)
       const bytes = Buffer.from(await response.arrayBuffer())
       if (bytes.byteLength > MAX_FILE_BYTES) throw new SkillImportError('FILE_TOO_LARGE', `文件过大：${blob.path}`)
-      files.push({ path: blob.path, size: bytes.byteLength, bytes, kind: kindOf(blob.path) })
+      const relativePath = blob.path.slice(prefix.length)
+      files.push({ path: relativePath, size: bytes.byteLength, bytes, kind: kindOf(relativePath) })
     }
     return files
   }

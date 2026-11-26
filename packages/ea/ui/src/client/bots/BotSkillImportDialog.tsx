@@ -1,10 +1,12 @@
-/** Import a complete GitHub skill directory into one Bot. */
+/** Import a complete GitHub or local skill directory into one Bot. */
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Bot } from '@ea/shared'
 import { skillsApi, type GithubSkillPreview } from '../api.ts'
 import { Badge, Field, Modal, TextInput } from '../components.ts'
 
 /** Props of the GitHub skill import dialog. */
+type ImportMode = 'github' | 'local'
+
 export interface BotSkillImportDialogProps {
   readonly open: boolean
   readonly botId: string
@@ -14,6 +16,7 @@ export interface BotSkillImportDialogProps {
 
 /** Render URL → preview → import for a multi-file skill directory. */
 export function BotSkillImportDialog({ open, botId, onClose, onImported }: BotSkillImportDialogProps): ReactNode {
+  const [mode, setMode] = useState<ImportMode>('github')
   const [url, setUrl] = useState('')
   const [preview, setPreview] = useState<GithubSkillPreview | undefined>(undefined)
   const [loading, setLoading] = useState(false)
@@ -22,6 +25,7 @@ export function BotSkillImportDialog({ open, botId, onClose, onImported }: BotSk
 
   useEffect(() => {
     if (!open) return
+    setMode('github')
     setUrl('')
     setPreview(undefined)
     setLoading(false)
@@ -34,7 +38,8 @@ export function BotSkillImportDialog({ open, botId, onClose, onImported }: BotSk
     setLoading(true)
     setError(undefined)
     setPreview(undefined)
-    void skillsApi.previewGithub(url.trim()).then(setPreview).catch((cause: unknown) => {
+    const request = mode === 'github' ? skillsApi.previewGithub(url.trim()) : skillsApi.previewLocal(url.trim())
+    void request.then(setPreview).catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : String(cause))
     }).finally(() => { setLoading(false) })
   }
@@ -43,7 +48,8 @@ export function BotSkillImportDialog({ open, botId, onClose, onImported }: BotSk
     if (preview === undefined || importing) return
     setImporting(true)
     setError(undefined)
-    void skillsApi.importGithub(botId, preview.previewId).then((bot) => {
+    const request = mode === 'github' ? skillsApi.importGithub(botId, preview.previewId) : skillsApi.importLocal(botId, preview.previewId)
+    void request.then((bot) => {
       onImported(bot)
       onClose()
     }).catch((cause: unknown) => {
@@ -54,8 +60,8 @@ export function BotSkillImportDialog({ open, botId, onClose, onImported }: BotSk
   return (
     <Modal
       open={open}
-      title="从 GitHub 导入技能"
-      subtitle="支持仓库、技能目录或 SKILL.md 链接；会导入整个技能目录"
+      title="导入技能"
+      subtitle="支持 GitHub 仓库/目录、本地目录或 SKILL.md；会导入整个技能目录"
       onClose={onClose}
       width={760}
       footer={(
@@ -73,8 +79,20 @@ export function BotSkillImportDialog({ open, botId, onClose, onImported }: BotSk
         </>
       )}
     >
-      <Field label="GitHub 链接" required hint="例如 https://github.com/owner/repo/tree/main/skills/foo">
-        <TextInput value={url} onChange={(value) => { setUrl(value); setPreview(undefined) }} placeholder="https://github.com/owner/repo/tree/main/skills/foo" />
+      <div className="ea-skill-import-mode" role="tablist" aria-label="导入来源">
+        <button type="button" role="tab" aria-selected={mode === 'github'} className={mode === 'github' ? 'active' : ''} onClick={() => { setMode('github'); setUrl(''); setPreview(undefined) }}>GitHub</button>
+        <button type="button" role="tab" aria-selected={mode === 'local'} className={mode === 'local' ? 'active' : ''} onClick={() => { setMode('local'); setUrl(''); setPreview(undefined) }}>本地目录</button>
+      </div>
+      <Field
+        label={mode === 'github' ? 'GitHub 链接' : '本地路径'}
+        required
+        hint={mode === 'github' ? '例如 https://github.com/owner/repo/tree/main/skills/foo' : '例如 /Users/me/skills/foo 或 /Users/me/skills/foo/SKILL.md'}
+      >
+        <TextInput
+          value={url}
+          onChange={(value) => { setUrl(value); setPreview(undefined) }}
+          placeholder={mode === 'github' ? 'https://github.com/owner/repo/tree/main/skills/foo' : '/Users/me/skills/foo'}
+        />
       </Field>
       {error === undefined ? null : <p className="ea-form-error">{error}</p>}
       {preview === undefined ? null : (
@@ -82,7 +100,7 @@ export function BotSkillImportDialog({ open, botId, onClose, onImported }: BotSk
           <div className="ea-skill-import-head">
             <strong>{preview.skill.name}</strong>
             <Badge tone="ok">{preview.files.length} 个文件</Badge>
-            <span className="ea-muted">{preview.source.repo} · {preview.source.commit.slice(0, 7)}</span>
+            <span className="ea-muted">{preview.source.kind === 'github' ? preview.source.repo + ' · ' + preview.source.commit.slice(0, 7) : preview.source.path}</span>
           </div>
           <p className="ea-role">{preview.skill.description}</p>
           <div className="ea-skill-import-meta">

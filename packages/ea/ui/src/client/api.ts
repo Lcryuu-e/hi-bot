@@ -406,7 +406,9 @@ export interface GithubSkillPreview {
 
 export const skillsApi = {
   previewGithub: (url: string) => post<GithubSkillPreview>('/api/skills/github/preview', { url }, { timeoutMs: 60000 }),
+  previewLocal: (path: string) => post<GithubSkillPreview>('/api/skills/local/preview', { path }, { timeoutMs: 60000 }),
   importGithub: (botId: string, previewId: string) => post<Bot>('/api/skills/github/import', { botId, previewId }, { timeoutMs: 60000 }),
+  importLocal: (botId: string, previewId: string) => post<Bot>('/api/skills/local/import', { botId, previewId }, { timeoutMs: 60000 }),
 }
 
 export const approvalsApi = {

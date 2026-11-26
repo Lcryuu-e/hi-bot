@@ -405,7 +405,7 @@ export const BotSkillFileSchema = z.object({
 export type BotSkillFile = z.infer<typeof BotSkillFileSchema>
 
 /** Provenance for a GitHub-imported skill. */
-export const BotSkillSourceSchema = z.object({
+export const GithubSkillSourceSchema = z.object({
   kind: z.literal('github'),
   url: z.string().min(1),
   repo: z.string().min(1),
@@ -416,6 +416,17 @@ export const BotSkillSourceSchema = z.object({
   contentHash: z.string().min(1),
   importMode: z.enum(['directory', 'file']),
 })
+
+/** Provenance for a skill imported from a local directory. */
+export const LocalSkillSourceSchema = z.object({
+  kind: z.literal('local'),
+  path: z.string().min(1),
+  license: z.string().optional(),
+  contentHash: z.string().min(1),
+  importMode: z.enum(['directory', 'file']),
+})
+
+export const BotSkillSourceSchema = z.discriminatedUnion('kind', [GithubSkillSourceSchema, LocalSkillSourceSchema])
 export type BotSkillSource = z.infer<typeof BotSkillSourceSchema>
 
 /** One Bot-scoped skill loaded through the native DSH skill catalog. */

@@ -499,6 +499,33 @@ async function route(
       return
     }
   }
+  if (segments[0] === 'api' && segments[1] === 'skills' && segments[2] === 'local' && method === 'POST') {
+    if (segments[3] === 'preview' && segments.length === 4) {
+      const body = await readBody(req)
+      if (typeof body.path !== 'string' || body.path.trim() === '') throw new HttpError(400, 'PATH_REQUIRED', 'path is required')
+      try {
+        const preview = await deps.skillImport?.previewLocal(body.path)
+        sendJson(res, 200, preview === undefined ? undefined : { ...preview, previewId: preview.id })
+      } catch (error) {
+        if (error instanceof SkillImportError) throw new HttpError(error.status, error.code, error.message)
+        throw error
+      }
+      return
+    }
+    if (segments[3] === 'import' && segments.length === 4) {
+      const body = await readBody(req)
+      if (typeof body.botId !== 'string' || typeof body.previewId !== 'string') {
+        throw new HttpError(400, 'BOT_AND_PREVIEW_REQUIRED', 'botId and previewId are required')
+      }
+      try {
+        sendJson(res, 200, deps.skillImport?.commit(body.botId, body.previewId))
+      } catch (error) {
+        if (error instanceof SkillImportError) throw new HttpError(error.status, error.code, error.message)
+        throw error
+      }
+      return
+    }
+  }
 
   /* IM bindings */
   if (segments[0] === 'api' && segments[1] === 'im-bindings' && segments.length === 2 && method === 'GET') {

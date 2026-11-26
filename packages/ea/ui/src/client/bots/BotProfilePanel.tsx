@@ -366,7 +366,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
           <div className="ea-bot-section-head">
             <span>技能包</span>
             <span className="ea-bot-skill-actions">
-              <button type="button" className="ea-bot-link" onClick={() => setSkillImportOpen(true)}>从 GitHub 导入</button>
+              <button type="button" className="ea-bot-link" onClick={() => setSkillImportOpen(true)}>导入技能</button>
               <button type="button" className="ea-bot-link" onClick={() => { setSkillError(undefined); setSkillEditor(null) }}>添加技能</button>
             </span>
           </div>
@@ -382,7 +382,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
                 <span className="ea-bot-skill-flags">
                   {skill.enabled ? '启用' : '停用'} · {skill.modelInvocable ? '模型可加载' : '模型不可加载'}
                   {' · '}{skill.files?.length ?? 0} 个文件
-                  {skill.source === undefined ? '' : ` · GitHub ${skill.source.repo}`}
+                  {skill.source === undefined ? '' : ` · ${skill.source.kind === 'github' ? `GitHub ${skill.source.repo}` : '本地'}`}
                 </span>
               </span>
               <button type="button" className="ea-bot-file-edit" aria-label={`编辑 ${skill.name}`} title="编辑" onClick={() => { setSkillError(undefined); setSkillEditor(skill) }}><EditIcon size={14} /></button>

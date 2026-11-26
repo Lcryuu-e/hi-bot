@@ -148,6 +148,8 @@ export const botPanelStyles = String.raw`
 }
 .ea-bot-skills { display: flex; flex-direction: column; gap: 8px; }
 .ea-bot-skill-actions { display: inline-flex; gap: 10px; align-items: center; }
+.ea-skill-import-path { display: flex; gap: 8px; align-items: center; }
+.ea-skill-import-path .ea-input { flex: 1; min-width: 0; }
 .ea-skill-import-mode { display: inline-flex; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 9px; background: var(--dsw-alias-bg-layer-2, #f2f4f7); }
 .ea-skill-import-mode button { border: none; border-radius: 7px; padding: 5px 14px; background: transparent; color: var(--dsw-alias-label-secondary, #5b6470); font-size: 12px; cursor: pointer; }
 .ea-skill-import-mode button.active { background: var(--dsw-alias-card-fill, #fff); color: var(--dsw-alias-label-primary, #14181d); font-weight: 600; }

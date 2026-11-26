@@ -7,6 +7,14 @@ import { Badge, Field, Modal, TextInput } from '../components.ts'
 /** Props of the GitHub skill import dialog. */
 type ImportMode = 'github' | 'local'
 
+interface DirectoryPickerBridge {
+  pick: () => Promise<string | null>
+}
+
+function directoryPicker(): DirectoryPickerBridge | undefined {
+  return (globalThis as { __DSH_DIRECTORY_PICKER__?: DirectoryPickerBridge }).__DSH_DIRECTORY_PICKER__
+}
+
 export interface BotSkillImportDialogProps {
   readonly open: boolean
   readonly botId: string
@@ -42,6 +50,22 @@ export function BotSkillImportDialog({ open, botId, onClose, onImported }: BotSk
     void request.then(setPreview).catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : String(cause))
     }).finally(() => { setLoading(false) })
+  }
+
+  const chooseLocalPath = (): void => {
+    const picker = directoryPicker()
+    if (picker === undefined) {
+      setError('当前环境不支持系统目录选择；请直接输入绝对路径，或使用桌面版。')
+      return
+    }
+    setError(undefined)
+    void picker.pick().then((selected) => {
+      if (selected === null) return
+      setUrl(selected)
+      setPreview(undefined)
+    }).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    })
   }
 
   const importSkill = (): void => {
@@ -88,11 +112,16 @@ export function BotSkillImportDialog({ open, botId, onClose, onImported }: BotSk
         required
         hint={mode === 'github' ? '例如 https://github.com/owner/repo/tree/main/skills/foo' : '例如 /Users/me/skills/foo 或 /Users/me/skills/foo/SKILL.md'}
       >
-        <TextInput
-          value={url}
-          onChange={(value) => { setUrl(value); setPreview(undefined) }}
-          placeholder={mode === 'github' ? 'https://github.com/owner/repo/tree/main/skills/foo' : '/Users/me/skills/foo'}
-        />
+        <div className="ea-skill-import-path">
+          <TextInput
+            value={url}
+            onChange={(value) => { setUrl(value); setPreview(undefined) }}
+            placeholder={mode === 'github' ? 'https://github.com/owner/repo/tree/main/skills/foo' : '/Users/me/skills/foo'}
+          />
+          {mode === 'local' ? (
+            <button type="button" className="ea-btn" onClick={chooseLocalPath}>选择目录</button>
+          ) : null}
+        </div>
       </Field>
       {error === undefined ? null : <p className="ea-form-error">{error}</p>}
       {preview === undefined ? null : (

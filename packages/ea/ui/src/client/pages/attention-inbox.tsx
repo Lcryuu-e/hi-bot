@@ -36,7 +36,7 @@ export function AttentionInboxPanel(): ReactNode {
 
   const items = attention.data ?? []
   return (
-    <Page>
+    <Page className="ea-page-scroll">
       <PageHeader title="待你决定" subtitle="跨项目的阻塞、验收异常、风险和停滞事项；普通进度不会出现在这里。" />
       {attention.loading && items.length === 0 ? <LoadingBlock label="加载待你决定的事项…" /> : items.length === 0 ? (
         <EmptyState icon={<AlertIcon size={26} />} title="没有需要你决定的事项" description="Worker 会继续执行；需要拍板时才会出现在这里。" />

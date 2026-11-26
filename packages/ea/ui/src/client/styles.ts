@@ -42,6 +42,11 @@ body[data-ea-mode="projects"] button[aria-label^="在“"][aria-label$="中新�
   line-height: 1.55;
   position: relative;
 }
+.ea-page-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .ea-page *, .ea-overlay *, .ea-toasts *, .ea-settings-page *, .ea-flow-overlay * { box-sizing: border-box; }
 .ea-page h1, .ea-page h2, .ea-page h3, .ea-page p, .ea-page ul, .ea-page ol { margin: 0; }
 

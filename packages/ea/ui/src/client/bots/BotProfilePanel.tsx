@@ -240,8 +240,8 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
 
       <div className="ea-bot-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'detail'} className={`ea-bot-tab${tab === 'detail' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('detail')}>详情</button>
-        <button type="button" role="tab" aria-selected={tab === 'library'} className={`ea-bot-tab${tab === 'library' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('library')}>资料库</button>
         <button type="button" role="tab" aria-selected={tab === 'skills'} className={`ea-bot-tab${tab === 'skills' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('skills')}>技能</button>
+        <button type="button" role="tab" aria-selected={tab === 'library'} className={`ea-bot-tab${tab === 'library' ? ' ea-bot-tab-active' : ''}`} onClick={() => setTab('library')}>资料库</button>
       </div>
 
       {error !== undefined ? <div className="ea-bot-error">{error}</div> : null}

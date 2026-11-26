@@ -82,7 +82,7 @@ export function ApprovalsPanel(): ReactNode {
   }
 
   return (
-    <Page>
+    <Page className="ea-page-scroll">
       <PageHeader
         title="待我审批"
         subtitle="本体动作与高风险操作进入审批队列。中高风险动作必须人工批准后才会执行；拒绝会终止动作并留下审计记录。"

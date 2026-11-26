@@ -13,6 +13,7 @@
  * - the Session-header status, Bot stack, composer hint and header menu rows.
  */
 import React, { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { Bot, WorkspaceDefaults } from '@ea/shared'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -444,10 +445,9 @@ function makeBotDetailToggle(ctx: ClientContext, links: LinkIndex): (botId: stri
 }
 
 /**
- * The Bot entry in the conversation header's leading seat, pinned to the same
- * top-right row as the native right-panel toggle. It renders on blank Session
- * headers too, so a Bot without a conversation still has its detail one click
- * away. The panel's own chrome no longer carries this entry.
+ * The Bot entry in the conversation header's corner seat, beside the native
+ * right-panel toggle. Living in the header flow lets it ride the same
+ * left-to-right restore motion as the native control.
  */
 function HeaderBotEntry({ shell, links, onToggle }: {
   shell: ShellStore
@@ -457,15 +457,29 @@ function HeaderBotEntry({ shell, links, onToggle }: {
   const state = useSyncExternalStore(shell.subscribe, shell.getSnapshot, shell.getSnapshot)
   const rows = useSyncExternalStore(links.subscribe, links.getSnapshot, links.getSnapshot)
   const sessionId = state.sessionId
-  if (sessionId === undefined || state.mode !== 'home') return null
-  const row = rows.find(candidate => candidate.sessionId === sessionId)
-  if (row === undefined || row.kind !== 'personal') return null
-  const botId = row.botId
-  return (
-    <span className="ea-header-bot-slot">
-      <BotChromeButton sessionId={sessionId} onToggle={onToggle} />
-    </span>
-  )
+  const row = sessionId === undefined ? undefined : rows.find(candidate => candidate.sessionId === sessionId)
+  const [target, setTarget] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (sessionId === undefined || state.mode !== 'home' || row?.kind !== 'personal') {
+      setTarget(null)
+      return
+    }
+    const corner = document.querySelector('[data-conversation-header-corner]')
+    if (!(corner instanceof HTMLElement)) {
+      setTarget(null)
+      return
+    }
+    const host = document.createElement('span')
+    host.className = 'ea-header-bot-slot'
+    corner.appendChild(host)
+    setTarget(host)
+    return () => {
+      host.remove()
+      setTarget(null)
+    }
+  }, [sessionId, state.mode, row?.kind])
+  if (sessionId === undefined || row?.kind !== 'personal' || target === null) return null
+  return createPortal(<BotChromeButton sessionId={sessionId} onToggle={onToggle} />, target)
 }
 
 function installBotHeaderEntry(ctx: ClientContext, shell: ShellStore, links: LinkIndex): void {

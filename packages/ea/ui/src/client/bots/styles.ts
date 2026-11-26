@@ -4,8 +4,7 @@ export const botPanelStyles = String.raw`
 /* Fixed entry in the conversation header's leading seat: same top row as the
    native right-panel toggle, and only while that panel is collapsed. */
 .ea-header-bot-slot {
-  position: fixed; top: calc(var(--dsh-frame-chrome-top, 0px) + 11px); right: 80px; z-index: 40;
-  display: none; align-items: center; justify-content: center;
+  display: none; align-items: center; justify-content: center; order: -1; margin-right: 4px;
 }
 [data-rightbar-collapsed] .ea-header-bot-slot { display: inline-flex; }
 
@@ -21,7 +20,11 @@ export const botPanelStyles = String.raw`
   outline-offset: -2px;
 }
 
-.ea-bot-panel { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 8px 20px 24px; min-height: 0; }
+.ea-bot-panel {
+  position: relative; display: flex; flex-direction: column; gap: 14px;
+  box-sizing: border-box; height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 20px 24px;
+}
 .ea-bot-close {
   position: absolute; top: 0; right: 4px; display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; padding: 0; border: none; border-radius: 7px; background: transparent;
@@ -40,7 +43,7 @@ export const botPanelStyles = String.raw`
 .ea-bot-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .ea-bot-dot-muted { opacity: 0.45; }
 .ea-bot-tabs {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 10px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 10px;
   background: var(--dsw-alias-bg-layer-2, #f2f4f7);
 }
 .ea-bot-tab {

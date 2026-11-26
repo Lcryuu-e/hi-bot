@@ -2,8 +2,8 @@
  * Model-facing enterprise tools. Every handler resolves the caller from the
  * live agent's session and enforces project/bot scope before touching state.
  */
-import { realpathSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { isAbsolute, relative, resolve } from 'node:path'
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import {
   EA_TOOL_NAMES,
@@ -1467,10 +1467,11 @@ export function registerEaTools(deps: ToolDeps): void {
 
   register(
     'bot_skill',
-    '读取当前 Bot 的技能包：action=list 查看技能目录，action=load 加载某个技能的完整内容。技能只属于当前 Bot，不会跨 Bot 共享。',
+    '读取当前 Bot 的技能包：action=list 查看目录，load 加载技能正文，list_files/read_file 查看导入的资源文件。技能只属于当前 Bot，不会跨 Bot 共享。',
     obj({
-      action: sv('list 或 load'),
-      name: sv('load 时的技能名称，例如 project-acceptance'),
+      action: sv('list / load / list_files / read_file'),
+      name: sv('技能名称'),
+      path: sv('read_file 时相对于技能资源目录的路径'),
     }, ['action']),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
@@ -1488,12 +1489,35 @@ export function registerEaTools(deps: ToolDeps): void {
           })),
         })
       }
-      if (action !== 'load') throw new EaToolError('E_ACTION', 'action 只能是 list 或 load。')
       const name = String(args.name ?? '')
       const skill = enabled.find(item => item.name === name)
       if (skill === undefined) throw new EaToolError('E_SKILL_NOT_FOUND', `当前 Bot 没有技能：${name}`)
       if (!skill.modelInvocable) throw new EaToolError('E_SKILL_POLICY', `技能 ${name} 不允许模型加载。`)
-      return ok({ botId: bot.id, name: skill.name, description: skill.description, content: skill.content })
+      if (action === 'load') {
+        return ok({
+          botId: bot.id,
+          name: skill.name,
+          description: skill.description,
+          content: skill.content,
+          files: skill.files ?? [],
+          ...(skill.resourceRoot === undefined ? {} : { resourceRoot: skill.resourceRoot }),
+        })
+      }
+      if (action === 'list_files') {
+        return ok({ botId: bot.id, name: skill.name, files: skill.files ?? [] })
+      }
+      if (action !== 'read_file') throw new EaToolError('E_ACTION', 'action 只能是 list / load / list_files / read_file。')
+      if (skill.resourceRoot === undefined) throw new EaToolError('E_SKILL_NO_RESOURCES', '该技能没有资源目录。')
+      const requested = String(args.path ?? '')
+      const root = realpathSync(skill.resourceRoot)
+      const target = resolve(root, requested)
+      const rel = relative(root, target)
+      if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) throw new EaToolError('E_SKILL_PATH', '资源路径非法。')
+      if (!existsSync(target) || statSync(target).isDirectory()) throw new EaToolError('E_SKILL_PATH', '资源文件不存在。')
+      if (statSync(target).size > 128 * 1024) throw new EaToolError('E_SKILL_TOO_LARGE', '资源文件超过 128 KB。')
+      const file = skill.files?.find(item => item.path === rel)
+      if (file?.kind === 'binary') throw new EaToolError('E_SKILL_BINARY', '二进制资源不能通过 bot_skill 读取。')
+      return ok({ botId: bot.id, name: skill.name, path: rel, content: readFileSync(target, 'utf8') })
     },
   )
 

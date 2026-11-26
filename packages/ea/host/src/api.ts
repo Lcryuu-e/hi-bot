@@ -49,6 +49,7 @@ import type { DefaultsService } from './services/defaults.ts'
 import type { BackupService } from './services/backup.ts'
 import { ConfigBundleError, type ConfigBundleService } from './services/config-bundle.ts'
 import { FlowError, type FlowService } from './services/flows.ts'
+import { SkillImportError, type SkillImportService } from './services/skill-import.ts'
 
 export interface ApiDeps {
   ctx: CordisContextLike
@@ -76,6 +77,7 @@ export interface ApiDeps {
   backup?: BackupService
   configBundle?: ConfigBundleService
   flows?: FlowService
+  skillImport?: SkillImportService
   version: string
   startedAt: string
   log?: (...args: unknown[]) => void
@@ -467,6 +469,35 @@ async function route(
     const limit = Math.min(100, Math.max(1, Number(query.get('limit') ?? 20)))
     sendJson(res, 200, { items: deps.imDelivery?.records(limit) ?? [] })
     return
+  }
+
+  /* Skill import */
+  if (segments[0] === 'api' && segments[1] === 'skills' && segments[2] === 'github' && method === 'POST') {
+    if (segments[3] === 'preview' && segments.length === 4) {
+      const body = await readBody(req)
+      if (typeof body.url !== 'string' || body.url.trim() === '') throw new HttpError(400, 'URL_REQUIRED', 'url is required')
+      try {
+        const preview = await deps.skillImport?.preview(body.url)
+        sendJson(res, 200, preview === undefined ? undefined : { ...preview, previewId: preview.id })
+      } catch (error) {
+        if (error instanceof SkillImportError) throw new HttpError(error.status, error.code, error.message)
+        throw error
+      }
+      return
+    }
+    if (segments[3] === 'import' && segments.length === 4) {
+      const body = await readBody(req)
+      if (typeof body.botId !== 'string' || typeof body.previewId !== 'string') {
+        throw new HttpError(400, 'BOT_AND_PREVIEW_REQUIRED', 'botId and previewId are required')
+      }
+      try {
+        sendJson(res, 200, deps.skillImport?.commit(body.botId, body.previewId))
+      } catch (error) {
+        if (error instanceof SkillImportError) throw new HttpError(error.status, error.code, error.message)
+        throw error
+      }
+      return
+    }
   }
 
   /* IM bindings */

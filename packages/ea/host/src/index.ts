@@ -37,6 +37,7 @@ import { DefaultsService } from './services/defaults.ts'
 import { BackupService } from './services/backup.ts'
 import { ConfigBundleService } from './services/config-bundle.ts'
 import { FlowService } from './services/flows.ts'
+import { SkillImportService } from './services/skill-import.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { createOntologyRuntime, resolveOntologyRoot } from './ontology/index.ts'
 
@@ -82,6 +83,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   const defaults = new DefaultsService({ store, audit, log: (...args) => logger.warn(...args) })
   const backup = new BackupService({ store, appVersion: version, log: (...args) => logger.warn(...args) })
   const flows = new FlowService({ store, audit, log: (...args) => logger.warn(...args) })
+  const skillImport = new SkillImportService({ store })
   const configBundle = new ConfigBundleService({
     store,
     defaults,
@@ -373,6 +375,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     backup,
     configBundle,
     flows,
+    skillImport,
     get ontology() {
       return ontology
     },

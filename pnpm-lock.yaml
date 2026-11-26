@@ -8506,6 +8506,10 @@ importers:
         version: link:../../session/working-directory
 
   packages/ea/host:
+    dependencies:
+      js-yaml:
+        specifier: ^4.1.0
+        version: 4.3.2
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~

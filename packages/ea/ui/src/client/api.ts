@@ -15,6 +15,8 @@ import type {
   BotCreate,
   BotRoutine,
   BotPatch,
+  BotSkill,
+  BotSkillSource,
   Feedback,
   FeedItem,
   MemoryCreate,
@@ -383,6 +385,28 @@ export const delegationsApi = {
   get: (id: string) => get<Delegation>(`/api/delegations/${enc(id)}`),
   review: (id: string, input: { decision: 'accepted' | 'rework' | 'escalated'; summary?: string }) =>
     post<Delegation>(`/api/delegations/${enc(id)}/review`, input),
+}
+
+/** Preview returned before importing a GitHub skill directory. */
+export interface GithubSkillPreview {
+  previewId: string
+  expiresAt: number
+  skill: {
+    name: string
+    description: string
+    content: string
+    enabled: boolean
+    modelInvocable: boolean
+    userInvocable: boolean
+  }
+  files: { path: string; size: number; kind: 'markdown' | 'text' | 'binary' }[]
+  source: BotSkillSource
+  warnings: string[]
+}
+
+export const skillsApi = {
+  previewGithub: (url: string) => post<GithubSkillPreview>('/api/skills/github/preview', { url }, { timeoutMs: 60000 }),
+  importGithub: (botId: string, previewId: string) => post<Bot>('/api/skills/github/import', { botId, previewId }, { timeoutMs: 60000 }),
 }
 
 export const approvalsApi = {

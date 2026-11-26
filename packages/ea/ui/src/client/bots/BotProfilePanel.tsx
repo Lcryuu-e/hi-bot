@@ -14,6 +14,7 @@ import { invalidate, useApiData } from '../data.ts'
 import { BotEditDialog } from './BotEditDialog.tsx'
 import { BotLibraryFileDialog, LIBRARY_GROUP_LABELS, type LibraryGroup } from './BotLibraryFileDialog.tsx'
 import { BotSkillDialog } from './BotSkillDialog.tsx'
+import { BotSkillImportDialog } from './BotSkillImportDialog.tsx'
 
 /** Props supplied by the right Sidebar tab body registration. */
 export interface BotProfilePanelProps {
@@ -84,6 +85,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
   const [skillEditor, setSkillEditor] = useState<BotSkill | null | undefined>(undefined)
   const [skillSaving, setSkillSaving] = useState(false)
   const [skillError, setSkillError] = useState<string | undefined>(undefined)
+  const [skillImportOpen, setSkillImportOpen] = useState(false)
   const botRes = useApiData<Bot>(`ea:bot:${botId}`, () => botsApi.get(botId), { cacheMs: 4_000, pollMs: 10_000 })
   const memoryRes = useApiData(`ea:bot-memory:${botId}`, () => botsApi.memory(botId), { cacheMs: 6_000, pollMs: 20_000 })
   const memory = memoryRes.data
@@ -96,6 +98,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
     setSkillEditor(undefined)
     setSkillError(undefined)
     setSkillSaving(false)
+    setSkillImportOpen(false)
     setRoutineForm(undefined)
   }, [botId])
 
@@ -229,6 +232,16 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
         onClose={() => { setFileEditor(undefined); setFileError(undefined) }}
         onSave={saveFile}
       />
+      <BotSkillImportDialog
+        open={skillImportOpen}
+        botId={bot.id}
+        onClose={() => setSkillImportOpen(false)}
+        onImported={(updated) => {
+          invalidate(`ea:bot:${bot.id}`)
+          invalidate('ea:bots')
+          botRes.setData(updated)
+        }}
+      />
       <BotSkillDialog
         open={skillEditor !== undefined}
         skill={skillEditor ?? undefined}
@@ -352,7 +365,10 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
         <div className="ea-bot-skills">
           <div className="ea-bot-section-head">
             <span>技能包</span>
-            <button type="button" className="ea-bot-link" onClick={() => { setSkillError(undefined); setSkillEditor(null) }}>添加技能</button>
+            <span className="ea-bot-skill-actions">
+              <button type="button" className="ea-bot-link" onClick={() => setSkillImportOpen(true)}>从 GitHub 导入</button>
+              <button type="button" className="ea-bot-link" onClick={() => { setSkillError(undefined); setSkillEditor(null) }}>添加技能</button>
+            </span>
           </div>
           <p className="ea-bot-footnote">技能只注入当前 Bot 的会话身份层；其他 Bot 不可见。保存后对新会话生效。</p>
           {skillError === undefined ? null : <p className="ea-bot-error">{skillError}</p>}
@@ -365,6 +381,8 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
                 <span className="ea-bot-file-meta">{skill.description}</span>
                 <span className="ea-bot-skill-flags">
                   {skill.enabled ? '启用' : '停用'} · {skill.modelInvocable ? '模型可加载' : '模型不可加载'}
+                  {' · '}{skill.files?.length ?? 0} 个文件
+                  {skill.source === undefined ? '' : ` · GitHub ${skill.source.repo}`}
                 </span>
               </span>
               <button type="button" className="ea-bot-file-edit" aria-label={`编辑 ${skill.name}`} title="编辑" onClick={() => { setSkillError(undefined); setSkillEditor(skill) }}><EditIcon size={14} /></button>

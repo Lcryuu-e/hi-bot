@@ -40,6 +40,9 @@ export function BotSkillDialog({ open, skill, saving, error, onClose, onSave }: 
       enabled,
       modelInvocable,
       userInvocable: skill?.userInvocable ?? true,
+      files: skill?.files ?? [],
+      ...(skill?.resourceRoot === undefined ? {} : { resourceRoot: skill.resourceRoot }),
+      ...(skill?.source === undefined ? {} : { source: skill.source }),
       updatedAt: new Date().toISOString(),
     })
   }

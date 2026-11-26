@@ -395,6 +395,29 @@ export const BotLibraryFileSchema = z.object({
 })
 export type BotLibraryFile = z.infer<typeof BotLibraryFileSchema>
 
+/** One file inside an imported skill directory. */
+export const BotSkillFileSchema = z.object({
+  path: z.string().min(1),
+  size: z.number().int().nonnegative(),
+  sha256: z.string().min(1),
+  kind: z.enum(['markdown', 'text', 'binary']),
+})
+export type BotSkillFile = z.infer<typeof BotSkillFileSchema>
+
+/** Provenance for a GitHub-imported skill. */
+export const BotSkillSourceSchema = z.object({
+  kind: z.literal('github'),
+  url: z.string().min(1),
+  repo: z.string().min(1),
+  path: z.string().min(1),
+  ref: z.string().min(1),
+  commit: z.string().min(1),
+  license: z.string().optional(),
+  contentHash: z.string().min(1),
+  importMode: z.enum(['directory', 'file']),
+})
+export type BotSkillSource = z.infer<typeof BotSkillSourceSchema>
+
 /** One Bot-scoped skill loaded through the native DSH skill catalog. */
 export const BotSkillSchema = z.object({
   id: Id,
@@ -406,6 +429,11 @@ export const BotSkillSchema = z.object({
   enabled: z.boolean().default(true),
   modelInvocable: z.boolean().default(true),
   userInvocable: z.boolean().default(true),
+  /** Files stored under the Bot's private skill directory. */
+  files: z.array(BotSkillFileSchema).default([]),
+  /** Absolute private resource directory, when the skill was imported. */
+  resourceRoot: z.string().optional(),
+  source: BotSkillSourceSchema.optional(),
   updatedAt: IsoDate.optional(),
 })
 export type BotSkill = z.infer<typeof BotSkillSchema>

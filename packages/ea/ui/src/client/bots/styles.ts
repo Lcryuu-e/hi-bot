@@ -147,6 +147,17 @@ export const botPanelStyles = String.raw`
   border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); background: transparent; color: inherit;
 }
 .ea-bot-skills { display: flex; flex-direction: column; gap: 8px; }
+.ea-bot-skill-actions { display: inline-flex; gap: 10px; align-items: center; }
+.ea-skill-import-preview { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; }
+.ea-skill-import-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ea-skill-import-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-skill-import-warning { margin: 0; font-size: 11.5px; line-height: 1.5; color: #a16207; }
+.ea-skill-import-files { display: flex; flex-direction: column; gap: 3px; max-height: 180px; overflow-y: auto; padding: 7px 9px; border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); border-radius: 8px; }
+.ea-skill-import-file { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; }
+.ea-skill-import-file span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--dsw-font-mono, monospace); }
+.ea-skill-import-content { font-size: 11.5px; }
+.ea-skill-import-content summary { cursor: pointer; color: var(--dsw-alias-label-secondary, #5b6470); }
+.ea-skill-import-content pre { max-height: 260px; overflow: auto; margin: 8px 0 0; padding: 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2, #f2f4f7); font-family: var(--dsw-font-mono, monospace); font-size: 10.5px; line-height: 1.5; white-space: pre-wrap; }
 .ea-bot-skill { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); border-radius: 10px; background: var(--dsw-alias-card-fill, #fff); }
 .ea-bot-skill-icon { color: #7b61ff; font-size: 14px; }
 .ea-bot-skill-flags { font-size: 10px; color: var(--dsw-alias-label-tertiary, #7c8590); }

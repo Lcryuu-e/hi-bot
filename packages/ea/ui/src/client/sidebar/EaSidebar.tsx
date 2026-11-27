@@ -13,7 +13,7 @@ import { useMemo, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Bot } from '@ea/shared'
 import { useApiData } from '../data.ts'
 import { botsApi } from '../api.ts'
-import { BotAvatar, botAvatarColor, botAvatarListColor, botAvatarShape, type BotAvatarGaze } from '../components/BotAvatar.tsx'
+import { BotAvatar, botAvatarColor, botAvatarListColor, botAvatarListShape, botAvatarShape, type BotAvatarGaze, type BotAvatarShape } from '../components/BotAvatar.tsx'
 
 /** Owner share passed by the sidebar shell. */
 export interface EaSidebarOwnerProps {
@@ -33,7 +33,7 @@ export interface EaSidebarInjected {
 const DEFAULT_COLOR = '#2ee59d'
 
 /** One Bot list row. */
-function botRow(bot: Bot, active: boolean, color: string, onOpen: () => void): ReactNode {
+function botRow(bot: Bot, active: boolean, color: string, shape: BotAvatarShape, onOpen: () => void): ReactNode {
   return (
     <button
       type="button"
@@ -43,7 +43,7 @@ function botRow(bot: Bot, active: boolean, color: string, onOpen: () => void): R
       title={bot.role}
     >
       <span className="ea-side-row-avatar">
-        <BotAvatar color={color} size={32} shape={botAvatarShape(bot.name, true)} />
+        <BotAvatar color={color} size={36} shape={shape} />
       </span>
       <span className="ea-side-row-body">
         <span className="ea-side-row-title">{bot.name}</span>
@@ -100,15 +100,18 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
   }, [list])
   const big = useMemo(() => ordered.slice(0, 3), [ordered])
   const small = useMemo(() => ordered.slice(3), [ordered])
-  const smallColors = useMemo(() => {
-    const colors: string[] = []
-    let previous = ''
+  const smallLooks = useMemo(() => {
+    const looks: { color: string; shape: BotAvatarShape }[] = []
+    let previousColor = ''
+    let previousShape: BotAvatarShape | undefined
     for (const bot of small) {
-      const color = botAvatarListColor(bot.name, previous)
-      colors.push(color)
-      previous = color
+      const color = botAvatarListColor(bot.name, previousColor)
+      const shape = botAvatarListShape(bot.name, previousShape)
+      looks.push({ color, shape })
+      previousColor = color
+      previousShape = shape
     }
-    return colors
+    return looks
   }, [small])
 
   if (!wide) {
@@ -132,7 +135,7 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
       </div>
       {small.length > 0 ? (
         <div className="ea-side-list">
-          {small.map((bot, index) => botRow(bot, props.activeBotId === bot.id, smallColors[index] ?? botAvatarColor(bot.name), () => { props.openBot(bot.id) }))}
+          {small.map((bot, index) => botRow(bot, props.activeBotId === bot.id, smallLooks[index]?.color ?? botAvatarColor(bot.name), smallLooks[index]?.shape ?? botAvatarShape(bot.name, true), () => { props.openBot(bot.id) }))}
         </div>
       ) : null}
       {list.length === 0 ? <div className="ea-side-empty">暂无机器人</div> : null}

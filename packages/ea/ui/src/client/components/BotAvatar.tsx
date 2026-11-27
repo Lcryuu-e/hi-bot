@@ -27,6 +27,14 @@ export function botAvatarListColor(seed: string, previous: string | undefined): 
   return AVATAR_COLORS[(index + 1) % AVATAR_COLORS.length] as string
 }
 
+/** Pick a silhouette that differs from the previous compact row. */
+export function botAvatarListShape(seed: string, previous: BotAvatarShape | undefined): BotAvatarShape {
+  const shape = botAvatarShape(seed, true)
+  if (shape !== previous) return shape
+  const order: BotAvatarShape[] = ['circle', 'square', 'triangle']
+  return order[(order.indexOf(shape) + 1) % order.length] as BotAvatarShape
+}
+
 /** Deterministic silhouette for one Bot; triangle is reserved for the compact list. */
 export function botAvatarShape(seed: string, allowTriangle = false): BotAvatarShape {
   let hash = 0

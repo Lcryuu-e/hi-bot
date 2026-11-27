@@ -84,9 +84,9 @@ export const sidebarStyles = String.raw`
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 10.5px; line-height: 14px; color: var(--dsw-alias-label-secondary, #5b6470);
 }
-.ea-side-list { display: flex; flex: 1; flex-direction: column; gap: 4px; min-height: 0; margin-top: 10px; overflow-y: auto; }
+.ea-side-list { display: flex; flex: 1; flex-direction: column; gap: 5px; min-height: 0; margin-top: 12px; overflow-y: auto; }
 .ea-side-row {
-  display: flex; align-items: center; gap: 12px; width: 100%; flex: none; padding: 10px 10px;
+  display: flex; align-items: center; gap: 13px; width: 100%; flex: none; padding: 11px 10px;
   border: none; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
   position: relative; transform-origin: left center;
   transition: background 160ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease;
@@ -104,9 +104,9 @@ export const sidebarStyles = String.raw`
 }
 .ea-side-row:hover .ea-side-row-avatar { transform: translateX(2px) scale(1.14); filter: drop-shadow(0 3px 5px rgba(8, 18, 32, 0.18)); }
 .ea-side-row-active .ea-side-row-avatar { transform: scale(1.06); }
-.ea-side-row-body { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
-.ea-side-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 560; line-height: 18px; }
-.ea-side-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-side-row-body { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+.ea-side-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 560; line-height: 19px; }
+.ea-side-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 17px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-side-empty { padding: 10px 8px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-side-add {
   display: flex; align-items: center; justify-content: center; gap: 4px; flex: none; margin-top: 6px;

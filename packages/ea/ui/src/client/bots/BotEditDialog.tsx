@@ -74,7 +74,6 @@ export function BotEditDialog({ open, botId, onClose, onSaved }: BotEditDialogPr
       persona: draft.persona,
       profile: draft.profile,
       activity: draft.activity,
-      avatarColor: draft.avatarColor,
       enabled: draft.enabled,
       model: draft.model,
       approvalPolicy: draft.approvalPolicy,
@@ -123,7 +122,6 @@ export function BotEditDialog({ open, botId, onClose, onSaved }: BotEditDialogPr
         <div className="ea-form">
           <div className="ea-form-grid">
             <Field label="名称" required><TextInput value={draft.name} onChange={value => set('name', value)} /></Field>
-            <Field label="头像色"><TextInput value={draft.avatarColor ?? ''} onChange={value => set('avatarColor', value === '' ? undefined : value)} placeholder="#7b61ff" /></Field>
           </div>
           <Field label="岗位" required><TextInput value={draft.role} onChange={value => set('role', value)} /></Field>
           <Field label="人设" required><TextArea value={draft.persona} onChange={value => set('persona', value)} rows={7} /></Field>

@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Bot, BotLibraryFile, BotRoutine, BotSkill } from '@ea/shared'
 import { botsApi } from '../api.ts'
-import { BotGlyph } from '../components/BotGlyph.tsx'
+import { BotAvatar, botAvatarColor, botAvatarShape } from '../components/BotAvatar.tsx'
 import { CloseIcon, EditIcon } from '../icons.tsx'
 import { invalidate, useApiData } from '../data.ts'
 import { BotEditDialog } from './BotEditDialog.tsx'
@@ -30,13 +30,6 @@ function formatUpdated(iso: string | undefined): string {
   const month = `${date.getMonth() + 1}`.padStart(2, '0')
   const day = `${date.getDate()}`.padStart(2, '0')
   return `${month}-${day}`
-}
-
-function avatarTone(seed: string): string {
-  const tones = ['#2ee59d', '#7b61ff', '#3d8bff', '#f2a63b', '#e05c7a', '#48c7d8']
-  let hash = 0
-  for (const char of seed) hash = (hash * 31 + char.codePointAt(0)!) % 997
-  return tones[hash % tones.length] as string
 }
 
 /** One routine row with its enable switch. */
@@ -212,7 +205,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
         </button>
       )}
       <div className="ea-bot-hero">
-        <BotGlyph color={bot.avatarColor ?? avatarTone(bot.id)} size={56} />
+        <BotAvatar color={botAvatarColor(bot.name)} size={56} shape={botAvatarShape(bot.name)} />
         <span className="ea-bot-hero-name">{bot.name}</span>
         <span className="ea-bot-hero-role">{bot.role}</span>
         <span className="ea-bot-hero-status">

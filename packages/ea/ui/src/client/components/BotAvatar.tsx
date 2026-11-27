@@ -6,6 +6,27 @@
  */
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 
+/** Available Bot silhouette shapes. */
+export type BotAvatarShape = 'circle' | 'square' | 'triangle'
+
+/** Fixed colors used to generate a Bot's avatar without user configuration. */
+const AVATAR_COLORS = ['#2ee59d', '#7b61ff', '#3d8bff', '#f2a63b', '#e05c7a', '#48c7d8'] as const
+
+/** Deterministic solid color for one Bot. */
+export function botAvatarColor(seed: string): string {
+  let hash = 0
+  for (const char of seed) hash = (hash * 31 + char.codePointAt(0)!) % 997
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length] as string
+}
+
+/** Deterministic silhouette for one Bot; triangle is reserved for the compact list. */
+export function botAvatarShape(seed: string, allowTriangle = false): BotAvatarShape {
+  let hash = 0
+  for (const char of seed) hash = (hash * 31 + char.codePointAt(0)!) % 997
+  const shape = (['circle', 'square', 'triangle'] as const)[hash % 3] as BotAvatarShape
+  return shape === 'triangle' && !allowTriangle ? 'square' : shape
+}
+
 /** Pointer gaze in normalized card coordinates (-1..1). */
 export interface BotAvatarGaze {
   /** -1 left, 1 right. */
@@ -20,8 +41,8 @@ export interface BotAvatarProps {
   readonly color: string
   /** Rendered wrapper edge in pixels. */
   readonly size: number
-  /** Card shape: the middle shortcut is square, the others are circles. */
-  readonly shape: 'circle' | 'square'
+  /** Silhouette shape. */
+  readonly shape: BotAvatarShape
   /** Current pointer gaze; omitted renders the static mark. */
   readonly gaze?: BotAvatarGaze
   /** Extra class for placement. */
@@ -32,6 +53,8 @@ export interface BotAvatarProps {
 const VIEWBOX = 192
 /** Rest center of the eye hole pair in the source box. */
 const EYE_CENTER = { x: 112, y: 76 }
+/** Rounded upward triangle used by compact list avatars. */
+const TRIANGLE_PATH = 'M96 30 Q105 30 110 39 L159 126 Q164 136 153 141 L39 141 Q28 136 33 126 L82 39 Q87 30 96 30 Z'
 
 /**
  * Draw the large Bot mark.
@@ -45,10 +68,11 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
   // The Grok mark fills 60% of its 192 box; render the box larger so the body
   // matches the 60px shortcut size.
   const box = Math.round(size * 1.533)
-  const eyeRotation = shape === 'square' ? -17 : -35
+  const eyeRotation = shape === 'square' ? -17 : shape === 'triangle' ? -24 : -35
   const eyeRef = useRef<SVGGElement>(null)
-  const current = useRef({ x: EYE_CENTER.x, y: EYE_CENTER.y, rotation: shape === 'square' ? -17 : -35, scale: 1 })
-  const target = useRef({ x: EYE_CENTER.x, y: EYE_CENTER.y, rotation: shape === 'square' ? -17 : -35, scale: 1 })
+  const restRotation = shape === 'square' ? -17 : shape === 'triangle' ? -24 : -35
+  const current = useRef({ x: EYE_CENTER.x, y: EYE_CENTER.y, rotation: restRotation, scale: 1 })
+  const target = useRef({ x: EYE_CENTER.x, y: EYE_CENTER.y, rotation: restRotation, scale: 1 })
   const frame = useRef(0)
   const previous = useRef(0)
   const active = gaze !== undefined
@@ -68,7 +92,7 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
     : {
       x: EYE_CENTER.x,
       y: EYE_CENTER.y,
-      rotation: shape === 'square' ? -17 : -35,
+      rotation: restRotation,
       scale: 1,
     }
   useEffect(() => {
@@ -116,7 +140,9 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
           <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
             {shape === 'circle'
               ? <circle cx="96" cy="96" r="54.5" />
-              : <rect x="41.5" y="41.5" width="109" height="109" rx="27" />}
+              : shape === 'square'
+                ? <rect x="41.5" y="41.5" width="109" height="109" rx="27" />
+                : <path d={TRIANGLE_PATH} />}
           </clipPath>
           <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={VIEWBOX} height={VIEWBOX}>
             <rect width={VIEWBOX} height={VIEWBOX} fill="#fff" />
@@ -134,7 +160,9 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
         </defs>
         {shape === 'circle'
           ? <circle cx="96" cy="96" r="58" fill={color} mask={`url(#${maskId})`} />
-          : <rect x="38" y="38" width="116" height="116" rx="30" fill={color} mask={`url(#${maskId})`} />}
+          : shape === 'square'
+            ? <rect x="38" y="38" width="116" height="116" rx="30" fill={color} mask={`url(#${maskId})`} />
+            : <path d={TRIANGLE_PATH} fill={color} mask={`url(#${maskId})`} />}
       </svg>
     </span>
   )

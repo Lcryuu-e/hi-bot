@@ -13,8 +13,7 @@ import { useMemo, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Bot } from '@ea/shared'
 import { useApiData } from '../data.ts'
 import { botsApi } from '../api.ts'
-import { BotGlyph } from '../components/BotGlyph.tsx'
-import { BotAvatar, type BotAvatarGaze } from '../components/BotAvatar.tsx'
+import { BotAvatar, botAvatarColor, botAvatarShape, type BotAvatarGaze } from '../components/BotAvatar.tsx'
 
 /** Owner share passed by the sidebar shell. */
 export interface EaSidebarOwnerProps {
@@ -30,9 +29,6 @@ export interface EaSidebarInjected {
   readonly openBot: (botId: string) => void
 }
 
-/** Fallback fill for a Bot without its own color. */
-const DEFAULT_COLOR = '#2ee59d'
-
 /** One Bot list row. */
 function botRow(bot: Bot, active: boolean, onOpen: () => void): ReactNode {
   return (
@@ -43,7 +39,9 @@ function botRow(bot: Bot, active: boolean, onOpen: () => void): ReactNode {
       onClick={onOpen}
       title={bot.role}
     >
-      <BotGlyph color={bot.avatarColor ?? DEFAULT_COLOR} size={24} />
+      <span className="ea-side-row-avatar">
+        <BotAvatar color={botAvatarColor(bot.name)} size={24} shape={botAvatarShape(bot.name, true)} />
+      </span>
       <span className="ea-side-row-body">
         <span className="ea-side-row-title">{bot.name}</span>
         <span className="ea-side-row-sub">{bot.activity !== undefined && bot.activity !== '' ? bot.activity : bot.role}</span>
@@ -80,7 +78,7 @@ function BotTile({ bot, active, shape, onOpen }: {
       title={bot.role}
     >
       <span className="ea-tile-face">
-        <BotAvatar color={bot.avatarColor ?? DEFAULT_COLOR} size={60} shape={shape} gaze={gaze} />
+        <BotAvatar color={botAvatarColor(bot.name)} size={60} shape={shape} gaze={gaze} />
       </span>
       <span className="ea-tile-label">{bot.name}</span>
     </button>

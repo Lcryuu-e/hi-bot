@@ -10,7 +10,7 @@
 import type { ReactNode } from 'react'
 import type { Bot } from '@ea/shared'
 import { botsApi } from '../api.ts'
-import { BotGlyph } from '../components/BotGlyph.tsx'
+import { BotAvatar, botAvatarColor, botAvatarShape } from '../components/BotAvatar.tsx'
 import { useApiData } from '../data.ts'
 
 /** One Session→Bot row, as the Host reports it. */
@@ -28,9 +28,6 @@ export interface BotChromeButtonProps {
   /** Show/hide the Bot detail tab for the Session on screen. */
   readonly onToggle: (botId: string, sessionId: string) => void
 }
-
-/** Fallback fill for a Bot without its own color. */
-const DEFAULT_COLOR = '#2ee59d'
 
 /**
  * Render the chrome entry.
@@ -56,7 +53,7 @@ export function BotChromeButton({ sessionId, onToggle }: BotChromeButtonProps): 
       title={bot === undefined ? name : `${name} · ${bot.role}`}
       onClick={() => { onToggle(botId, sessionId) }}
     >
-      <BotGlyph color={bot?.avatarColor ?? DEFAULT_COLOR} size={22} />
+      <BotAvatar color={botAvatarColor(name)} size={22} shape={botAvatarShape(name)} />
     </button>
   )
 }

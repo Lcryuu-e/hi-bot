@@ -44,7 +44,6 @@ export function BotCreateDialog({ open, bots, defaults, onClose, onCreated }: Bo
   const [persona, setPersona] = useState<string>(PERSONA.worker)
   const [provider, setProvider] = useState(defaults?.model.provider ?? 'deepseek-official')
   const [model, setModel] = useState(defaults?.model.model ?? 'deepseek-flash')
-  const [avatarColor, setAvatarColor] = useState('#7b61ff')
   const [enabled, setEnabled] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -80,7 +79,6 @@ export function BotCreateDialog({ open, bots, defaults, onClose, onCreated }: Bo
       role: role.trim(),
       persona,
       model: { provider: provider.trim(), model: model.trim() },
-      avatarColor,
       enabled,
     }
     void botsApi.create(input).then((bot) => {
@@ -129,9 +127,6 @@ export function BotCreateDialog({ open, bots, defaults, onClose, onCreated }: Bo
                 { value: 'lead', label: '主 Bot', disabled: hasLead },
               ]}
             />
-          </Field>
-          <Field label="头像色">
-            <TextInput value={avatarColor} onChange={setAvatarColor} placeholder="#7b61ff" />
           </Field>
         </div>
         <Field label="岗位" required>

@@ -737,4 +737,104 @@ body.ea-child-session [class*="composerStack"] { display: none !important; }
 .ea-flow-preview-index { color: var(--dsw-alias-label-tertiary, #7c8590); min-width: 12px; }
 .ea-flow-preview-title { font-weight: 500; }
 .ea-flow-preview-meta { color: var(--dsw-alias-label-tertiary, #7c8590); }
+
+/* ---------- cross-project board ---------- */
+.ea-board-page { width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; }
+.ea-board-section { min-width: 0; }
+.ea-board-columns { width: 100%; max-width: 100%; min-width: 0; }
+.ea-board-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  flex-wrap: wrap; margin-bottom: 14px;
+}
+.ea-board-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ea-board-filters .ea-select { width: auto; min-width: 132px; }
+.ea-board-updated { font-size: 11.5px; color: var(--ea-sub); }
+.ea-board-alerts {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  margin-bottom: 12px;
+}
+.ea-board-alert {
+  display: flex; flex-direction: column; gap: 2px; padding: 11px 13px;
+  border: 1px solid var(--ea-border); border-radius: 10px;
+  background: var(--ea-elev); box-shadow: inset 3px 0 0 var(--ea-border-strong);
+}
+.ea-board-alert span { font-size: 11.5px; color: var(--ea-sub); font-weight: 550; }
+.ea-board-alert strong { font-size: 19px; line-height: 1.2; }
+.ea-board-alert small { font-size: 10.5px; color: var(--ea-sub); line-height: 1.4; }
+.ea-board-alert-amber { box-shadow: inset 3px 0 0 #f2a63b; }
+.ea-board-alert-purple { box-shadow: inset 3px 0 0 #7b61ff; }
+.ea-board-alert-red { box-shadow: inset 3px 0 0 #e05c7a; }
+.ea-board-alert-muted { box-shadow: inset 3px 0 0 #9aa3ad; }
+.ea-board-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.ea-board-section { margin-top: 20px; }
+.ea-board-section-head {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+  margin-bottom: 9px;
+}
+.ea-board-section-head h2 { font-size: 14px; font-weight: 650; }
+.ea-board-section-head p { margin-top: 3px; font-size: 11.5px; color: var(--ea-sub); }
+.ea-board-muted { font-size: 11px; color: var(--ea-sub); }
+.ea-board-delegations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.ea-board-delegation {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border: 1px solid var(--ea-border); border-radius: 10px; background: var(--ea-elev);
+}
+.ea-board-delegation-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ea-board-delegation-body strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.ea-board-delegation-body span { font-size: 11px; color: var(--ea-sub); }
+.ea-board-health { border: 1px solid var(--ea-border); border-radius: 12px; overflow: hidden; background: var(--ea-elev); }
+.ea-board-health-row {
+  display: grid; grid-template-columns: minmax(130px, 1.4fr) minmax(150px, 1.4fr) 70px minmax(90px, .9fr) 92px 76px;
+  align-items: center; gap: 12px; padding: 10px 14px;
+  border-bottom: 1px solid var(--ea-border); font-size: 12px;
+}
+.ea-board-health-row:last-child { border-bottom: none; }
+.ea-board-health-header { background: var(--ea-subtle); color: var(--ea-sub); font-size: 10.5px; font-weight: 600; }
+.ea-board-health-row strong { font-size: 12.5px; font-weight: 600; }
+.ea-board-progress { display: flex; flex-direction: column; gap: 3px; }
+.ea-board-progress-head { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ea-sub); }
+.ea-board-gate { font-weight: 600; color: var(--ea-text); }
+.ea-board-members { display: flex; align-items: center; }
+.ea-board-members .ea-bot-avatar { margin-right: -6px; }
+.ea-board-health .ea-badge { justify-self: start; }
+.ea-board-columns {
+  display: flex; align-items: flex-start; gap: 10px; overflow-x: auto;
+  padding: 2px 0 12px; scroll-snap-type: x proximity;
+}
+.ea-board-column {
+  flex: 0 0 268px; min-height: 260px; max-height: 570px; display: flex; flex-direction: column;
+  border: 1px solid var(--ea-border); border-radius: 12px; background: var(--ea-subtle);
+  scroll-snap-align: start;
+}
+.ea-board-column-head {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--ea-border);
+}
+.ea-board-column-head > div { display: flex; align-items: center; gap: 7px; }
+.ea-board-column-head strong { font-size: 12.5px; }
+.ea-board-column-head > span { font-size: 10.5px; color: var(--ea-sub); }
+.ea-board-column-head .ea-badge { margin-left: auto; }
+.ea-board-column-body { display: flex; flex-direction: column; gap: 7px; padding: 8px; overflow-y: auto; }
+.ea-board-task {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px;
+  border: 1px solid var(--ea-border); background: var(--ea-elev);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+}
+.ea-board-task-gate { border-left: 3px solid #7b61ff; }
+.ea-board-task-integration { border-left: 3px solid #3d8bff; }
+.ea-board-task-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ea-board-task-title { font-size: 12.5px; font-weight: 600; line-height: 1.45; }
+.ea-board-task-project { font-size: 10.5px; color: var(--ea-sub); }
+.ea-board-task-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 1px; }
+.ea-board-person { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 10.5px; color: var(--ea-sub); }
+.ea-board-person span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ea-board-task-meta { flex: none; font-size: 10px; color: var(--ea-sub); text-align: right; }
+.ea-board-task-note { padding: 4px 6px; border-radius: 6px; font-size: 10.5px; color: #b42318; background: var(--ea-red-bg); }
+.ea-board-task-note.is-muted { color: var(--ea-sub); background: var(--ea-subtle); }
+@media (max-width: 1100px) {
+  .ea-board-alerts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ea-board-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ea-board-health-row { grid-template-columns: minmax(120px, 1.2fr) minmax(130px, 1.2fr) 64px 80px; }
+  .ea-board-health-row > :nth-child(5), .ea-board-health-row > :nth-child(6) { display: none; }
+}
 `

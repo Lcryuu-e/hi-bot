@@ -26,6 +26,7 @@ interface CacheEntry {
 }
 
 const cache = new Map<string, CacheEntry>()
+const invalidationListeners = new Set<(key: string | RegExp) => void>()
 const DEFAULT_CACHE_MS = 8_000
 
 function cacheGet<T>(key: string, maxAgeMs: number): T | undefined {
@@ -43,11 +44,12 @@ function cacheSet(key: string, data: unknown): void {
 export function invalidate(key: string | RegExp): void {
   if (typeof key === 'string') {
     cache.delete(key)
-    return
+  } else {
+    for (const existing of [...cache.keys()]) {
+      if (key.test(existing)) cache.delete(existing)
+    }
   }
-  for (const existing of [...cache.keys()]) {
-    if (key.test(existing)) cache.delete(existing)
-  }
+  for (const listener of [...invalidationListeners]) listener(key)
 }
 
 /* ------------------------------------------------------------------ */
@@ -101,6 +103,15 @@ export function useApiData<T>(
       aliveRef.current = false
     }
   }, [])
+
+  useEffect(() => {
+    const onInvalidate = (changed: string | RegExp): void => {
+      const matches = typeof changed === 'string' ? changed === key : changed.test(key)
+      if (matches) setNonce(value => value + 1)
+    }
+    invalidationListeners.add(onInvalidate)
+    return () => { invalidationListeners.delete(onInvalidate) }
+  }, [key])
 
   useEffect(() => {
     if (options.enabled === false) {

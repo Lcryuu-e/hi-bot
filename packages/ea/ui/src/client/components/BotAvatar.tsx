@@ -19,6 +19,14 @@ export function botAvatarColor(seed: string): string {
   return AVATAR_COLORS[hash % AVATAR_COLORS.length] as string
 }
 
+/** Pick a nearby palette color that differs from the previous row. */
+export function botAvatarListColor(seed: string, previous: string | undefined): string {
+  const base = botAvatarColor(seed)
+  if (base !== previous) return base
+  const index = AVATAR_COLORS.indexOf(base as typeof AVATAR_COLORS[number])
+  return AVATAR_COLORS[(index + 1) % AVATAR_COLORS.length] as string
+}
+
 /** Deterministic silhouette for one Bot; triangle is reserved for the compact list. */
 export function botAvatarShape(seed: string, allowTriangle = false): BotAvatarShape {
   let hash = 0
@@ -70,9 +78,10 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
   const box = Math.round(size * 1.533)
   const eyeRotation = shape === 'square' ? -17 : shape === 'triangle' ? -24 : -35
   const eyeRef = useRef<SVGGElement>(null)
-  const restRotation = shape === 'square' ? -17 : shape === 'triangle' ? -24 : -35
-  const current = useRef({ x: EYE_CENTER.x, y: EYE_CENTER.y, rotation: restRotation, scale: 1 })
-  const target = useRef({ x: EYE_CENTER.x, y: EYE_CENTER.y, rotation: restRotation, scale: 1 })
+  const restRotation = shape === 'square' ? -17 : shape === 'triangle' ? -17 : -35
+  const eyeCenter = shape === 'triangle' ? { x: 98, y: 86 } : EYE_CENTER
+  const current = useRef({ x: eyeCenter.x, y: eyeCenter.y, rotation: restRotation, scale: 1 })
+  const target = useRef({ x: eyeCenter.x, y: eyeCenter.y, rotation: restRotation, scale: 1 })
   const frame = useRef(0)
   const previous = useRef(0)
   const active = gaze !== undefined
@@ -90,8 +99,8 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
       scale: 1 - distance * 0.18,
     }
     : {
-      x: EYE_CENTER.x,
-      y: EYE_CENTER.y,
+      x: eyeCenter.x,
+      y: eyeCenter.y,
       rotation: restRotation,
       scale: 1,
     }
@@ -150,7 +159,7 @@ export function BotAvatar({ color, size, shape, gaze, className }: BotAvatarProp
               <g
                 ref={eyeRef}
                 className="ea-bot-avatar-eyes"
-                transform={`translate(${EYE_CENTER.x} ${EYE_CENTER.y}) rotate(${eyeRotation}) scale(1)`}
+                transform={`translate(${eyeCenter.x} ${eyeCenter.y}) rotate(${eyeRotation}) scale(1)`}
               >
                 <rect x="-23" y="-17" width="16" height="34" rx="8" fill="#000" />
                 <rect x="7" y="-17" width="16" height="34" rx="8" fill="#000" />

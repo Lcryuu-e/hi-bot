@@ -10,7 +10,7 @@
 import type { ReactNode } from 'react'
 import type { Bot } from '@ea/shared'
 import { botsApi } from '../api.ts'
-import { BotAvatar, botAvatarColor, botAvatarShape } from '../components/BotAvatar.tsx'
+import { BotAvatar } from '../components/BotAvatar.tsx'
 import { useApiData } from '../data.ts'
 
 /** One Session→Bot row, as the Host reports it. */
@@ -53,7 +53,7 @@ export function BotChromeButton({ sessionId, onToggle }: BotChromeButtonProps): 
       title={bot === undefined ? name : `${name} · ${bot.role}`}
       onClick={() => { onToggle(botId, sessionId) }}
     >
-      <BotAvatar color={botAvatarColor(name)} size={22} shape={botAvatarShape(name)} />
+      <BotAvatar color={bot?.avatarColor ?? '#2ee59d'} size={22} shape="circle" />
     </button>
   )
 }

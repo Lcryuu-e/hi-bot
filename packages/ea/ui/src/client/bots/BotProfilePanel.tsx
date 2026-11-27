@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Bot, BotLibraryFile, BotRoutine, BotSkill } from '@ea/shared'
 import { botsApi } from '../api.ts'
-import { BotAvatar, botAvatarColor, botAvatarShape } from '../components/BotAvatar.tsx'
+import { BotAvatar } from '../components/BotAvatar.tsx'
 import { CloseIcon, EditIcon } from '../icons.tsx'
 import { invalidate, useApiData } from '../data.ts'
 import { BotEditDialog } from './BotEditDialog.tsx'
@@ -205,7 +205,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
         </button>
       )}
       <div className="ea-bot-hero">
-        <BotAvatar color={botAvatarColor(bot.name)} size={56} shape={botAvatarShape(bot.name)} />
+        <BotAvatar color={bot.avatarColor ?? '#2ee59d'} size={56} shape="circle" />
         <span className="ea-bot-hero-name">{bot.name}</span>
         <span className="ea-bot-hero-role">{bot.role}</span>
         <span className="ea-bot-hero-status">

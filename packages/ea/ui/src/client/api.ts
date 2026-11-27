@@ -251,8 +251,20 @@ export const getPing = () => get<{ ok: boolean; pong: string }>('/api/ping', { t
 /* bots                                                                */
 /* ------------------------------------------------------------------ */
 
+/** Latest conversation preview attached to Bot list responses only. */
+export interface BotConversationPreview {
+  title: string
+  lastMessage?: string
+  summary?: string
+  lastAt: string
+}
+
+export interface BotWithConversation extends Bot {
+  conversation?: BotConversationPreview
+}
+
 export const botsApi = {
-  list: async () => normalizeList(await get<ListResponse<Bot>>('/api/bots')),
+  list: async () => normalizeList(await get<ListResponse<BotWithConversation>>('/api/bots')),
   get: (id: string) => get<Bot>(`/api/bots/${enc(id)}`),
   create: (input: BotCreate) => post<Bot>('/api/bots', input),
   patch: (id: string, input: BotPatch) => patch<Bot>(`/api/bots/${enc(id)}`, input),

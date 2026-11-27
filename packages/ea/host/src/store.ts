@@ -83,6 +83,8 @@ export interface TopicSegment {
   lastAt: string
   turnCount: number
   status: 'active' | 'closed'
+  /** Latest user text in the active segment, used as a compact list preview. */
+  lastMessage?: string
   summary?: string
 }
 
@@ -956,6 +958,12 @@ export class EnterpriseStore {
 
   activeTopicSegment(sessionId: string): TopicSegment | undefined {
     return this.listTopicSegments(sessionId).find(segment => segment.status === 'active')
+  }
+
+  latestTopicForBot(botId: string): TopicSegment | undefined {
+    return [...this.topicSegments.values()]
+      .filter(segment => segment.botId === botId)
+      .sort((a, b) => b.lastAt.localeCompare(a.lastAt))[0]
   }
 
   getSessionLink(sessionId: string): SessionLink | undefined {

@@ -289,7 +289,22 @@ async function route(
       }
     }
     if (segments.length === 2 && method === 'GET') {
-      sendJson(res, 200, { items: deps.store.allBots() })
+      sendJson(res, 200, {
+        items: deps.store.allBots().map((bot) => {
+          const topic = deps.store.latestTopicForBot(bot.id)
+          return {
+            ...bot,
+            ...(topic === undefined ? {} : {
+              conversation: {
+                title: topic.title,
+                ...(topic.lastMessage === undefined ? {} : { lastMessage: topic.lastMessage }),
+                ...(topic.summary === undefined ? {} : { summary: topic.summary }),
+                lastAt: topic.lastAt,
+              },
+            }),
+          }
+        }),
+      })
       return
     }
     if (segments.length === 2 && method === 'POST') {

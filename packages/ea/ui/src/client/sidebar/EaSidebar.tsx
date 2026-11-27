@@ -12,7 +12,7 @@
 import { useMemo, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Bot } from '@ea/shared'
 import { useApiData } from '../data.ts'
-import { botsApi } from '../api.ts'
+import { botsApi, type BotWithConversation } from '../api.ts'
 import { BotAvatar, botAvatarColor, botAvatarListColor, botAvatarListShape, botAvatarShape, type BotAvatarGaze, type BotAvatarShape } from '../components/BotAvatar.tsx'
 
 /** Owner share passed by the sidebar shell. */
@@ -32,6 +32,14 @@ export interface EaSidebarInjected {
 /** Fallback for the three large shortcut marks. */
 const DEFAULT_COLOR = '#2ee59d'
 
+/** Latest conversation text for the compact row's second line. */
+function conversationPreview(bot: Bot): string {
+  const preview = (bot as BotWithConversation).conversation
+  const latest = preview?.lastMessage ?? preview?.title ?? preview?.summary
+  if (latest !== undefined && latest.trim() !== '') return latest
+  return bot.activity !== undefined && bot.activity !== '' ? bot.activity : bot.role
+}
+
 /** One Bot list row. */
 function botRow(bot: Bot, active: boolean, color: string, shape: BotAvatarShape, onOpen: () => void): ReactNode {
   return (
@@ -47,7 +55,7 @@ function botRow(bot: Bot, active: boolean, color: string, shape: BotAvatarShape,
       </span>
       <span className="ea-side-row-body">
         <span className="ea-side-row-title">{bot.name}</span>
-        <span className="ea-side-row-sub">{bot.activity !== undefined && bot.activity !== '' ? bot.activity : bot.role}</span>
+        <span className="ea-side-row-sub">{conversationPreview(bot)}</span>
       </span>
     </button>
   )
@@ -91,7 +99,7 @@ function BotTile({ bot, active, shape, onOpen }: {
 /** Left-column occupant for the Bot hub. */
 export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): ReactNode {
   const { wide } = props
-  const bots = useApiData<Bot[]>('ea:bots', botsApi.list, { cacheMs: 8_000, pollMs: 20_000 })
+  const bots = useApiData<Bot[]>('ea:bots', botsApi.list, { cacheMs: 3_000, pollMs: 5_000 })
   const list = bots.data ?? []
   const ordered = useMemo(() => {
     const lead = list.find(bot => bot.kind === 'lead')

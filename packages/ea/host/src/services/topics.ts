@@ -151,7 +151,7 @@ export class TopicService {
     if (current === undefined) {
       return this.store.setTopicSegment({
         id: makeId('topic'), sessionId: input.sessionId, botId: bot.id,
-        title: topicTitle(text), startedAt: at, lastAt: at, turnCount: 1, status: 'active',
+        title: topicTitle(text), startedAt: at, lastAt: at, turnCount: 1, status: 'active', lastMessage: topicTitle(text),
       })
     }
     const gap = Date.parse(at) - Date.parse(current.lastAt)
@@ -162,13 +162,13 @@ export class TopicService {
       const closed = this.store.setTopicSegment({ ...current, status: 'closed', lastAt: at })
       const next = this.store.setTopicSegment({
         id: makeId('topic'), sessionId: input.sessionId, botId: bot.id,
-        title: topicTitle(text), startedAt: at, lastAt: at, turnCount: 1, status: 'active',
+        title: topicTitle(text), startedAt: at, lastAt: at, turnCount: 1, status: 'active', lastMessage: topicTitle(text),
       })
       void this.closeTopic(bot, closed, next, input.sessionId)
       return next
     }
     return this.store.setTopicSegment({
-      ...current, lastAt: at, turnCount: current.turnCount + 1,
+      ...current, lastAt: at, turnCount: current.turnCount + 1, lastMessage: topicTitle(text),
     })
   }
 

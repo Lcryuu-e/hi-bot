@@ -80,7 +80,7 @@ const DELEGATIONS = [
 
 const COLUMNS: readonly PreviewColumn[] = [
   {
-    id: 'todo', label: '待开始', caption: 'todo + ready',
+    id: 'todo', label: '待开始', caption: '',
     tasks: [
       { kind: 'work', title: '补齐竞品数据来源', project: '行业研究', assignee: BOTS.research, priority: 'high', artifacts: 0, updated: '12 分钟前' },
       { kind: 'work', title: '整理验收清单', project: '收口验收', assignee: BOTS.lead, priority: 'normal', artifacts: 0, updated: '28 分钟前' },
@@ -88,7 +88,7 @@ const COLUMNS: readonly PreviewColumn[] = [
     ],
   },
   {
-    id: 'running', label: '进行中', caption: 'running + waiting_input',
+    id: 'running', label: '进行中', caption: '',
     tasks: [
       { kind: 'work', title: '汇总行业研究结论', project: '行业研究', assignee: BOTS.research, priority: 'urgent', artifacts: 2, updated: '3 分钟前' },
       { kind: 'integration', title: '合并三份集成产物', project: '集成端到端', assignee: BOTS.engineer, priority: 'high', artifacts: 3, updated: '8 分钟前' },
@@ -97,7 +97,7 @@ const COLUMNS: readonly PreviewColumn[] = [
     ],
   },
   {
-    id: 'review', label: '待验收', caption: 'review',
+    id: 'review', label: '待验收', caption: '',
     tasks: [
       { kind: 'work', title: '竞品分析初稿', project: '行业研究', assignee: BOTS.research, priority: 'high', artifacts: 1, updated: '6 分钟前', problem: true },
       { kind: 'integration', title: '端到端集成报告', project: '集成端到端', assignee: BOTS.engineer, priority: 'normal', artifacts: 4, updated: '22 分钟前' },
@@ -112,7 +112,7 @@ const COLUMNS: readonly PreviewColumn[] = [
     ],
   },
   {
-    id: 'exception', label: '异常', caption: 'failed + cancelled',
+    id: 'exception', label: '异常', caption: '失败 / 取消',
     tasks: [
       { kind: 'work', title: '旧版导出兼容', project: '收口验收', assignee: BOTS.engineer, priority: 'high', artifacts: 0, updated: '昨天 14:22', note: '失败 · 已升级人工', problem: true },
       { kind: 'work', title: '过期市场数据抓取', project: '行业研究', assignee: BOTS.research, priority: 'low', artifacts: 0, updated: '3 天前', note: '已取消' },
@@ -131,13 +131,10 @@ function TaskCard({ task }: { task: PreviewTask }): ReactNode {
           ? <span className={`ea-board-priority ea-board-priority-${task.priority}`}>{PRIORITY_LABEL[task.priority]}</span>
           : null}
       </div>
-      <div className="ea-board-task-meta">
+      <div className="ea-board-task-meta" title={`${task.project} · ${task.assignee.name} · ${task.artifacts} 个产物`}>
         <span>{task.project}</span>
         <span className="ea-board-meta-sep">·</span>
         <BotAvatar color={task.assignee.color} size={16} shape={task.assignee.shape} />
-        <span>{task.assignee.name}</span>
-        {task.artifacts > 0 ? <><span className="ea-board-meta-sep">·</span><span>▤ {task.artifacts}</span></> : null}
-        {task.rework ? <><span className="ea-board-meta-sep">·</span><span>返工 {task.rework}</span></> : null}
         <span className="ea-board-task-age">{task.updated}</span>
       </div>
       {task.kind !== 'work' ? <div className="ea-board-task-kind">{KIND_LABEL[task.kind]}</div> : null}
@@ -242,7 +239,7 @@ export function BoardPanel(): ReactNode {
             <section className={`ea-board-column ea-board-column-${column.id}`} key={column.id}>
               <header className="ea-board-column-head">
                 <div><strong>{column.label}</strong><span className="ea-board-count">{column.tasks.length}</span></div>
-                <span>{column.caption}</span>
+                {column.caption === '' ? null : <span>{column.caption}</span>}
               </header>
               <div className="ea-board-column-body">
                 {column.tasks.slice(0, 3).map(task => <TaskCard key={`${task.project}-${task.title}`} task={task} />)}

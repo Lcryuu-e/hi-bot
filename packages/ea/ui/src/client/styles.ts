@@ -839,7 +839,7 @@ body.ea-child-session [class*="composerStack"] { display: none !important; }
 }
 
 /* ---------- board refinement ---------- */
-.ea-board-page { max-width: 1440px; }
+.ea-board-page { max-width: 1440px; padding-bottom: 30px; }
 .ea-board-page .ea-header { margin-bottom: 14px; }
 .ea-board-updated { font-size: 11.5px; color: var(--ea-sub); white-space: nowrap; }
 .ea-board-refresh { white-space: nowrap; }

@@ -1419,18 +1419,18 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-b7-teal { background: #a8e3f2; color: #10252b; }
 .ea-b7-sage { background: #c6d6b8; color: #1e291b; }
 .ea-b7-ink { background: #1b2024; border: 1px solid #2a3035; color: #e8edf2; }
-.ea-b7-overview { min-height: 150px; }
+.ea-b7-overview { min-height: 138px; }
 .ea-b7-overview-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 4px; }
 .ea-b7-overview-main > div { display: flex; flex-direction: column; gap: 1px; }
-.ea-b7-overview-main strong { font-size: 52px; line-height: .92; font-weight: 700; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.ea-b7-overview-main strong { font-size: 42px; line-height: .92; font-weight: 700; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
 .ea-b7-overview-main span { font-size: 10.5px; opacity: .68; }
 .ea-b7-share-label { align-items: flex-end; text-align: right; }
 .ea-b7-share-label strong { font-size: 24px; letter-spacing: -.03em; }
-.ea-b7-share { position: relative; display: flex; align-items: center; margin-top: 8px; height: 26px; }
-.ea-b7-share-track { display: block; width: 100%; height: 14px; border-radius: 999px; background: linear-gradient(90deg, #f2a63b 0%, #f7e36b 24%, #4d97ff 50%, #2ec4b6 74%, #8b7df4 100%); box-shadow: 0 0 20px rgba(142,216,248,.1); }
-.ea-b7-share-pointer { position: absolute; top: 50%; width: 5px; height: 24px; border-radius: 999px; background: #f7fbf2; box-shadow: 0 0 0 3px rgba(17,19,21,.85), 0 0 16px rgba(255,255,255,.35); transform: translate(-50%, -50%); }
-.ea-b7-token { min-height: 200px; }
-.ea-b7-bars { display: flex; align-items: flex-end; gap: 9px; height: 120px; padding-top: 6px; }
+.ea-b7-share { position: relative; display: flex; align-items: center; margin-top: 6px; height: 22px; }
+.ea-b7-share-track { display: block; width: 100%; height: 12px; border-radius: 999px; background: linear-gradient(90deg, #f2a63b 0%, #f7e36b 24%, #4d97ff 50%, #2ec4b6 74%, #8b7df4 100%); box-shadow: 0 0 20px rgba(142,216,248,.1); }
+.ea-b7-share-pointer { position: absolute; top: 50%; width: 5px; height: 20px; border-radius: 999px; background: #f7fbf2; box-shadow: 0 0 0 3px rgba(17,19,21,.85), 0 0 16px rgba(255,255,255,.35); transform: translate(-50%, -50%); }
+.ea-b7-token { min-height: 186px; }
+.ea-b7-bars { display: flex; align-items: flex-end; gap: 9px; height: 92px; padding-top: 4px; }
 .ea-b7-bar { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; min-width: 0; }
 .ea-b7-bar strong { font-size: 9.5px; font-weight: 650; opacity: .75; }
 .ea-b7-bar i { width: 70%; max-width: 26px; min-height: 5px; border-radius: 5px 5px 2px 2px; background: #1e7d86; }
@@ -1489,8 +1489,8 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-b7-calendar-nav button:hover { color: #e8edf2; border-color: #48515a; }
 .ea-b7-calendar-nav span { font-size: 10.5px; color: #9aa5b0; white-space: nowrap; }
 .ea-b7-weekdays span { color: #7f8b96; opacity: 1; }
-.ea-b7-days { gap: 2px; }
-.ea-b7-days button, .ea-b7-days .is-blank { flex-direction: column; gap: 2px; min-height: 32px; font-size: 10.5px; color: #dbe3ea; }
+.ea-b7-days { flex: 1; grid-auto-rows: minmax(0, 1fr); gap: 2px; }
+.ea-b7-days button, .ea-b7-days .is-blank { flex-direction: column; gap: 2px; aspect-ratio: auto; height: 100%; min-height: 0; font-size: 10.5px; color: #dbe3ea; }
 .ea-b7-days button:hover { background: rgba(255,255,255,.07); }
 .ea-b7-days button.is-past { color: #5f6972; opacity: .8; }
 .ea-b7-days button.is-today { box-shadow: inset 0 0 0 1px #d7f36b; }
@@ -1519,12 +1519,12 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-b7-layout { height: calc(100vh - 88px); min-height: 0; align-items: stretch; }
 .ea-b7-left { height: 100%; min-height: 0; }
 .ea-b7-overview, .ea-b7-token { flex: none; }
-.ea-b7-calendar { position: relative; flex: 1; min-height: 0; padding-bottom: 16px; overflow: hidden; }
+.ea-b7-calendar { position: relative; flex: 1; min-height: 0; padding-bottom: 16px; overflow: visible; }
 .ea-b7-calendar > header { margin-bottom: 8px; }
 .ea-b7-weekdays { margin-bottom: 3px; }
 .ea-b7-days button, .ea-b7-days .is-blank { min-height: 28px; }
 .ea-b7-event-popover {
-  position: absolute; z-index: 20; right: 12px; bottom: 12px; left: 12px;
+  position: absolute; z-index: 20; top: 0; left: calc(100% + 10px); width: 300px;
   padding: 12px; border: 1px solid #3a424b; border-radius: 13px;
   background: #24292e; box-shadow: 0 18px 44px rgba(0,0,0,.55);
 }
@@ -1539,4 +1539,7 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-b7-timeline-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .ea-b7-lanes { min-height: 100%; }
 .ea-b7-lane { min-height: 52px; }
+@media (max-width: 1100px) {
+  .ea-b7-event-popover { top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; }
+}
 `

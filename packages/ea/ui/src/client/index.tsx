@@ -159,7 +159,10 @@ function installPanels(ctx: ClientContext, shell: ShellStore): void {
     () => (
       <DshProvider ctx={ctx as never}>
         <ErrorBoundary label="看板">
-          <BoardPanel />
+          <BoardPanel onExit={() => {
+            shell.enterHome()
+            ctx.layout.selectPanel(null)
+          }} />
         </ErrorBoundary>
       </DshProvider>
     ),

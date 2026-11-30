@@ -1,57 +1,67 @@
 /**
  * Cross-project board UI scaffold.
  *
- * One question: what needs my attention across projects right now?
- * Data is intentionally a fixed fixture until the host aggregation lands.
+ * Three levels: global data, projects, and Bots. Data is a fixed fixture until
+ * the host aggregation is connected. The page takes over the full main column
+ * and only keeps a top tab bar.
  * @module @deepseek-ai/dsh-ea-ui/client/pages/board
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Badge, Page, PageHeader, Select } from '../components.tsx'
 import { BotAvatar } from '../components/BotAvatar.tsx'
 import { RefreshIcon } from '../icons.tsx'
+import { useDsh } from '../data.tsx'
 
+interface LevelTab {
+  readonly id: 'data' | 'projects' | 'bots'
+  readonly label: string
+}
 interface PreviewBot {
   readonly name: string
   readonly color: string
   readonly shape: 'circle' | 'square'
 }
-
-interface PreviewTask {
-  readonly kind: 'work' | 'integration' | 'gate'
-  readonly title: string
-  readonly project: string
-  readonly assignee: PreviewBot
-  readonly priority: 'low' | 'normal' | 'high' | 'urgent'
-  readonly artifacts: number
+interface PreviewProject {
+  readonly name: string
+  readonly done: number
+  readonly total: number
+  readonly gateDone: number
+  readonly gateTotal: number
+  readonly active: number
+  readonly failed: number
+  readonly members: readonly PreviewBot[]
   readonly updated: string
-  readonly rework?: number
-  readonly note?: string
-  readonly problem?: boolean
+  readonly risk?: string
+}
+interface PreviewBotRow extends PreviewBot {
+  readonly role: string
+  readonly running: number
+  readonly review: number
+  readonly delegations: number
+  readonly latest: string
+  readonly updated: string
+  readonly enabled: boolean
 }
 
-interface PreviewColumn {
-  readonly id: string
-  readonly label: string
-  readonly caption: string
-  readonly tasks: readonly PreviewTask[]
-}
-
-const PROJECTS = [
-  { value: 'all', label: '全部项目' },
-  { value: 'delivery', label: '收口验收' },
-  { value: 'integration', label: '集成端到端' },
-  { value: 'research', label: '行业研究' },
+const TABS: readonly LevelTab[] = [
+  { id: 'data', label: '数据' },
+  { id: 'projects', label: '项目' },
+  { id: 'bots', label: 'Bot' },
 ]
-const OWNERS = [
-  { value: 'all', label: '全部负责人' },
-  { value: 'lead', label: '项目主管' },
-  { value: 'research', label: '研究员' },
-  { value: 'engineer', label: '执行工程师' },
-]
-const TIME_RANGES = [
-  { value: 'all', label: '全部时间' },
+const DATA_RANGES = [
   { value: '7d', label: '最近 7 天' },
   { value: '30d', label: '最近 30 天' },
+  { value: 'all', label: '全部时间' },
+]
+const PROJECT_FILTERS = [
+  { value: 'all', label: '全部项目' },
+  { value: 'risk', label: '有风险' },
+  { value: 'running', label: '进行中' },
+]
+const BOT_FILTERS = [
+  { value: 'all', label: '全部 Bot' },
+  { value: 'lead', label: '主 Bot' },
+  { value: 'worker', label: '工作 Bot' },
 ]
 
 const BOTS = {
@@ -67,94 +77,252 @@ const KPI = [
   { label: '最近 7 天完成', value: '3', note: '完成率 68%' },
 ]
 
-const PROJECT_HEALTH = [
-  { name: '收口验收', done: 12, total: 15, gates: '2 / 3', members: [BOTS.lead, BOTS.research, BOTS.engineer], updated: '16 分钟前' },
-  { name: '集成端到端', done: 8, total: 10, gates: '1 / 2', members: [BOTS.lead, BOTS.engineer], updated: '1 小时前' },
-  { name: '行业研究', done: 5, total: 9, gates: '0 / 1', members: [BOTS.lead, BOTS.research], updated: '2 小时前' },
+const PROJECTS: readonly PreviewProject[] = [
+  { name: '收口验收', done: 12, total: 15, gateDone: 2, gateTotal: 3, active: 4, failed: 1, members: [BOTS.lead, BOTS.research, BOTS.engineer], updated: '16 分钟前', risk: '1 失败' },
+  { name: '集成端到端', done: 8, total: 10, gateDone: 1, gateTotal: 2, active: 2, failed: 0, members: [BOTS.lead, BOTS.engineer], updated: '1 小时前' },
+  { name: '行业研究', done: 5, total: 9, gateDone: 0, gateTotal: 1, active: 3, failed: 0, members: [BOTS.lead, BOTS.research], updated: '2 小时前', risk: '待验收' },
+]
+const TASK_KIND = [
+  { label: '工作', value: 10, color: '#3d8bff' },
+  { label: '集成', value: 2, color: '#7b61ff' },
+  { label: 'Gate', value: 2, color: '#f2a63b' },
+]
+const BOT_ROWS: readonly PreviewBotRow[] = [
+  { ...BOTS.lead, role: '主 Bot', running: 1, review: 0, delegations: 0, latest: '规划验收节奏', updated: '8 分钟前', enabled: true },
+  { ...BOTS.research, role: '工作 Bot', running: 2, review: 1, delegations: 1, latest: '竞品定价对比', updated: '3 分钟前', enabled: true },
+  { ...BOTS.engineer, role: '工作 Bot', running: 1, review: 1, delegations: 1, latest: '检查安装包', updated: '21 分钟前', enabled: true },
+]
+const PROJECT_STATUS = [
+  { label: '进行中', value: 3, color: '#2ee59d' },
+  { label: '规划中', value: 0, color: '#3d8bff' },
+  { label: '已完成', value: 0, color: '#9aa3ad' },
 ]
 
-const DELEGATIONS = [
-  { title: '整理竞品定价对比', bot: BOTS.research, started: '8 分钟前' },
-  { title: '检查新构建的安装包', bot: BOTS.engineer, started: '21 分钟前' },
-]
-
-const COLUMNS: readonly PreviewColumn[] = [
-  {
-    id: 'todo', label: '待开始', caption: '',
-    tasks: [
-      { kind: 'work', title: '补齐竞品数据来源', project: '行业研究', assignee: BOTS.research, priority: 'high', artifacts: 0, updated: '12 分钟前' },
-      { kind: 'work', title: '整理验收清单', project: '收口验收', assignee: BOTS.lead, priority: 'normal', artifacts: 0, updated: '28 分钟前' },
-      { kind: 'gate', title: '项目最终验收门', project: '收口验收', assignee: BOTS.lead, priority: 'high', artifacts: 0, updated: '1 小时前', note: '等待上游完成' },
-    ],
-  },
-  {
-    id: 'running', label: '进行中', caption: '',
-    tasks: [
-      { kind: 'work', title: '汇总行业研究结论', project: '行业研究', assignee: BOTS.research, priority: 'urgent', artifacts: 2, updated: '3 分钟前' },
-      { kind: 'integration', title: '合并三份集成产物', project: '集成端到端', assignee: BOTS.engineer, priority: 'high', artifacts: 3, updated: '8 分钟前' },
-      { kind: 'work', title: '修复导出失败问题', project: '收口验收', assignee: BOTS.engineer, priority: 'urgent', artifacts: 1, updated: '16 分钟前', rework: 1, problem: true },
-      { kind: 'work', title: '补充客户案例引用', project: '行业研究', assignee: BOTS.research, priority: 'normal', artifacts: 0, updated: '34 分钟前' },
-    ],
-  },
-  {
-    id: 'review', label: '待验收', caption: '',
-    tasks: [
-      { kind: 'work', title: '竞品分析初稿', project: '行业研究', assignee: BOTS.research, priority: 'high', artifacts: 1, updated: '6 分钟前', problem: true },
-      { kind: 'integration', title: '端到端集成报告', project: '集成端到端', assignee: BOTS.engineer, priority: 'normal', artifacts: 4, updated: '22 分钟前' },
-    ],
-  },
-  {
-    id: 'done', label: '已完成', caption: '最近 7 天',
-    tasks: [
-      { kind: 'work', title: '整理项目背景资料', project: '收口验收', assignee: BOTS.research, priority: 'normal', artifacts: 2, updated: '今天 09:40' },
-      { kind: 'gate', title: '数据口径验收', project: '行业研究', assignee: BOTS.lead, priority: 'high', artifacts: 3, updated: '昨天 17:10' },
-      { kind: 'work', title: '部署脚本检查', project: '集成端到端', assignee: BOTS.engineer, priority: 'normal', artifacts: 1, updated: '2 天前' },
-    ],
-  },
-  {
-    id: 'exception', label: '异常', caption: '失败 / 取消',
-    tasks: [
-      { kind: 'work', title: '旧版导出兼容', project: '收口验收', assignee: BOTS.engineer, priority: 'high', artifacts: 0, updated: '昨天 14:22', note: '失败 · 已升级人工', problem: true },
-      { kind: 'work', title: '过期市场数据抓取', project: '行业研究', assignee: BOTS.research, priority: 'low', artifacts: 0, updated: '3 天前', note: '已取消' },
-    ],
-  },
-]
-
-const KIND_LABEL = { work: '工作', integration: '集成', gate: 'Gate' } as const
-const PRIORITY_LABEL = { low: '低', normal: '普通', high: '高', urgent: '紧急' } as const
-function TaskCard({ task }: { task: PreviewTask }): ReactNode {
+function Donut({ segments, total }: { segments: readonly { label: string; value: number; color: string }[]; total: number }): ReactNode {
+  let cursor = 0
+  const stops = segments.map((segment) => {
+    const start = cursor
+    cursor += total === 0 ? 0 : (segment.value / total) * 360
+    return `${segment.color} ${start}deg ${cursor}deg`
+  }).join(', ')
   return (
-    <article className={`ea-board-task ea-board-task-${task.kind}${task.problem ? ' is-problem' : ''}`}>
-      <div className="ea-board-task-line">
-        <span className="ea-board-task-title">{task.title}</span>
-        {task.priority === 'urgent' || task.priority === 'high'
-          ? <span className={`ea-board-priority ea-board-priority-${task.priority}`}>{PRIORITY_LABEL[task.priority]}</span>
-          : null}
+    <div className="ea-board-donut-wrap">
+      <div className="ea-board-donut" style={{ background: `conic-gradient(${stops || '#3a4048 0deg 360deg'})` }}>
+        <div className="ea-board-donut-hole"><strong>{total}</strong><span>项目</span></div>
       </div>
-      <div className="ea-board-task-meta" title={`${task.project} · ${task.assignee.name} · ${task.artifacts} 个产物`}>
-        <span>{task.project}</span>
-        <span className="ea-board-meta-sep">·</span>
-        <BotAvatar color={task.assignee.color} size={16} shape={task.assignee.shape} />
-        <span className="ea-board-task-age">{task.updated}</span>
+      <div className="ea-board-legend">
+        {segments.map(segment => (
+          <div className="ea-board-legend-row" key={segment.label}>
+            <i style={{ background: segment.color }} /><span>{segment.label}</span><strong>{segment.value}</strong>
+          </div>
+        ))}
       </div>
-      {task.kind !== 'work' ? <div className="ea-board-task-kind">{KIND_LABEL[task.kind]}</div> : null}
-      {task.note === undefined ? null : <div className={`ea-board-task-note${task.note.startsWith('已取消') ? ' is-muted' : ''}`}>{task.note}</div>}
-    </article>
+    </div>
+  )
+}
+
+function StackedBar(): ReactNode {
+  const total = TASK_KIND.reduce((sum, item) => sum + item.value, 0)
+  return (
+    <div className="ea-board-stack-wrap">
+      <div className="ea-board-stack">
+        {TASK_KIND.map(item => <span key={item.label} style={{ width: `${(item.value / total) * 100}%`, background: item.color }} title={`${item.label} ${item.value}`} />)}
+      </div>
+      <div className="ea-board-stack-legend">
+        {TASK_KIND.map(item => <span key={item.label}><i style={{ background: item.color }} />{item.label}<strong>{item.value}</strong></span>)}
+      </div>
+    </div>
+  )
+}
+
+function BubbleChart(): ReactNode {
+  return (
+    <div className="ea-board-bubble">
+      <svg viewBox="0 0 600 220" role="img" aria-label="项目进度、进行中任务和成员数气泡图">
+        <line x1="50" y1="185" x2="570" y2="185" className="ea-board-axis" />
+        <line x1="50" y1="28" x2="50" y2="185" className="ea-board-axis" />
+        {[0, 25, 50, 75, 100].map(value => <text key={value} x={50 + value * 5.2} y="205" className="ea-board-axis-label" textAnchor="middle">{value}%</text>)}
+        {PROJECTS.map((project, index) => {
+          const x = 50 + (project.done / project.total) * 520
+          const y = 175 - (project.active / 4) * 120
+          const r = 13 + project.members.length * 3
+          const color = index === 0 ? '#e05c7a' : index === 1 ? '#3d8bff' : '#7b61ff'
+          return (
+            <g key={project.name}>
+              <circle cx={x} cy={y} r={r} fill={color} fillOpacity=".78" />
+              <text x={x} y={y - r - 6} textAnchor="middle" className="ea-board-bubble-label">{project.name}</text>
+              <text x={x} y={y + 3} textAnchor="middle" className="ea-board-bubble-value">{project.active}</text>
+            </g>
+          )
+        })}
+      </svg>
+      <p className="ea-board-chart-note">横轴工作项完成率 · 纵轴进行中任务 · 气泡大小成员数</p>
+    </div>
+  )
+}
+
+function KpiStrip(): ReactNode {
+  return (
+    <div className="ea-board-kpi">
+      {KPI.map((item, index) => (
+        <div className="ea-board-kpi-cell" key={item.label}>
+          <span>{item.label}</span><strong>{item.value}</strong><small>{item.note}</small>
+          {index === KPI.length - 1 ? null : <i />}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function AttentionBar(): ReactNode {
+  return (
+    <div className="ea-board-attention">
+      <div className="ea-board-attention-lead"><span>需要你处理</span><strong>4</strong></div>
+      <div className="ea-board-attention-items">
+        <span><strong>2</strong> 待你决定</span>
+        <span><strong>1</strong> 待我审批</span>
+        <span><strong>1</strong> 失败任务</span>
+      </div>
+      <button type="button" className="ea-board-link">查看</button>
+    </div>
+  )
+}
+
+function ProgressRing({ done, total, size = 44 }: { done: number; total: number; size?: number }): ReactNode {
+  const percent = Math.round((done / total) * 100)
+  return (
+    <span className="ea-board-ring" style={{ width: size, height: size, background: `conic-gradient(#2ee59d 0 ${percent}%, var(--ea-subtle) ${percent}% 100%)` }}>
+      <span>{percent}%</span>
+    </span>
+  )
+}
+
+function GateBar({ done, total }: { done: number; total: number }): ReactNode {
+  return (
+    <span className="ea-board-gatebar">
+      {Array.from({ length: total }, (_, index) => <i key={index} className={index < done ? 'is-done' : ''} />)}
+      <span>{done}/{total}</span>
+    </span>
+  )
+}
+
+function DataTab(): ReactNode {
+  return (
+    <div className="ea-board-tab-body">
+      <AttentionBar />
+      <KpiStrip />
+      <div className="ea-board-chart-grid">
+        <section className="ea-board-chart-card">
+          <header><div><h2>项目状态</h2><span>按项目当前状态</span></div><Badge tone="muted">3 个</Badge></header>
+          <Donut segments={PROJECT_STATUS} total={PROJECTS.length} />
+        </section>
+        <section className="ea-board-chart-card">
+          <header><div><h2>任务构成</h2><span>工作、集成与验收门</span></div><Badge tone="muted">14 个</Badge></header>
+          <StackedBar />
+        </section>
+      </div>
+      <section className="ea-board-chart-card ea-board-chart-wide">
+        <header><div><h2>项目脉搏</h2><span>完成度、进行中任务与团队规模</span></div><span className="ea-board-chart-legend">● 进行中 · 红色为风险</span></header>
+        <BubbleChart />
+      </section>
+    </div>
+  )
+}
+
+function ProjectsTab(): ReactNode {
+  return (
+    <div className="ea-board-tab-body">
+      <div className="ea-board-tab-heading"><div><h2>项目状态</h2><span>进度、Gate 和风险在一行内看完</span></div><Select value="all" onChange={() => {}} options={PROJECT_FILTERS} /></div>
+      <div className="ea-board-project-table">
+        <div className="ea-board-project-row ea-board-project-header"><span>项目</span><span>工作项</span><span>Gate</span><span>风险</span><span>成员</span><span>最近活动</span></div>
+        {PROJECTS.map(project => (
+          <div className="ea-board-project-row" key={project.name}>
+            <div className="ea-board-project-name"><ProgressRing done={project.done} total={project.total} /><div><strong>{project.name}</strong><span>{project.active} 个进行中</span></div></div>
+            <div className="ea-board-project-work"><div><span>{project.done}/{project.total}</span><span>{Math.round(project.done / project.total * 100)}%</span></div><div className="ea-progress"><div className="ea-progress-bar" style={{ width: `${Math.round(project.done / project.total * 100)}%` }} /></div></div>
+            <GateBar done={project.gateDone} total={project.gateTotal} />
+            <span className={project.risk === undefined ? 'ea-board-risk-none' : 'ea-board-risk'}>{project.risk ?? '—'}</span>
+            <span className="ea-board-members">{project.members.map(member => <BotAvatar key={member.name} color={member.color} size={18} shape={member.shape} />)}</span>
+            <span className="ea-board-muted">{project.updated}</span>
+          </div>
+        ))}
+      </div>
+      <div className="ea-board-project-footer"><span>项目行点击后打开现有项目页</span><button type="button" className="ea-board-link">打开项目页 →</button></div>
+    </div>
+  )
+}
+
+function BotBars(): ReactNode {
+  const max = Math.max(...BOT_ROWS.map(bot => bot.running + bot.review), 1)
+  return (
+    <section className="ea-board-chart-card ea-board-bot-chart">
+      <header><div><h2>Bot 活跃任务</h2><span>进行中 + 待验收</span></div><Badge tone="muted">按任务数排序</Badge></header>
+      <div className="ea-board-bars">
+        {[...BOT_ROWS].sort((a, b) => (b.running + b.review) - (a.running + a.review)).map(bot => (
+          <div className="ea-board-bar-row" key={bot.name}>
+            <span className="ea-board-bar-person"><BotAvatar color={bot.color} size={22} shape={bot.shape} />{bot.name}</span>
+            <span className="ea-board-bar-track"><i style={{ width: `${((bot.running + bot.review) / max) * 100}%`, background: bot.color }} /></span>
+            <strong>{bot.running + bot.review}</strong>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function BotsTab(): ReactNode {
+  return (
+    <div className="ea-board-tab-body">
+      <div className="ea-board-tab-heading"><div><h2>Bot 层</h2><span>谁在忙，谁需要交接</span></div><Select value="all" onChange={() => {}} options={BOT_FILTERS} /></div>
+      <BotBars />
+      <div className="ea-board-bot-table">
+        <div className="ea-board-bot-row ea-board-bot-header"><span>Bot</span><span>状态</span><span>进行中</span><span>待验收</span><span>个人委派</span><span>最近对话</span><span>最近活动</span></div>
+        {BOT_ROWS.map(bot => (
+          <div className="ea-board-bot-row" key={bot.name}>
+            <span className="ea-board-bot-name"><BotAvatar color={bot.color} size={26} shape={bot.shape} /><span><strong>{bot.name}</strong><small>{bot.role}</small></span></span>
+            <Badge tone={bot.enabled ? 'ok' : 'muted'}>{bot.enabled ? '运行中' : '停用'}</Badge>
+            <strong className="ea-board-bot-count">{bot.running}</strong>
+            <strong className="ea-board-bot-count">{bot.review}</strong>
+            <span className={bot.delegations > 0 ? 'ea-board-delegation-count' : 'ea-board-muted'}>{bot.delegations > 0 ? `${bot.delegations} 个进行中` : '—'}</span>
+            <span className="ea-board-bot-latest">{bot.latest}</span>
+            <span className="ea-board-muted">{bot.updated}</span>
+          </div>
+        ))}
+      </div>
+      <div className="ea-board-delegation-note">个人委派只保留数量与最近标题，不跳转、不展开。</div>
+    </div>
   )
 }
 
 /** Cross-project board style scaffold. */
-export function BoardPanel(): ReactNode {
-  const [project, setProject] = useState('all')
-  const [owner, setOwner] = useState('all')
-  const [range, setRange] = useState('all')
+export function BoardPanel({ onExit }: { readonly onExit: () => void }): ReactNode {
+  const ctx = useDsh()
+  const [tab, setTab] = useState<LevelTab['id']>('data')
   const [refreshed, setRefreshed] = useState('刚刚')
+
+  useEffect(() => {
+    const layout = ctx?.layout as {
+      toggleSidebar?: () => void
+      setSidebarRail?: (px: number) => void
+    } | null | undefined
+    if (layout?.toggleSidebar === undefined) return
+    const collapsed = document.querySelector('[data-sidebar-collapsed]') !== null
+    const rail = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-sidebar-nav-width')) || 64
+    document.body.dataset.eaBoardFocus = '1'
+    if (!collapsed) layout.toggleSidebar()
+    layout.setSidebarRail?.(0)
+    return () => {
+      delete document.body.dataset.eaBoardFocus
+      layout.setSidebarRail?.(rail)
+      if (!collapsed) layout.toggleSidebar?.()
+    }
+  }, [ctx])
 
   return (
     <Page className="ea-page-scroll ea-board-page">
       <PageHeader
+        back={{ label: '返回 Bot 页', onClick: onExit }}
         title="看板"
-        subtitle="现在哪些项目和任务需要你处理。"
+        subtitle="数据、项目与 Bot 的一屏总览。"
         actions={(
           <>
             <span className="ea-board-updated">更新于 {refreshed}</span>
@@ -162,93 +330,15 @@ export function BoardPanel(): ReactNode {
           </>
         )}
       />
-
-      <div className="ea-board-toolbar">
-        <div className="ea-board-filters">
-          <Select value={project} onChange={setProject} options={PROJECTS} />
-          <Select value={owner} onChange={setOwner} options={OWNERS} />
-          <Select value={range} onChange={setRange} options={TIME_RANGES} />
-        </div>
+      <div className="ea-board-tabs" role="tablist" aria-label="看板层级">
+        {TABS.map(item => (
+          <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'is-active' : ''} onClick={() => setTab(item.id)}>{item.label}</button>
+        ))}
         <span className="ea-board-sample">样式预览 · 数据待接入</span>
       </div>
-
-      <div className="ea-board-attention">
-        <div className="ea-board-attention-lead"><span>需要你处理</span><strong>4</strong></div>
-        <div className="ea-board-attention-items">
-          <span><strong>2</strong> 待你决定</span>
-          <span><strong>1</strong> 待我审批</span>
-          <span><strong>1</strong> 失败任务</span>
-        </div>
-        <button type="button" className="ea-board-link">查看</button>
-      </div>
-
-      <div className="ea-board-kpi">
-        {KPI.map((item, index) => (
-          <div className="ea-board-kpi-cell" key={item.label}>
-            <span>{item.label}</span>
-            <strong>{item.value}</strong>
-            <small>{item.note}</small>
-            {index === KPI.length - 1 ? null : <i />}
-          </div>
-        ))}
-      </div>
-
-      <section className="ea-board-section ea-board-projects">
-        <div className="ea-board-section-head">
-          <div><h2>项目状态</h2></div>
-          <span className="ea-board-muted">按最近活动排序</span>
-        </div>
-        <div className="ea-board-health">
-          <div className="ea-board-health-row ea-board-health-header">
-            <span>项目</span><span>工作项</span><span>Gate</span><span>成员</span><span>最近活动</span><span>状态</span>
-          </div>
-          {PROJECT_HEALTH.map(item => {
-            const percent = Math.round((item.done / item.total) * 100)
-            return (
-              <div className="ea-board-health-row" key={item.name}>
-                <strong>{item.name}</strong>
-                <div className="ea-board-progress"><div className="ea-board-progress-head"><span>{item.done}/{item.total}</span><span>{percent}%</span></div><div className="ea-progress"><div className="ea-progress-bar" style={{ width: `${percent}%` }} /></div></div>
-                <span className="ea-board-gate">{item.gates}</span>
-                <span className="ea-board-members">{item.members.map(member => <BotAvatar key={member.name} color={member.color} size={18} shape={member.shape} />)}</span>
-                <span className="ea-board-muted">{item.updated}</span>
-                <Badge tone="ok">进行中</Badge>
-              </div>
-            )
-          })}
-        </div>
-      </section>
-
-      <div className="ea-board-delegations">
-        <span className="ea-board-delegations-label">个人委派 · 2 进行中</span>
-        {DELEGATIONS.map(item => (
-          <span className="ea-board-delegation" key={item.title}>
-            <BotAvatar color={item.bot.color} size={18} shape={item.bot.shape} />
-            <strong>{item.title}</strong>
-            <span>{item.bot.name} · {item.started}</span>
-          </span>
-        ))}
-      </div>
-
-      <section className="ea-board-section ea-board-tasks-section">
-        <div className="ea-board-section-head">
-          <div><h2>任务</h2></div>
-          <span className="ea-board-muted">每列最多 3 张</span>
-        </div>
-        <div className="ea-board-columns">
-          {COLUMNS.map(column => (
-            <section className={`ea-board-column ea-board-column-${column.id}`} key={column.id}>
-              <header className="ea-board-column-head">
-                <div><strong>{column.label}</strong><span className="ea-board-count">{column.tasks.length}</span></div>
-                {column.caption === '' ? null : <span>{column.caption}</span>}
-              </header>
-              <div className="ea-board-column-body">
-                {column.tasks.slice(0, 3).map(task => <TaskCard key={`${task.project}-${task.title}`} task={task} />)}
-                {column.tasks.length > 3 ? <button type="button" className="ea-board-more">查看全部 {column.tasks.length} 个</button> : null}
-              </div>
-            </section>
-          ))}
-        </div>
-      </section>
+      {tab === 'data' ? <DataTab /> : null}
+      {tab === 'projects' ? <ProjectsTab /> : null}
+      {tab === 'bots' ? <BotsTab /> : null}
     </Page>
   )
 }

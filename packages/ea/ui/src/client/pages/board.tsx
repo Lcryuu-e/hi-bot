@@ -59,7 +59,8 @@ function OverviewBlock(): ReactNode {
         <div className="ea-b7-share-label"><strong>{Math.round(ACTIVE_PROJECTS / TOTAL_PROJECTS * 100)}%</strong><span>占全部项目</span></div>
       </div>
       <div className="ea-b7-share" aria-label={`${ACTIVE_PROJECTS} 个活跃项目，共 ${TOTAL_PROJECTS} 个`}>
-        {Array.from({ length: TOTAL_PROJECTS }, (_, index) => <i key={index} className={index < ACTIVE_PROJECTS ? `is-active is-${index}` : ''} />)}
+        <span className="ea-b7-share-track" />
+        <span className="ea-b7-share-pointer" style={{ left: `${(ACTIVE_PROJECTS / TOTAL_PROJECTS) * 100}%` }} />
       </div>
     </section>
   )

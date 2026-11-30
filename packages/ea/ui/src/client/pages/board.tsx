@@ -1,8 +1,9 @@
 /**
  * Cross-project board UI scaffold.
  *
- * Big colour-block dashboard: data, projects and Bots. The layout is a fixture
- * until the host aggregation is connected; no small explanatory copy.
+ * Three levels: data, projects and Bots. Colour blocks are section backgrounds;
+ * the content inside each block uses a form that matches the data. Fixtures
+ * only until the host aggregates Token usage by day.
  * @module @deepseek-ai/dsh-ea-ui/client/pages/board
  */
 import { useEffect, useState, type ReactNode } from 'react'
@@ -11,237 +12,219 @@ import { RefreshIcon } from '../icons.tsx'
 import { useDsh } from '../data.tsx'
 
 type BoardTab = 'data' | 'projects' | 'bots'
-interface PreviewBot {
-  readonly name: string
-  readonly color: string
-  readonly shape: 'circle' | 'square'
-}
-interface PreviewProject {
-  readonly name: string
-  readonly done: number
-  readonly total: number
-  readonly gateDone: number
-  readonly gateTotal: number
-  readonly active: number
-  readonly members: readonly PreviewBot[]
-  readonly kinds: readonly [number, number, number]
-  readonly risk?: string
-  readonly tone: 'coral' | 'purple' | 'blue'
-}
-interface PreviewBotRow extends PreviewBot {
-  readonly role: string
-  readonly running: number
-  readonly review: number
-  readonly delegations: number
-  readonly latest: string
-}
+type Tone = 'ink' | 'teal' | 'coral' | 'purple' | 'sage'
+type ChartSeries = { readonly name: string; readonly color: string; readonly values: readonly number[] }
 
 const TABS: readonly { id: BoardTab; label: string }[] = [
   { id: 'data', label: '数据' },
   { id: 'projects', label: '项目' },
   { id: 'bots', label: 'Bot' },
 ]
-const BOTS = {
-  lead: { name: '项目主管', color: '#2ee59d', shape: 'circle' as const },
-  research: { name: '研究员', color: '#7b61ff', shape: 'square' as const },
-  engineer: { name: '执行工程师', color: '#3d8bff', shape: 'circle' as const },
-}
-const PROJECTS: readonly PreviewProject[] = [
-  { name: '收口验收', done: 12, total: 15, gateDone: 2, gateTotal: 3, active: 4, members: [BOTS.lead, BOTS.research, BOTS.engineer], kinds: [9, 2, 4], risk: '1 失败', tone: 'coral' },
-  { name: '集成端到端', done: 8, total: 10, gateDone: 1, gateTotal: 2, active: 2, members: [BOTS.lead, BOTS.engineer], kinds: [7, 2, 1], tone: 'purple' },
-  { name: '行业研究', done: 5, total: 9, gateDone: 0, gateTotal: 1, active: 3, members: [BOTS.lead, BOTS.research], kinds: [8, 0, 1], risk: '待验收', tone: 'blue' },
+const DAYS = ['11/24', '11/25', '11/26', '11/27', '11/28', '11/29', '11/30'] as const
+const PROJECT_TOKEN = [42, 58, 53, 72, 64, 80, 93] as const
+const PROJECT_COUNT = 12
+const ACTIVE_PROJECTS = 3
+const CURRENT_TASKS = 4
+const COMPLETED_TASKS_7D = 18
+const BOT_SERIES: readonly ChartSeries[] = [
+  { name: '研究员', color: '#4d3ec4', values: [18, 22, 24, 28, 31, 36, 42] },
+  { name: '执行工程师', color: '#146b98', values: [12, 16, 15, 20, 22, 26, 30] },
+  { name: '项目主管', color: '#1d6d4d', values: [8, 10, 9, 14, 12, 16, 18] },
 ]
-const TASK_KIND = [
-  { label: '工作', value: 10, color: '#3d8bff' },
-  { label: '集成', value: 2, color: '#7b61ff' },
-  { label: 'Gate', value: 2, color: '#f2a63b' },
+const BOT_WORKLOAD: readonly ChartSeries[] = [
+  { name: '研究员', color: '#4d3ec4', values: [3, 3, 2, 4, 4, 5, 5] },
+  { name: '执行工程师', color: '#ffffff', values: [2, 2, 3, 3, 4, 4, 5] },
+  { name: '项目主管', color: '#271614', values: [1, 2, 1, 2, 2, 3, 3] },
 ]
-const BOT_ROWS: readonly PreviewBotRow[] = [
-  { ...BOTS.lead, role: '主 Bot', running: 1, review: 0, delegations: 0, latest: '规划验收节奏' },
-  { ...BOTS.research, role: '工作 Bot', running: 2, review: 1, delegations: 1, latest: '竞品定价对比' },
-  { ...BOTS.engineer, role: '工作 Bot', running: 1, review: 1, delegations: 1, latest: '检查安装包' },
+const BOT_DETAIL = [
+  { name: '研究员', role: '工作 Bot', color: '#7b61ff', shape: 'square' as const, tasks: 24, projects: 2 },
+  { name: '执行工程师', role: '工作 Bot', color: '#3d8bff', shape: 'circle' as const, tasks: 18, projects: 1 },
+  { name: '项目主管', role: '主 Bot', color: '#2ee59d', shape: 'circle' as const, tasks: 12, projects: 2 },
 ]
-const DELEGATIONS = [
-  { title: '整理竞品定价对比', bot: BOTS.research, age: '8 分钟前' },
-  { title: '检查新构建的安装包', bot: BOTS.engineer, age: '21 分钟前' },
+const PROJECTS = [
+  {
+    name: '收口验收', status: '进行中', updated: '16 分钟前',
+    nodes: [
+      { name: '需求收口', date: '11/26' }, { name: '数据校验', date: '11/28' },
+      { name: '验收清单', date: '11/29' }, { name: '交付确认', date: '11/30' },
+    ],
+  },
+  {
+    name: '集成端到端', status: '进行中', updated: '1 小时前',
+    nodes: [
+      { name: '联调通过', date: '11/27' }, { name: '集成测试', date: '11/29' },
+      { name: '端到端验收', date: '11/30' },
+    ],
+  },
+  {
+    name: '行业研究', status: '进行中', updated: '2 小时前',
+    nodes: [
+      { name: '竞品访谈', date: '11/25' }, { name: '样本整理', date: '11/27' },
+      { name: '结论评审', date: '11/29' },
+    ],
+  },
+] as const
+const RECENT_NODES = [
+  { project: '收口验收', node: '交付确认', date: '16 分钟前' },
+  { project: '行业研究', node: '结论评审', date: '2 小时前' },
+  { project: '集成端到端', node: '端到端验收', date: '今天 09:40' },
+  { project: '收口验收', node: '验收清单', date: '昨天 17:10' },
 ]
 
-const CORAL = '#f26a5f'
-const PURPLE = '#8878f4'
-const BLUE = '#a8e3f2'
-const SAGE = '#c6d6b8'
-const AMBER = '#f2a63b'
-
-function ShortHead({ title, value, dark }: { title: string; value: string; dark?: boolean }): ReactNode {
-  return (
-    <header className="ea-v4-card-head">
-      <h2>{title}</h2>
-      <span className={dark ? 'is-dark' : ''}>{value}</span>
-    </header>
-  )
-}
-
-function AttentionBlock(): ReactNode {
-  return (
-    <article className="ea-v4-card ea-v4-coral ea-v4-span-7">
-      <ShortHead title="需要你处理" value="4" dark />
-      <div className="ea-v4-attention-grid">
-        <div><strong>2</strong><span>待你决定</span></div>
-        <div><strong>1</strong><span>待我审批</span></div>
-        <div><strong>1</strong><span>失败任务</span></div>
-      </div>
-      <div className="ea-v4-mini-bars" aria-hidden="true">
-        <i style={{ height: '58%' }} /><i style={{ height: '82%' }} /><i style={{ height: '44%' }} /><i style={{ height: '97%' }} /><i style={{ height: '70%' }} /><i style={{ height: '88%' }} /><i style={{ height: '52%' }} />
-      </div>
-    </article>
-  )
-}
-
-function ProjectStatusBlock(): ReactNode {
-  return (
-    <article className="ea-v4-card ea-v4-purple ea-v4-span-5">
-      <ShortHead title="项目状态" value="3" />
-      <div className="ea-v4-status-body">
-        <div className="ea-v4-donut" style={{ background: 'conic-gradient(#2ee59d 0 100%, rgba(255,255,255,.18) 100%)' }}>
-          <span><strong>3</strong><small>进行中</small></span>
-        </div>
-        <div className="ea-v4-status-list">
-          <span><i style={{ background: '#2ee59d' }} />进行中 <b>3</b></span>
-          <span><i style={{ background: '#a8e3f2' }} />规划中 <b>0</b></span>
-          <span><i style={{ background: '#d8d2ff' }} />已完成 <b>0</b></span>
-        </div>
-      </div>
-    </article>
-  )
+function tokenFmt(value: number): string {
+  return `${value}K`
 }
 
-function TaskMixBlock(): ReactNode {
-  const max = Math.max(...TASK_KIND.map(item => item.value), 1)
+function LineChart({ series, labels, format, selected, onSelect, area = false }: {
+  readonly series: readonly ChartSeries[]
+  readonly labels: readonly string[]
+  readonly format: (value: number) => string
+  readonly selected?: string
+  readonly onSelect?: (name: string) => void
+  readonly area?: boolean
+}): ReactNode {
+  const width = 680
+  const height = 218
+  const left = 36
+  const right = 12
+  const top = 14
+  const bottom = 26
+  const plotWidth = width - left - right
+  const plotHeight = height - top - bottom
+  const rawMax = Math.max(...series.flatMap(item => item.values), 1)
+  const max = rawMax <= 10 ? 5 : Math.ceil(rawMax / 10) * 10
+  const x = (index: number): number => left + (index / Math.max(labels.length - 1, 1)) * plotWidth
+  const y = (value: number): number => top + plotHeight - (value / max) * plotHeight
+  const grid = [0, .2, .4, .6, .8, 1]
   return (
-    <article className="ea-v4-card ea-v4-blue ea-v4-span-6">
-      <ShortHead title="任务构成" value="14" dark />
-      <div className="ea-v4-column-chart">
-        {TASK_KIND.map(item => (
-          <div className="ea-v4-column" key={item.label}>
-            <strong>{item.value}</strong>
-            <i style={{ height: `${(item.value / max) * 100}%`, background: item.color }} />
-            <span>{item.label}</span>
-          </div>
+    <div className="ea-b6-chart">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="近 7 天折线图">
+        {grid.map(step => (
+          <g key={step}>
+            <line x1={left} y1={top + plotHeight * (1 - step)} x2={width - right} y2={top + plotHeight * (1 - step)} className="ea-b6-grid" />
+            <text x={left - 7} y={top + plotHeight * (1 - step) + 3} textAnchor="end" className="ea-b6-axis">{format(Math.round(max * step))}</text>
+          </g>
         ))}
+        {labels.map((label, index) => <text key={label} x={x(index)} y={height - 7} textAnchor="middle" className="ea-b6-axis">{label}</text>)}
+        {area && series[0] !== undefined ? (
+          <path d={`M ${x(0)} ${y(series[0].values[0] ?? 0)} ${series[0].values.map((value, index) => `L ${x(index)} ${y(value)}`).join(' ')} L ${x(series[0].values.length - 1)} ${y(0)} L ${x(0)} ${y(0)} Z`} fill="rgba(15,95,107,.16)" />
+        ) : null}
+        {series.map(item => {
+          const points = item.values.map((value, index) => ({ x: x(index), y: y(value), value }))
+          const line = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ')
+          const active = selected === item.name
+          return (
+            <g key={item.name} className={selected === undefined ? '' : active ? 'is-selected' : 'is-dimmed'} onClick={() => onSelect?.(item.name)} role={onSelect === undefined ? undefined : 'button'} aria-label={item.name}>
+              <path d={line} fill="none" stroke={item.color} strokeWidth={active ? 3 : 2} strokeLinecap="round" strokeLinejoin="round" />
+              {points.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r={active ? 4 : 3} fill={item.color}><title>{`${item.name} · ${labels[index]} · ${format(point.value)}`}</title></circle>)}
+            </g>
+          )
+        })}
+      </svg>
+      <div className="ea-b6-legend">
+        {series.map(item => {
+          const latest = item.values[item.values.length - 1] ?? 0
+          return (
+            <button key={item.name} type="button" className={selected === undefined || selected === item.name ? 'is-active' : ''} onClick={() => onSelect?.(item.name)}>
+              <i style={{ background: item.color }} /><span>{item.name}</span><strong>{format(latest)}</strong>
+            </button>
+          )
+        })}
       </div>
-    </article>
+    </div>
   )
 }
 
-function GateBlock(): ReactNode {
+function KpiBlock(): ReactNode {
   return (
-    <article className="ea-v4-card ea-v4-sage ea-v4-span-6">
-      <ShortHead title="Gate 健康" value="3 个" dark />
-      <div className="ea-v4-gate-list">
-        {PROJECTS.map(project => (
-          <div className="ea-v4-gate-row" key={project.name}>
-            <span>{project.name}</span>
-            <span className="ea-v4-gate-track">{Array.from({ length: project.gateTotal }, (_, index) => <i key={index} className={index < project.gateDone ? 'is-done' : ''} />)}</span>
-            <strong>{project.gateDone}/{project.gateTotal}</strong>
-          </div>
-        ))}
+    <section className="ea-b6-panel ea-b6-ink ea-b6-kpi">
+      <div><span>项目数</span><strong>{PROJECT_COUNT}</strong></div>
+      <div><span>活跃项目</span><strong>{ACTIVE_PROJECTS}</strong></div>
+    </section>
+  )
+}
+
+function TaskBlock(): ReactNode {
+  return (
+    <section className="ea-b6-panel ea-b6-coral ea-b6-task">
+      <header><h2>任务</h2></header>
+      <div className="ea-b6-task-numbers">
+        <div><strong>{CURRENT_TASKS}</strong><span>当前任务</span></div>
+        <div><strong>{COMPLETED_TASKS_7D}</strong><span>近 7 天完成</span></div>
       </div>
-    </article>
+    </section>
   )
 }
 
 function DataTab(): ReactNode {
   return (
-    <div className="ea-v4-grid">
-      <AttentionBlock />
-      <ProjectStatusBlock />
-      <TaskMixBlock />
-      <GateBlock />
-    </div>
-  )
-}
-
-function GateTrack({ done, total }: { done: number; total: number }): ReactNode {
-  return <span className="ea-v4-gate-track ea-v4-gate-track-light">{Array.from({ length: total }, (_, index) => <i key={index} className={index < done ? 'is-done' : ''} />)}</span>
-}
-
-function ProjectRow({ project }: { project: PreviewProject }): ReactNode {
-  const percent = Math.round((project.done / project.total) * 100)
-  return (
-    <div className="ea-v4-project-row">
-      <div className="ea-v4-project-title"><strong>{project.name}</strong><span>{project.active} 进行中</span></div>
-      <div className="ea-v4-project-percent"><strong>{percent}</strong><small>%</small><i><b style={{ width: `${percent}%` }} /></i></div>
-      <div className="ea-v4-project-gate"><span>Gate</span><GateTrack done={project.gateDone} total={project.gateTotal} /></div>
-      <span className="ea-v4-avatar-stack">{project.members.map(member => <BotAvatar key={member.name} color={member.color} size={20} shape={member.shape} />)}</span>
-      <span className={project.risk === undefined ? 'ea-v4-safe' : 'ea-v4-risk'}>{project.risk ?? '正常'}</span>
+    <div className="ea-b6-data">
+      <KpiBlock />
+      <div className="ea-b6-data-row">
+        <section className="ea-b6-panel ea-b6-teal ea-b6-trend">
+          <header><h2>项目用量趋势</h2><span>近 7 天 · {tokenFmt(PROJECT_TOKEN.reduce((sum, value) => sum + value, 0))} Token</span></header>
+          <LineChart series={[{ name: '项目用量', color: '#0f5f6b', values: PROJECT_TOKEN }]} labels={DAYS} format={tokenFmt} area />
+        </section>
+        <TaskBlock />
+      </div>
     </div>
   )
 }
 
 function ProjectsTab(): ReactNode {
   return (
-    <div className="ea-v4-sections">
-      <section className="ea-v4-section ea-v4-purple ea-v4-span-8">
-        <header><h2>项目进度</h2><span>3 个</span></header>
-        <div className="ea-v4-section-hero"><strong>74<small>%</small></strong><span>整体完成</span></div>
-        <div className="ea-v4-project-list">{PROJECTS.map(project => <ProjectRow key={project.name} project={project} />)}</div>
-      </section>
-      <section className="ea-v4-section ea-v4-coral ea-v4-span-4">
-        <header><h2>需要关注</h2><span>3</span></header>
-        <div className="ea-v4-section-hero"><strong>3</strong><span>项风险</span></div>
-        <div className="ea-v4-risk-list">
-          <div><strong>收口验收</strong><span>1 失败</span></div>
-          <div><strong>行业研究</strong><span>待验收</span></div>
-          <div><strong>集成端到端</strong><span>Gate 1 / 2</span></div>
-        </div>
-      </section>
-    </div>
-  )
-}
-
-function BotRow({ bot }: { bot: PreviewBotRow }): ReactNode {
-  const max = Math.max(bot.running, bot.review, bot.delegations, 1)
-  return (
-    <div className="ea-v4-bot-row">
-      <span className="ea-v4-bot-name"><BotAvatar color={bot.color} size={32} shape={bot.shape} /><span><strong>{bot.name}</strong><small>{bot.role}</small></span></span>
-      <span className="ea-v4-bot-count"><b>{bot.running}</b><small>进行中</small></span>
-      <span className="ea-v4-bot-count"><b>{bot.review}</b><small>待验收</small></span>
-      <span className="ea-v4-bot-count"><b>{bot.delegations}</b><small>委派</small></span>
-      <span className="ea-v4-bot-mini"><i><b style={{ width: `${(bot.running / max) * 100}%`, background: bot.color }} /></i><small>{bot.latest}</small></span>
-    </div>
-  )
-}
-
-function BotsTab(): ReactNode {
-  return (
-    <div className="ea-v4-sections">
-      <section className="ea-v4-section ea-v4-purple ea-v4-span-7">
-        <header><h2>Bot 团队</h2><span>3 个</span></header>
-        <div className="ea-v4-section-hero"><strong>6</strong><span>活跃任务</span></div>
-        <div className="ea-v4-bot-list">{BOT_ROWS.map(bot => <BotRow key={bot.name} bot={bot} />)}</div>
-      </section>
-      <section className="ea-v4-section ea-v4-coral ea-v4-span-5">
-        <header><h2>活跃任务</h2><span>按任务数</span></header>
-        <div className="ea-v4-section-hero"><strong>6</strong><span>进行中 + 待验收</span></div>
-        <div className="ea-v4-workload">
-          {[...BOT_ROWS].sort((a, b) => (b.running + b.review) - (a.running + a.review)).map(bot => (
-            <div className="ea-v4-workload-row" key={bot.name}>
-              <span><BotAvatar color={bot.color} size={20} shape={bot.shape} />{bot.name}</span>
-              <i><b style={{ width: `${((bot.running + bot.review) / 3) * 100}%`, background: bot.color }} /></i>
-              <strong>{bot.running + bot.review}</strong>
-            </div>
+    <div className="ea-b6-project-layout">
+      <section className="ea-b6-panel ea-b6-purple ea-b6-projects">
+        <header><h2>活跃项目</h2><span>{PROJECTS.length} 个</span></header>
+        <div className="ea-b6-project-list">
+          {PROJECTS.map(project => (
+            <article className="ea-b6-project" key={project.name}>
+              <div className="ea-b6-project-head"><strong>{project.name}</strong><span>{project.status}</span><small>{project.updated}</small></div>
+              <div className="ea-b6-project-count"><strong>{project.nodes.length}</strong><span>已完成节点</span></div>
+              <div className="ea-b6-node-rail">
+                {project.nodes.map(node => (
+                  <span className="ea-b6-node" key={node.name}><i>✓</i><span>{node.name}<small>{node.date}</small></span></span>
+                ))}
+              </div>
+            </article>
           ))}
         </div>
-        <div className="ea-v4-delegation-block">
-          <header><span>个人委派</span><strong>{DELEGATIONS.length} 进行中</strong></header>
-          <div className="ea-v4-delegation-list">
-            {DELEGATIONS.map(item => (
-              <div key={item.title} className="ea-v4-delegation-row">
-                <BotAvatar color={item.bot.color} size={18} shape={item.bot.shape} />
-                <span>{item.title}</span><small>{item.bot.name} · {item.age}</small>
-              </div>
-            ))}
-          </div>
+      </section>
+      <section className="ea-b6-panel ea-b6-sage ea-b6-recent">
+        <header><h2>最近完成</h2><span>节点</span></header>
+        <div className="ea-b6-recent-list">
+          {RECENT_NODES.map((item, index) => (
+            <div className="ea-b6-recent-row" key={`${item.project}-${item.node}-${index}`}><span>{item.project}</span><strong>✓ {item.node}</strong><small>{item.date}</small></div>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function BotTab(): ReactNode {
+  const [selected, setSelected] = useState<string | undefined>(undefined)
+  return (
+    <div className="ea-b6-bot-layout">
+      <div className="ea-b6-bot-overview">
+        <section className="ea-b6-panel ea-b6-teal ea-b6-bot-usage">
+          <header><h2>Bot Token 使用</h2><span>近 7 天</span></header>
+          <LineChart series={BOT_SERIES} labels={DAYS} format={tokenFmt} selected={selected} onSelect={setSelected} />
+        </section>
+        <section className="ea-b6-panel ea-b6-coral ea-b6-bot-load">
+          <header><h2>工作负载</h2><span>近 7 天</span></header>
+          <LineChart series={BOT_WORKLOAD} labels={DAYS} format={value => String(value)} selected={selected} onSelect={setSelected} />
+        </section>
+      </div>
+      <section className="ea-b6-panel ea-b6-purple ea-b6-bot-detail">
+        <header><h2>Bot 分览</h2><span>近 7 天</span></header>
+        <div className="ea-b6-bot-cards">
+          {BOT_DETAIL.map(bot => (
+            <article className="ea-b6-bot-card" key={bot.name}>
+              <div className="ea-b6-bot-card-head"><BotAvatar color={bot.color} size={30} shape={bot.shape} /><div><strong>{bot.name}</strong><span>{bot.role}</span></div></div>
+              <div className="ea-b6-bot-card-numbers"><div><strong>{bot.tasks}</strong><span>任务数</span></div><div><strong>{bot.projects}</strong><span>项目数</span></div></div>
+            </article>
+          ))}
         </div>
       </section>
     </div>
@@ -269,21 +252,19 @@ export function BoardPanel({ onExit }: { readonly onExit: () => void }): ReactNo
   }, [ctx])
 
   return (
-    <main className="ea-board-v4">
-      <header className="ea-v4-top">
-        <button type="button" className="ea-v4-back" onClick={onExit}><span className="ea-v4-back-icon" aria-hidden="true">←</span><span>返回</span></button>
-        <nav className="ea-v4-tabs" role="tablist" aria-label="看板">
+    <main className="ea-b6">
+      <header className="ea-b6-top">
+        <button type="button" className="ea-b6-back" onClick={onExit}><span className="ea-b6-back-icon" aria-hidden="true">←</span><span>返回</span></button>
+        <nav className="ea-b6-tabs" role="tablist" aria-label="看板">
           {TABS.map(item => (
             <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'is-active' : ''} onClick={() => setTab(item.id)}>{item.label}</button>
           ))}
         </nav>
-        <button type="button" className="ea-v4-refresh" onClick={() => {}}><RefreshIcon size={15} /> 刷新</button>
+        <button type="button" className="ea-b6-refresh" onClick={() => {}}><RefreshIcon size={15} /> 刷新</button>
       </header>
-      <div className="ea-v4-body">
-        {tab === 'data' ? <DataTab /> : null}
-        {tab === 'projects' ? <ProjectsTab /> : null}
-        {tab === 'bots' ? <BotsTab /> : null}
-      </div>
+      {tab === 'data' ? <DataTab /> : null}
+      {tab === 'projects' ? <ProjectsTab /> : null}
+      {tab === 'bots' ? <BotTab /> : null}
     </main>
   )
 }

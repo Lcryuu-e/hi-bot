@@ -1399,17 +1399,17 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 
 /* ---------- board v7: single page, calendar and project timeline ---------- */
 .ea-b7 {
-  box-sizing: border-box; width: 100%; max-width: 1500px; height: 100vh; margin: 0 auto; overflow: hidden;
-  padding: 14px 26px 20px; color: #e8edf2; background: #111315;
+  box-sizing: border-box; width: 100%; max-width: 1500px; height: 100vh; margin: 0 auto; overflow-y: auto; overflow-x: hidden;
+  padding: 0 26px 20px; color: #e8edf2; background: #111315;
   font-family: var(--ds-font-family-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
 }
-.ea-b7-top { display: flex; align-items: center; gap: 20px; min-height: 42px; margin-bottom: 16px; }
+.ea-b7-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; min-height: 42px; padding: 14px 0 12px; background: #111315; }
 .ea-b7-back { display: inline-flex; align-items: center; gap: 8px; border: none; background: transparent; color: #8e99a5; font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
 .ea-b7-back:hover { color: #e8edf2; }
 .ea-b7-back-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: #25292d; color: #e8edf2; font-size: 17px; }
 .ea-b7-refresh { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; border: 1px solid #2b3035; border-radius: 9px; background: #1b1f22; color: #9aa5b0; height: 32px; padding: 0 11px; font: inherit; font-size: 11.5px; cursor: pointer; }
 .ea-b7-refresh:hover { color: #e8edf2; border-color: #3b4148; }
-.ea-b7-layout { display: grid; grid-template-columns: minmax(340px, 380px) minmax(0, 1fr); gap: 14px; align-items: stretch; height: calc(100vh - 100px); min-height: 0; }
+.ea-b7-layout { display: grid; grid-template-columns: minmax(340px, 380px) minmax(0, 1fr); gap: 14px; align-items: start; min-height: calc(100vh - 100px); }
 .ea-b7-left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .ea-b7-panel { min-width: 0; padding: 16px 18px; border-radius: 20px; overflow: hidden; }
 .ea-b7-panel > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
@@ -1435,7 +1435,7 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-b7-bar strong { font-size: 9.5px; font-weight: 650; opacity: .75; }
 .ea-b7-bar i { width: 70%; max-width: 26px; min-height: 5px; border-radius: 5px 5px 2px 2px; background: #1e7d86; }
 .ea-b7-bar span { font-size: 9px; opacity: .55; white-space: nowrap; }
-.ea-b7-calendar { flex: 1; min-height: 340px; padding-bottom: 10px; display: flex; flex-direction: column; }
+.ea-b7-calendar { flex: 0 0 auto; min-height: 340px; padding-bottom: 16px; display: flex; flex-direction: column; }
 .ea-b7-weekdays, .ea-b7-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .ea-b7-weekdays { margin-bottom: 5px; }
 .ea-b7-weekdays span { text-align: center; font-size: 9.5px; opacity: .5; }
@@ -1504,7 +1504,7 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-b7-calendar .ea-b7-events { background: #24292e; border: 1px solid #30363d; }
 .ea-b7-events header strong { color: #e8edf2; }
 .ea-b7-events header span { color: #7f8b96; opacity: 1; }
-.ea-b7-event-list { max-height: 112px; overflow-y: auto; scrollbar-width: thin; }
+.ea-b7-event-list { max-height: none; overflow: visible; }
 .ea-b7-event { color: #dbe3ea; font-size: 10.5px; }
 .ea-b7-event time { width: 30px; flex: none; color: #7f8b96; font-size: 9px; font-variant-numeric: tabular-nums; }
 .ea-b7-event > i { width: 6px; height: 6px; }

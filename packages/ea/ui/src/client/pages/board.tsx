@@ -24,7 +24,9 @@ const EVENT_SPECS = [
   { day: 18, time: '14:00', title: '阶段评审', project: '行业研究', color: '#f3a68e' },
   { day: 24, time: '11:00', title: '版本封版', project: '收口验收', color: '#d7f36b' },
   { day: 30, time: '09:30', title: '项目复盘', project: '建投培训', color: '#a78bfa' },
-  { day: 30, time: '17:00', title: '版本封版', project: '收口验收', color: '#8ed8f8' },
+  { day: 30, time: '11:00', title: '阶段汇报', project: '行业研究', color: '#d7f36b' },
+  { day: 30, time: '14:00', title: '版本封版', project: '收口验收', color: '#8ed8f8' },
+  { day: 30, time: '17:00', title: '客户同步', project: '集成端到端', color: '#f3a68e' },
 ] as const
 const TOKEN_COLORS = ['#8ed8f8', '#7dd3fc', '#b9a7ff', '#d7f36b', '#f3a68e', '#a78bfa', '#2ec4b6'] as const
 

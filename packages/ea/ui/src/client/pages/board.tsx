@@ -116,15 +116,18 @@ function ProjectStatusBlock(): ReactNode {
 }
 
 function TaskMixBlock(): ReactNode {
-  const total = TASK_KIND.reduce((sum, item) => sum + item.value, 0)
+  const max = Math.max(...TASK_KIND.map(item => item.value), 1)
   return (
     <article className="ea-v4-card ea-v4-blue ea-v4-span-6">
       <ShortHead title="任务构成" value="14" dark />
-      <div className="ea-v4-stack">
-        {TASK_KIND.map(item => <i key={item.label} style={{ width: `${(item.value / total) * 100}%`, background: item.color }} />)}
-      </div>
-      <div className="ea-v4-stack-labels">
-        {TASK_KIND.map(item => <span key={item.label}><i style={{ background: item.color }} />{item.label}<strong>{item.value}</strong></span>)}
+      <div className="ea-v4-column-chart">
+        {TASK_KIND.map(item => (
+          <div className="ea-v4-column" key={item.label}>
+            <strong>{item.value}</strong>
+            <i style={{ height: `${(item.value / max) * 100}%`, background: item.color }} />
+            <span>{item.label}</span>
+          </div>
+        ))}
       </div>
     </article>
   )
@@ -158,79 +161,89 @@ function DataTab(): ReactNode {
   )
 }
 
-function ProjectCard({ project }: { project: PreviewProject }): ReactNode {
-  const percent = Math.round((project.done / project.total) * 100)
-  return (
-    <article className={`ea-v4-project-card ea-v4-${project.tone}`}>
-      <header><h2>{project.name}</h2><span>{project.active} 进行中</span></header>
-      <div className="ea-v4-project-main">
-        <div className="ea-v4-big-number">{percent}<small>%</small></div>
-        <div className="ea-v4-project-detail">
-          <span>{project.done} / {project.total} 工作项</span>
-          <GateTrack done={project.gateDone} total={project.gateTotal} />
-        </div>
-      </div>
-      <div className="ea-v4-kindbar" aria-hidden="true">
-        {project.kinds.map((value, index) => value === 0 ? null : <i key={index} style={{ width: `${(value / project.total) * 100}%`, background: ['#2a1513', '#fff', '#10252b'][index], opacity: index === 0 ? .28 : .6 }} />)}
-      </div>
-      <footer>
-        <span className="ea-v4-avatar-stack">{project.members.map(member => <BotAvatar key={member.name} color={member.color} size={22} shape={member.shape} />)}</span>
-        {project.risk === undefined ? <span className="ea-v4-safe">正常</span> : <span className="ea-v4-risk">{project.risk}</span>}
-      </footer>
-    </article>
-  )
-}
-
 function GateTrack({ done, total }: { done: number; total: number }): ReactNode {
   return <span className="ea-v4-gate-track ea-v4-gate-track-light">{Array.from({ length: total }, (_, index) => <i key={index} className={index < done ? 'is-done' : ''} />)}</span>
 }
 
-function ProjectsTab(): ReactNode {
-  return <div className="ea-v4-project-grid">{PROJECTS.map(project => <ProjectCard key={project.name} project={project} />)}</div>
+function ProjectRow({ project }: { project: PreviewProject }): ReactNode {
+  const percent = Math.round((project.done / project.total) * 100)
+  return (
+    <div className="ea-v4-project-row">
+      <div className="ea-v4-project-title"><strong>{project.name}</strong><span>{project.active} 进行中</span></div>
+      <div className="ea-v4-project-percent"><strong>{percent}</strong><small>%</small><i><b style={{ width: `${percent}%` }} /></i></div>
+      <div className="ea-v4-project-gate"><span>Gate</span><GateTrack done={project.gateDone} total={project.gateTotal} /></div>
+      <span className="ea-v4-avatar-stack">{project.members.map(member => <BotAvatar key={member.name} color={member.color} size={20} shape={member.shape} />)}</span>
+      <span className={project.risk === undefined ? 'ea-v4-safe' : 'ea-v4-risk'}>{project.risk ?? '正常'}</span>
+    </div>
+  )
 }
 
-function BotCard({ bot }: { bot: PreviewBotRow }): ReactNode {
-  const total = bot.running + bot.review
+function ProjectsTab(): ReactNode {
   return (
-    <article className="ea-v4-bot-card">
-      <header>
-        <BotAvatar color={bot.color} size={38} shape={bot.shape} />
-        <div><h2>{bot.name}</h2><span>{bot.role}</span></div>
-        <b>{total}</b>
-      </header>
-      <div className="ea-v4-bot-bars">
-        {[
-          ['进行中', bot.running, 'rgba(0,0,0,.38)'],
-          ['待验收', bot.review, 'rgba(0,0,0,.24)'],
-          ['个人委派', bot.delegations, 'rgba(0,0,0,.16)'],
-        ].map(([label, value, color]) => (
-          <div key={label as string}>
-            <span>{label}</span>
-            <i><b style={{ width: `${(Number(value) / Math.max(bot.running, bot.review, bot.delegations, 1)) * 100}%`, background: color as string }} /></i>
-            <strong>{value}</strong>
-          </div>
-        ))}
-      </div>
-      <div className="ea-v4-bot-latest">{bot.latest}</div>
-    </article>
+    <div className="ea-v4-sections">
+      <section className="ea-v4-section ea-v4-purple ea-v4-span-8">
+        <header><h2>项目进度</h2><span>3 个</span></header>
+        <div className="ea-v4-section-hero"><strong>74<small>%</small></strong><span>整体完成</span></div>
+        <div className="ea-v4-project-list">{PROJECTS.map(project => <ProjectRow key={project.name} project={project} />)}</div>
+      </section>
+      <section className="ea-v4-section ea-v4-coral ea-v4-span-4">
+        <header><h2>需要关注</h2><span>3</span></header>
+        <div className="ea-v4-section-hero"><strong>3</strong><span>项风险</span></div>
+        <div className="ea-v4-risk-list">
+          <div><strong>收口验收</strong><span>1 失败</span></div>
+          <div><strong>行业研究</strong><span>待验收</span></div>
+          <div><strong>集成端到端</strong><span>Gate 1 / 2</span></div>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function BotRow({ bot }: { bot: PreviewBotRow }): ReactNode {
+  const max = Math.max(bot.running, bot.review, bot.delegations, 1)
+  return (
+    <div className="ea-v4-bot-row">
+      <span className="ea-v4-bot-name"><BotAvatar color={bot.color} size={32} shape={bot.shape} /><span><strong>{bot.name}</strong><small>{bot.role}</small></span></span>
+      <span className="ea-v4-bot-count"><b>{bot.running}</b><small>进行中</small></span>
+      <span className="ea-v4-bot-count"><b>{bot.review}</b><small>待验收</small></span>
+      <span className="ea-v4-bot-count"><b>{bot.delegations}</b><small>委派</small></span>
+      <span className="ea-v4-bot-mini"><i><b style={{ width: `${(bot.running / max) * 100}%`, background: bot.color }} /></i><small>{bot.latest}</small></span>
+    </div>
   )
 }
 
 function BotsTab(): ReactNode {
   return (
-    <div className="ea-v4-bot-page">
-      <div className="ea-v4-bot-grid">{BOT_ROWS.map(bot => <BotCard key={bot.name} bot={bot} />)}</div>
-      <div className="ea-v4-delegation-block">
-        <header><span>个人委派</span><strong>{DELEGATIONS.length} 进行中</strong></header>
-        <div className="ea-v4-delegation-list">
-          {DELEGATIONS.map(item => (
-            <div key={item.title} className="ea-v4-delegation-row">
-              <BotAvatar color={item.bot.color} size={20} shape={item.bot.shape} />
-              <span>{item.title}</span><small>{item.bot.name} · {item.age}</small>
+    <div className="ea-v4-sections">
+      <section className="ea-v4-section ea-v4-purple ea-v4-span-7">
+        <header><h2>Bot 团队</h2><span>3 个</span></header>
+        <div className="ea-v4-section-hero"><strong>6</strong><span>活跃任务</span></div>
+        <div className="ea-v4-bot-list">{BOT_ROWS.map(bot => <BotRow key={bot.name} bot={bot} />)}</div>
+      </section>
+      <section className="ea-v4-section ea-v4-coral ea-v4-span-5">
+        <header><h2>活跃任务</h2><span>按任务数</span></header>
+        <div className="ea-v4-section-hero"><strong>6</strong><span>进行中 + 待验收</span></div>
+        <div className="ea-v4-workload">
+          {[...BOT_ROWS].sort((a, b) => (b.running + b.review) - (a.running + a.review)).map(bot => (
+            <div className="ea-v4-workload-row" key={bot.name}>
+              <span><BotAvatar color={bot.color} size={20} shape={bot.shape} />{bot.name}</span>
+              <i><b style={{ width: `${((bot.running + bot.review) / 3) * 100}%`, background: bot.color }} /></i>
+              <strong>{bot.running + bot.review}</strong>
             </div>
           ))}
         </div>
-      </div>
+        <div className="ea-v4-delegation-block">
+          <header><span>个人委派</span><strong>{DELEGATIONS.length} 进行中</strong></header>
+          <div className="ea-v4-delegation-list">
+            {DELEGATIONS.map(item => (
+              <div key={item.title} className="ea-v4-delegation-row">
+                <BotAvatar color={item.bot.color} size={18} shape={item.bot.shape} />
+                <span>{item.title}</span><small>{item.bot.name} · {item.age}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

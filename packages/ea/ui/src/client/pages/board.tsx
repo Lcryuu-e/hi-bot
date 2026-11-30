@@ -89,6 +89,7 @@ function TokenBlock(): ReactNode {
 function CalendarBlock(): ReactNode {
   const [view, setView] = useState({ year: TODAY.getFullYear(), month: TODAY.getMonth() })
   const [selected, setSelected] = useState(TODAY.getDate())
+  const [open, setOpen] = useState(false)
   const daysInMonth = new Date(view.year, view.month + 1, 0).getDate()
   const firstWeekday = new Date(view.year, view.month, 1).getDay()
   const monthLabel = `${view.year} 年 ${view.month + 1} 月`
@@ -100,6 +101,7 @@ function CalendarBlock(): ReactNode {
     const next = new Date(view.year, view.month + delta, 1)
     setView({ year: next.getFullYear(), month: next.getMonth() })
     setSelected(next.getFullYear() === TODAY.getFullYear() && next.getMonth() === TODAY.getMonth() ? TODAY.getDate() : 1)
+    setOpen(false)
   }
   return (
     <section className="ea-b7-panel ea-b7-ink ea-b7-calendar">
@@ -122,7 +124,7 @@ function CalendarBlock(): ReactNode {
           if (currentMonth && day === TODAY.getDate()) classes.push('is-today')
           if (day === selected) classes.push('is-selected')
           return (
-            <button key={day} type="button" className={classes.join(' ')} onClick={() => setSelected(day)}>
+            <button key={day} type="button" className={classes.join(' ')} onClick={() => { setSelected(day); setOpen(true) }}>
               <span>{day}</span>
               {dateEvents.length > 0 ? (
                 <span className="ea-b7-day-events" aria-label={`${dateEvents.length} 个事项`}>
@@ -134,14 +136,19 @@ function CalendarBlock(): ReactNode {
           )
         })}
       </div>
-      <div className="ea-b7-events">
-        <header><strong>{view.month + 1} 月 {selected} 日</strong><span>{events.length} 个事项</span></header>
-        <div className="ea-b7-event-list">
-          {events.length === 0
-            ? <span className="ea-b7-empty">当天无事项</span>
-            : events.map(event => <div key={`${event.time}-${event.title}`} className="ea-b7-event"><time>{event.time}</time><i style={{ background: event.color }} /><strong>{event.title}</strong><span>{event.project}</span></div>)}
+      {open ? (
+        <div className="ea-b7-event-popover" role="dialog" aria-label={`${view.month + 1} 月 ${selected} 日事项`}>
+          <header>
+            <div><strong>{view.month + 1} 月 {selected} 日</strong><span>{events.length} 个事项</span></div>
+            <button type="button" aria-label="关闭事项" onClick={() => setOpen(false)}>×</button>
+          </header>
+          <div className="ea-b7-event-list">
+            {events.length === 0
+              ? <span className="ea-b7-empty">当天无事项</span>
+              : events.map(event => <div key={`${event.time}-${event.title}`} className="ea-b7-event"><time>{event.time}</time><i style={{ background: event.color }} /><strong>{event.title}</strong><span>{event.project}</span></div>)}
+          </div>
         </div>
-      </div>
+      ) : null}
     </section>
   )
 }

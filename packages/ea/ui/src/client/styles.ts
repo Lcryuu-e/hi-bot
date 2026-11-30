@@ -1478,4 +1478,44 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
   .ea-b7-timeline { padding: 16px; }
   .ea-b7-timeline-axis span { font-size: 7.5px; }
 }
+
+/* ---------- board v7: dark module surfaces with colour accents ---------- */
+.ea-b7-overview .ea-b7-share-label strong { color: #d7f36b; }
+.ea-b7-share { align-items: center; height: 16px; }
+.ea-b7-share i { height: 7px; background: #2a3036; }
+.ea-b7-share i.is-active { height: 15px; box-shadow: 0 0 12px rgba(215,243,107,.22); }
+.ea-b7-share i.is-active.is-0 { background: linear-gradient(180deg, #d2c6ff, #8b7df4); }
+.ea-b7-share i.is-active.is-1 { background: linear-gradient(180deg, #efff9c, #d7f36b); box-shadow: 0 0 14px rgba(215,243,107,.35); }
+.ea-b7-share i.is-active.is-2 { background: linear-gradient(180deg, #c9f1ff, #8ed8f8); }
+.ea-b7-token .ea-b7-bar strong { color: #dbe3ea; opacity: .9; }
+.ea-b7-token .ea-b7-bar span { color: #7f8b96; opacity: 1; }
+.ea-b7-token .ea-b7-bar i { box-shadow: 0 0 14px rgba(142,216,248,.12); }
+.ea-b7-calendar-nav { display: inline-flex; align-items: center; gap: 6px; }
+.ea-b7-calendar-nav button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1px solid #30363d; border-radius: 7px; background: #24292e; color: #b8c2cc; font: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
+.ea-b7-calendar-nav button:hover { color: #e8edf2; border-color: #48515a; }
+.ea-b7-calendar-nav span { font-size: 10.5px; color: #9aa5b0; white-space: nowrap; }
+.ea-b7-weekdays span { color: #7f8b96; opacity: 1; }
+.ea-b7-days { gap: 2px; }
+.ea-b7-days button, .ea-b7-days .is-blank { flex-direction: column; gap: 2px; min-height: 32px; font-size: 10.5px; color: #dbe3ea; }
+.ea-b7-days button:hover { background: rgba(255,255,255,.07); }
+.ea-b7-days button.is-past { color: #5f6972; opacity: .8; }
+.ea-b7-days button.is-today { box-shadow: inset 0 0 0 1px #d7f36b; }
+.ea-b7-days button.is-selected { background: #d7f36b; color: #1e291b; box-shadow: none; }
+.ea-b7-days button.is-selected.is-today { box-shadow: 0 0 0 2px rgba(215,243,107,.22); }
+.ea-b7-day > span:first-child { line-height: 1; }
+.ea-b7-day-events { display: inline-flex; align-items: center; gap: 2px; height: 5px; }
+.ea-b7-day-events i { width: 4px; height: 4px; border-radius: 50%; background: #8ed8f8; }
+.ea-b7-day-events b { font-size: 7px; line-height: 1; color: #9aa5b0; }
+.ea-b7-days button.is-selected .ea-b7-day-events i { box-shadow: 0 0 0 1px rgba(30,41,27,.15); }
+.ea-b7-calendar .ea-b7-events { background: #24292e; border: 1px solid #30363d; }
+.ea-b7-events header strong { color: #e8edf2; }
+.ea-b7-events header span { color: #7f8b96; opacity: 1; }
+.ea-b7-event-list { max-height: 112px; overflow-y: auto; scrollbar-width: thin; }
+.ea-b7-event { color: #dbe3ea; font-size: 10.5px; }
+.ea-b7-event time { width: 30px; flex: none; color: #7f8b96; font-size: 9px; font-variant-numeric: tabular-nums; }
+.ea-b7-event > i { width: 6px; height: 6px; }
+.ea-b7-event strong { color: #e8edf2; }
+.ea-b7-event span { color: #9aa5b0; opacity: 1; }
+.ea-b7-empty { color: #7f8b96; opacity: 1; }
+.ea-b7-timeline { background: #1b2024; }
 `

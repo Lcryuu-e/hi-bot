@@ -16,17 +16,27 @@ const TOKEN_DAYS = ['11/24', '11/25', '11/26', '11/27', '11/28', '11/29', '11/30
 const TOKEN_VALUES = [42, 58, 53, 72, 64, 80, 93] as const
 const TOKEN_TOTAL = TOKEN_VALUES.reduce((sum, value) => sum + value, 0)
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'] as const
-const CALENDAR_DAYS = Array.from({ length: 30 }, (_, index) => index + 1)
-const CALENDAR_OFFSET = 3
-const CALENDAR_EVENTS: Readonly<Record<number, readonly { title: string; project: string }[]>> = {
-  3: [{ title: '方案交付', project: '建投培训' }],
-  6: [{ title: '封标完成', project: '收口验收' }],
-  9: [{ title: '阶段评审', project: '行业研究' }],
-  12: [{ title: '客户确认', project: '集成端到端' }],
-  15: [{ title: '版本封版', project: '收口验收' }],
-  21: [{ title: '中期复盘', project: '建投培训' }],
-  24: [{ title: '培训交底', project: '建投培训' }],
+const TODAY = new Date()
+const EVENT_SPECS = [
+  { day: 3, time: '10:00', title: '方案交付', project: '建投培训', color: '#d7f36b' },
+  { day: 6, time: '15:00', title: '封标完成', project: '收口验收', color: '#a78bfa' },
+  { day: 12, time: '09:30', title: '客户确认', project: '集成端到端', color: '#8ed8f8' },
+  { day: 18, time: '14:00', title: '阶段评审', project: '行业研究', color: '#f3a68e' },
+  { day: 24, time: '11:00', title: '版本封版', project: '收口验收', color: '#d7f36b' },
+  { day: 30, time: '09:30', title: '项目复盘', project: '建投培训', color: '#a78bfa' },
+  { day: 30, time: '17:00', title: '版本封版', project: '收口验收', color: '#8ed8f8' },
+] as const
+const TOKEN_COLORS = ['#8ed8f8', '#7dd3fc', '#b9a7ff', '#d7f36b', '#f3a68e', '#a78bfa', '#2ec4b6'] as const
+
+function monthKey(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
+
+const EVENTS_BY_DATE: Readonly<Record<string, readonly { time: string; title: string; project: string; color: string }[]>> = EVENT_SPECS.reduce<Record<string, { time: string; title: string; project: string; color: string }[]>>((days, event) => {
+  const key = monthKey(TODAY.getFullYear(), TODAY.getMonth(), event.day)
+  days[key] = [...(days[key] ?? []), { time: event.time, title: event.title, project: event.project, color: event.color }]
+  return days
+}, {})
 const TIMELINE = [
   { name: '建投培训', start: 3, end: 5, progress: 15, color: '#d7f36b' },
   { name: '收口验收', start: 1, end: 8, progress: 80, color: '#a78bfa' },
@@ -42,14 +52,14 @@ function token(value: number): string {
 
 function OverviewBlock(): ReactNode {
   return (
-    <section className="ea-b7-panel ea-b7-purple ea-b7-overview">
+    <section className="ea-b7-panel ea-b7-ink ea-b7-overview">
       <header><h2>项目概览</h2><span>{TOTAL_PROJECTS} 个项目</span></header>
       <div className="ea-b7-overview-main">
         <div><strong>{ACTIVE_PROJECTS}</strong><span>活跃项目</span></div>
         <div className="ea-b7-share-label"><strong>{Math.round(ACTIVE_PROJECTS / TOTAL_PROJECTS * 100)}%</strong><span>占全部项目</span></div>
       </div>
       <div className="ea-b7-share" aria-label={`${ACTIVE_PROJECTS} 个活跃项目，共 ${TOTAL_PROJECTS} 个`}>
-        {Array.from({ length: TOTAL_PROJECTS }, (_, index) => <i key={index} className={index < ACTIVE_PROJECTS ? 'is-active' : ''} />)}
+        {Array.from({ length: TOTAL_PROJECTS }, (_, index) => <i key={index} className={index < ACTIVE_PROJECTS ? `is-active is-${index}` : ''} />)}
       </div>
     </section>
   )
@@ -58,13 +68,13 @@ function OverviewBlock(): ReactNode {
 function TokenBlock(): ReactNode {
   const max = Math.max(...TOKEN_VALUES)
   return (
-    <section className="ea-b7-panel ea-b7-teal ea-b7-token">
+    <section className="ea-b7-panel ea-b7-ink ea-b7-token">
       <header><h2>用量趋势</h2><span>近 7 天 · {token(TOKEN_TOTAL)} Token</span></header>
       <div className="ea-b7-bars">
         {TOKEN_VALUES.map((value, index) => (
           <div className="ea-b7-bar" key={TOKEN_DAYS[index]}>
             <strong>{token(value)}</strong>
-            <i style={{ height: `${(value / max) * 100}%` }} />
+            <i style={{ height: `${(value / max) * 100}%`, background: TOKEN_COLORS[index] }} />
             <span>{TOKEN_DAYS[index]}</span>
           </div>
         ))}
@@ -74,29 +84,59 @@ function TokenBlock(): ReactNode {
 }
 
 function CalendarBlock(): ReactNode {
-  const [selected, setSelected] = useState(3)
-  const events = CALENDAR_EVENTS[selected] ?? []
+  const [view, setView] = useState({ year: TODAY.getFullYear(), month: TODAY.getMonth() })
+  const [selected, setSelected] = useState(TODAY.getDate())
+  const daysInMonth = new Date(view.year, view.month + 1, 0).getDate()
+  const firstWeekday = new Date(view.year, view.month, 1).getDay()
+  const monthLabel = `${view.year} 年 ${view.month + 1} 月`
+  const selectedKey = monthKey(view.year, view.month, selected)
+  const events = EVENTS_BY_DATE[selectedKey] ?? []
+  const currentMonth = view.year === TODAY.getFullYear() && view.month === TODAY.getMonth()
+  const todayDate = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate()).getTime()
+  const moveMonth = (delta: number): void => {
+    const next = new Date(view.year, view.month + delta, 1)
+    setView({ year: next.getFullYear(), month: next.getMonth() })
+    setSelected(next.getFullYear() === TODAY.getFullYear() && next.getMonth() === TODAY.getMonth() ? TODAY.getDate() : 1)
+  }
   return (
-    <section className="ea-b7-panel ea-b7-sage ea-b7-calendar">
-      <header><h2>日历</h2><span>2026 年 4 月</span></header>
+    <section className="ea-b7-panel ea-b7-ink ea-b7-calendar">
+      <header>
+        <h2>日历</h2>
+        <div className="ea-b7-calendar-nav">
+          <button type="button" aria-label="上个月" onClick={() => moveMonth(-1)}>‹</button>
+          <span>{monthLabel}</span>
+          <button type="button" aria-label="下个月" onClick={() => moveMonth(1)}>›</button>
+        </div>
+      </header>
       <div className="ea-b7-weekdays">{WEEKDAYS.map(day => <span key={day}>{day}</span>)}</div>
       <div className="ea-b7-days">
-        {Array.from({ length: CALENDAR_OFFSET }, (_, index) => <span key={`blank-${index}`} className="is-blank" />)}
-        {CALENDAR_DAYS.map(day => {
-          const hasEvents = CALENDAR_EVENTS[day] !== undefined
+        {Array.from({ length: firstWeekday }, (_, index) => <span key={`blank-${index}`} className="is-blank" />)}
+        {Array.from({ length: daysInMonth }, (_, index) => index + 1).map(day => {
+          const date = new Date(view.year, view.month, day)
+          const dateEvents = EVENTS_BY_DATE[monthKey(view.year, view.month, day)] ?? []
+          const classes = ['ea-b7-day']
+          if (date.getTime() < todayDate) classes.push('is-past')
+          if (currentMonth && day === TODAY.getDate()) classes.push('is-today')
+          if (day === selected) classes.push('is-selected')
           return (
-            <button key={day} type="button" className={day === selected ? 'is-selected' : ''} onClick={() => setSelected(day)}>
-              {day}{hasEvents ? <i /> : null}
+            <button key={day} type="button" className={classes.join(' ')} onClick={() => setSelected(day)}>
+              <span>{day}</span>
+              {dateEvents.length > 0 ? (
+                <span className="ea-b7-day-events" aria-label={`${dateEvents.length} 个事项`}>
+                  {dateEvents.slice(0, 3).map(event => <i key={`${event.time}-${event.title}`} style={{ background: event.color }} />)}
+                  {dateEvents.length > 3 ? <b>+{dateEvents.length - 3}</b> : null}
+                </span>
+              ) : null}
             </button>
           )
         })}
       </div>
       <div className="ea-b7-events">
-        <header><strong>4 月 {selected} 日</strong><span>{events.length} 个事项</span></header>
+        <header><strong>{view.month + 1} 月 {selected} 日</strong><span>{events.length} 个事项</span></header>
         <div className="ea-b7-event-list">
           {events.length === 0
             ? <span className="ea-b7-empty">当天无事项</span>
-            : events.map(event => <div key={event.title} className="ea-b7-event"><i /> <strong>{event.title}</strong><span>{event.project}</span></div>)}
+            : events.map(event => <div key={`${event.time}-${event.title}`} className="ea-b7-event"><time>{event.time}</time><i style={{ background: event.color }} /><strong>{event.title}</strong><span>{event.project}</span></div>)}
         </div>
       </div>
     </section>

@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Bot } from '@ea/shared'
-import { botsApi, type BotImportPreview } from '../api.ts'
+import { API_BASE, botsApi, type BotImportPreview } from '../api.ts'
 import { Badge, Field, Modal, TextArea } from '../components.tsx'
 
 /** Props of the Bot preset import dialog. */
@@ -19,21 +19,21 @@ export interface BotImportDialogProps {
 
 const GROUP_LABELS = { role: '岗位要求', work: '工作说明', constraint: '约束' } as const
 
-function downloadMarkdown(filename: string, content: string): void {
-  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
+function downloadTemplateFile(): void {
   const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
+  anchor.href = `${API_BASE}/api/bots/import/template?download=1`
+  anchor.download = 'bot-template.md'
+  anchor.rel = 'noopener'
+  document.body.appendChild(anchor)
   anchor.click()
-  URL.revokeObjectURL(url)
+  anchor.remove()
 }
 
 /** Render the Markdown import flow. */
 export function BotImportDialog({ open, onClose, onImported }: BotImportDialogProps): ReactNode {
   const [markdown, setMarkdown] = useState('')
   const [preview, setPreview] = useState<BotImportPreview | undefined>(undefined)
-  const [busy, setBusy] = useState<'preview' | 'import' | 'template' | undefined>(undefined)
+  const [busy, setBusy] = useState<'preview' | 'import' | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [fileName, setFileName] = useState<string | undefined>(undefined)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -73,12 +73,8 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
   }
 
   const downloadTemplate = (): void => {
-    if (busy !== undefined) return
-    setBusy('template')
     setError(undefined)
-    void botsApi.importTemplate().then(result => downloadMarkdown(result.filename, result.content))
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
-      .finally(() => setBusy(undefined))
+    downloadTemplateFile()
   }
 
   const readFile = (file: File | undefined): void => {
@@ -107,9 +103,7 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
       footer={(
         <div className="ea-control-actions">
           <button type="button" className="ea-btn" onClick={onClose} disabled={busy !== undefined}>取消</button>
-          <button type="button" className="ea-btn" onClick={downloadTemplate} disabled={busy !== undefined}>
-            {busy === 'template' ? '下载中…' : '下载模板'}
-          </button>
+          <button type="button" className="ea-btn" onClick={downloadTemplate} disabled={busy !== undefined}>下载模板</button>
           <button type="button" className="ea-btn" onClick={parse} disabled={busy !== undefined}>{busy === 'preview' ? '解析中…' : '解析预览'}</button>
           <button type="button" className="ea-btn ea-btn-primary" onClick={importBot} disabled={preview === undefined || busy !== undefined}>
             {busy === 'import' ? '导入中…' : '导入 Bot'}

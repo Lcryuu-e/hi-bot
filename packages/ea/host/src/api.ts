@@ -247,6 +247,14 @@ async function route(
   /* bot preset import */
   if (segments[0] === 'api' && segments[1] === 'bots' && segments[2] === 'import') {
     if (segments.length === 4 && segments[3] === 'template' && method === 'GET') {
+      if (query.get('download') === '1') {
+        res.statusCode = 200
+        res.setHeader('content-type', 'text/markdown; charset=utf-8')
+        res.setHeader('content-disposition', 'attachment; filename="bot-template.md"')
+        res.setHeader('cache-control', 'no-store')
+        res.end(BOT_IMPORT_TEMPLATE)
+        return
+      }
       sendJson(res, 200, { filename: 'bot-template.md', content: BOT_IMPORT_TEMPLATE })
       return
     }

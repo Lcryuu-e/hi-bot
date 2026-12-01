@@ -195,6 +195,7 @@ export const botPanelStyles = String.raw`
 
 .ea-bot-import { display: flex; flex-direction: column; gap: 12px; }
 .ea-bot-import-tools { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.ea-bot-import-notice { margin: 0; padding: 7px 9px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2, #f2f4f7); font-size: 11px; line-height: 1.5; color: var(--dsw-alias-label-secondary, #5b6470); }
 .ea-hidden-input { display: none; }
 .ea-bot-import-preview { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); border-radius: 12px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); }
 .ea-bot-import-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }

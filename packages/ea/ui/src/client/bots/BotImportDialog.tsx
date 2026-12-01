@@ -19,7 +19,7 @@ export interface BotImportDialogProps {
 
 const GROUP_LABELS = { role: '岗位要求', work: '工作说明', constraint: '约束' } as const
 
-interface DesktopSaveResult { status: 'saved' | 'cancelled' | 'requested' | 'error' }
+interface DesktopSaveResult { status: 'saved' | 'cancelled' | 'requested' | 'error'; path?: string }
 interface DesktopFileActionsLike {
   save: (input: { url: string; name?: string; mediaType?: string; mode: 'download' | 'saveAs' }) => Promise<DesktopSaveResult>
 }
@@ -40,6 +40,7 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
   const [preview, setPreview] = useState<BotImportPreview | undefined>(undefined)
   const [busy, setBusy] = useState<'preview' | 'import' | 'template' | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
+  const [notice, setNotice] = useState<string | undefined>(undefined)
   const [fileName, setFileName] = useState<string | undefined>(undefined)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -48,6 +49,7 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
     setMarkdown('')
     setPreview(undefined)
     setError(undefined)
+    setNotice(undefined)
     setFileName(undefined)
     setBusy(undefined)
   }, [open])
@@ -80,19 +82,39 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
   const downloadTemplate = (): void => {
     if (busy !== undefined) return
     setError(undefined)
+    setNotice(undefined)
     const url = new URL(`${API_BASE}/api/bots/import/template?download=1`, window.location.href).href
     const desktop = (window as Window & { dshDesktop?: { fileActions?: DesktopFileActionsLike } }).dshDesktop?.fileActions
     if (desktop === undefined) {
       browserDownload(url)
+      setNotice('已发起下载，请查看浏览器下载记录。')
       return
     }
     setBusy('template')
     void desktop.save({ url, name: 'bot-template.md', mediaType: 'text/markdown', mode: 'download' })
       .then((result) => {
+        if (result.status === 'saved') setNotice(`模板已保存到：${result.path ?? '下载目录'}`)
+        if (result.status === 'requested') setNotice('已发起下载，请查看系统下载记录。')
         if (result.status === 'error') setError('模板保存失败，请重试。')
-        if (result.status === 'cancelled') setError(undefined)
       })
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+      .finally(() => setBusy(undefined))
+  }
+
+  const copyTemplate = (): void => {
+    if (busy !== undefined) return
+    setError(undefined)
+    setNotice(undefined)
+    setBusy('template')
+    void botsApi.importTemplate().then(async (result) => {
+      try {
+        await navigator.clipboard.writeText(result.content)
+        setNotice('模板已复制到剪贴板。')
+      } catch {
+        setMarkdown(result.content)
+        setNotice('剪贴板不可用，已填入编辑器，请手动复制。')
+      }
+    }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => setBusy(undefined))
   }
 
@@ -133,6 +155,7 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
       <div className="ea-bot-import">
         <div className="ea-bot-import-tools">
           <button type="button" className="ea-btn ea-btn-sm" onClick={() => inputRef.current?.click()} disabled={busy !== undefined}>选择 Markdown 文件</button>
+          <button type="button" className="ea-btn ea-btn-sm" onClick={copyTemplate} disabled={busy !== undefined}>复制模板</button>
           <input
             ref={inputRef}
             className="ea-hidden-input"
@@ -146,6 +169,7 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
           <TextArea value={markdown} onChange={(value) => { setMarkdown(value); setPreview(undefined) }} rows={12} placeholder="粘贴 Bot 模板…" />
         </Field>
         {error !== undefined ? <p className="ea-error">{error}</p> : null}
+        {notice === undefined ? null : <p className="ea-bot-import-notice">{notice}</p>}
         {preview === undefined ? null : (
           <div className="ea-bot-import-preview">
             <div className="ea-bot-import-head">

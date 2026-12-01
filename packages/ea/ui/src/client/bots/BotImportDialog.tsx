@@ -87,7 +87,13 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
     const desktop = (window as Window & { dshDesktop?: { fileActions?: DesktopFileActionsLike } }).dshDesktop?.fileActions
     if (desktop === undefined) {
       browserDownload(url)
-      setNotice('已发起下载，请查看浏览器下载记录。')
+      void botsApi.importTemplate().then((result) => {
+        setMarkdown(current => current.trim() === '' ? result.content : current)
+        setPreview(undefined)
+        setNotice('浏览器未保存文件时，模板已填入下方编辑器，可直接复制。')
+      }).catch(() => {
+        setNotice('已发起下载，请查看浏览器下载记录。')
+      })
       return
     }
     setBusy('template')

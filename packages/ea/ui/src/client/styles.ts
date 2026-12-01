@@ -1465,7 +1465,7 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-b7-lane:last-child { border-bottom: none; }
 .ea-b7-timeline-bar { position: absolute; top: 50%; transform: translateY(-50%); height: 26px; display: flex; align-items: center; justify-content: flex-end; min-width: 30px; padding: 0 9px; border-radius: 7px; color: #17191b; font-size: 10px; font-weight: 720; cursor: default; box-sizing: border-box; }
 .ea-b7-tooltip { position: absolute; z-index: 3; transform: translate(-50%, -115%); min-width: 150px; padding: 8px 10px; border-radius: 9px; background: #e8edf2; color: #16191b; box-shadow: 0 8px 22px rgba(0,0,0,.3); pointer-events: none; }
-.ea-b7-tooltip.is-below { transform: translate(-50%, 14px); }
+.ea-b7-tooltip.is-pinned { top: 58px; right: 16px; left: auto; transform: none; }
 .ea-b7-tooltip strong { display: block; font-size: 12px; }
 .ea-b7-tooltip span { display: block; margin-top: 2px; font-size: 9.5px; opacity: .62; }
 @media (max-width: 1100px) {
@@ -1538,7 +1538,7 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-b7-event-popover > header button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px solid #3a424b; border-radius: 6px; background: #1b2024; color: #9aa5b0; font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
 .ea-b7-event-popover > header button:hover { color: #e8edf2; }
 .ea-b7-event-popover .ea-b7-event-list { max-height: 146px; overflow-y: auto; scrollbar-width: thin; }
-.ea-b7-timeline { height: 100%; min-height: 0; }
+.ea-b7-timeline { position: relative; height: 100%; min-height: 0; }
 .ea-b7-timeline-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .ea-b7-lanes { min-height: 100%; }
 .ea-b7-lane { min-height: 52px; }

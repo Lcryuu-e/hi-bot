@@ -175,7 +175,7 @@ function TimelineBlock({ projects }: { readonly projects: BoardOverview['timelin
   const span = Math.max(1, dayDiff(start, end) + 1)
   const labelStep = Math.max(1, Math.ceil(span / 7))
   const hovered = projects.find(project => project.id === hover)
-  const hoveredIndex = projects.findIndex(project => project.id === hover)
+
   const barWidth = (project: BoardOverview['timeline'][number]): number => {
     const left = Math.max(0, dayDiff(start, project.startDate))
     const length = Math.max(1, dayDiff(project.startDate, project.endDate) + 1)
@@ -192,22 +192,16 @@ function TimelineBlock({ projects }: { readonly projects: BoardOverview['timelin
           return <span key={label}>{index % labelStep === 0 || index === span - 1 ? shortDate(label) : ''}</span>
         })}
       </div>
+      {hovered === undefined ? null : (
+        <div className="ea-b7-tooltip is-pinned">
+          <strong>{hovered.name}</strong>
+          <span>{shortDate(hovered.startDate)} – {shortDate(hovered.endDate)} · 进度 {hovered.progress}%</span>
+        </div>
+      )}
       <div className="ea-b7-timeline-body">
         <div className="ea-b7-timeline-grid" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}>
           {Array.from({ length: span }, (_, index) => <i key={index} />)}
         </div>
-        {hovered === undefined ? null : (
-          <div
-            className={`ea-b7-tooltip${hoveredIndex < 2 ? ' is-below' : ''}`}
-            style={{
-              left: `clamp(80px, ${((Math.max(0, dayDiff(start, hovered.startDate)) + (dayDiff(hovered.startDate, hovered.endDate) + 1) / 2) / span) * 100}%, calc(100% - 80px))`,
-              top: `${((hoveredIndex + 0.5) / projects.length) * 100}%`,
-            }}
-          >
-            <strong>{hovered.name}</strong>
-            <span>{shortDate(hovered.startDate)} – {shortDate(hovered.endDate)} · 进度 {hovered.progress}%</span>
-          </div>
-        )}
         <div className="ea-b7-lanes">
           {projects.map((project, index) => (
             <div className="ea-b7-lane" key={project.id}>

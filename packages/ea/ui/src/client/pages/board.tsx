@@ -6,6 +6,7 @@
  * @module @deepseek-ai/dsh-ea-ui/client/pages/board
  */
 import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { CalendarEvent } from '@ea/shared'
 import { RefreshIcon } from '../icons.tsx'
 import { invalidate, useApiData, useDsh } from '../data.tsx'
@@ -166,7 +167,7 @@ function CalendarBlock(): ReactNode {
 }
 
 function TimelineBlock({ projects }: { readonly projects: BoardOverview['timeline'] }): ReactNode {
-  const [hover, setHover] = useState<string | null>(null)
+  const [hover, setHover] = useState<{ project: BoardOverview['timeline'][number]; x: number; y: number } | null>(null)
   if (projects.length === 0) {
     return <section className="ea-b7-panel ea-b7-ink ea-b7-timeline"><header><h2>项目时间轴</h2><span>暂无活跃项目</span></header></section>
   }
@@ -174,8 +175,6 @@ function TimelineBlock({ projects }: { readonly projects: BoardOverview['timelin
   const end = projects.map(project => project.endDate).sort().at(-1) ?? start
   const span = Math.max(1, dayDiff(start, end) + 1)
   const labelStep = Math.max(1, Math.ceil(span / 7))
-  const hovered = projects.find(project => project.id === hover)
-
   const barWidth = (project: BoardOverview['timeline'][number]): number => {
     const left = Math.max(0, dayDiff(start, project.startDate))
     const length = Math.max(1, dayDiff(project.startDate, project.endDate) + 1)
@@ -192,12 +191,6 @@ function TimelineBlock({ projects }: { readonly projects: BoardOverview['timelin
           return <span key={label}>{index % labelStep === 0 || index === span - 1 ? shortDate(label) : ''}</span>
         })}
       </div>
-      {hovered === undefined ? null : (
-        <div className="ea-b7-tooltip is-pinned">
-          <strong>{hovered.name}</strong>
-          <span>{shortDate(hovered.startDate)} – {shortDate(hovered.endDate)} · 进度 {hovered.progress}%</span>
-        </div>
-      )}
       <div className="ea-b7-timeline-body">
         <div className="ea-b7-timeline-grid" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}>
           {Array.from({ length: span }, (_, index) => <i key={index} />)}
@@ -206,13 +199,29 @@ function TimelineBlock({ projects }: { readonly projects: BoardOverview['timelin
           {projects.map((project, index) => (
             <div className="ea-b7-lane" key={project.id}>
               <div className="ea-b7-timeline-bar" style={{ left: `${(Math.max(0, dayDiff(start, project.startDate)) / span) * 100}%`, width: `${barWidth(project)}%`, background: COLORS[index % COLORS.length] }}
-                onMouseEnter={() => setHover(project.id)} onMouseLeave={() => setHover(null)} title={`${project.name} · ${shortDate(project.startDate)}–${shortDate(project.endDate)} · ${project.progress}%`}>
+                onMouseEnter={(event) => setHover({ project, x: event.clientX, y: event.clientY })}
+                onMouseMove={(event) => setHover({ project, x: event.clientX, y: event.clientY })}
+                onMouseLeave={() => setHover(null)}
+                title={`${project.name} · ${shortDate(project.startDate)}–${shortDate(project.endDate)} · ${project.progress}%`}>
                 <span>{project.progress}%</span>
               </div>
             </div>
           ))}
         </div>
       </div>
+      {hover === null || typeof document === 'undefined' ? null : createPortal(
+        <div
+          className="ea-b7-tooltip"
+          style={{
+            left: `clamp(90px, ${hover.x + 14}px, calc(100vw - 100px))`,
+            top: `clamp(70px, ${hover.y + 16}px, calc(100vh - 90px))`,
+          }}
+        >
+          <strong>{hover.project.name}</strong>
+          <span>{shortDate(hover.project.startDate)} – {shortDate(hover.project.endDate)} · 进度 {hover.project.progress}%</span>
+        </div>,
+        document.body,
+      )}
     </section>
   )
 }

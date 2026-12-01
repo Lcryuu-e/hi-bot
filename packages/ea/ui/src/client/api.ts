@@ -29,6 +29,7 @@ import type {
   ConfigBundle,
   ConfigImportReport,
   Attention,
+  CalendarEvent,
   Delegation,
   ResultEnvelope,
   ImBinding,
@@ -372,6 +373,38 @@ export const tasksApi = {
   }) => post<Task>(`/api/tasks/${enc(id)}/review`, input),
   reassign: (id: string, assigneeBotId: string) =>
     post<Task>(`/api/tasks/${enc(id)}/reassign`, { assigneeBotId }),
+}
+
+/** Aggregated single-page board payload. */
+export interface BoardOverview {
+  from: string
+  to: string
+  projects: { total: number; active: number }
+  tasks: { current: number; completed7d: number }
+  tokenTrend: Array<{ date: string; tokens: number }>
+  tokenTotal: number
+  timeline: Array<{
+    id: string
+    name: string
+    status: string
+    startDate: string
+    endDate: string
+    progress: number
+    completedNodes: number
+    nodeTotal: number
+    lastActivityAt: string
+  }>
+  updatedAt: string
+}
+
+export const boardApi = {
+  overview: (query?: { from?: string; to?: string }) =>
+    get<BoardOverview>('/api/board', { query }),
+}
+
+export const calendarApi = {
+  list: async (query: { from?: string; to?: string; projectId?: string } = {}) =>
+    normalizeList(await get<{ items: CalendarEvent[] }>('/api/calendar', { query })),
 }
 
 /* ------------------------------------------------------------------ */

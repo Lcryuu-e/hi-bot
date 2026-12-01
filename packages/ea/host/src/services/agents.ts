@@ -91,7 +91,7 @@ export class AgentOrchestrator {
     if (typeof on !== 'function') return
     on('session/event', (session: unknown, event: unknown) => {
       try {
-        this.handleSessionEvent(session as { id?: string }, event as { type?: string; data?: unknown })
+        this.handleSessionEvent(session as { id?: string }, event as { type?: string; data?: unknown; seq?: number; time?: number })
       } catch (error) {
         this.log('session event projection failed', error)
       }
@@ -117,8 +117,35 @@ export class AgentOrchestrator {
     })
   }
 
-  private handleSessionEvent(session: { id?: string }, event: { type?: string; data?: unknown }): void {
+  private handleSessionEvent(session: { id?: string }, event: { type?: string; data?: unknown; seq?: number; time?: number }): void {
     if (!session.id) return
+    const link = this.store.getSessionLink(session.id)
+    if (event?.type === 'assistant/message' && link !== undefined && event.seq !== undefined) {
+      const usage = (event.data as { usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number } } | undefined)?.usage
+      if (usage !== undefined) {
+        const inputTokens = Number(usage.inputTokens ?? 0)
+        const outputTokens = Number(usage.outputTokens ?? 0)
+        const cacheReadTokens = Number(usage.cacheReadTokens ?? 0)
+        const cacheWriteTokens = Number(usage.cacheWriteTokens ?? 0)
+        const totalTokens = Number(usage.totalTokens ?? (inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens))
+        const at = new Date(event.time ?? Date.now())
+        const date = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
+        this.store.appendTokenUsage({
+          id: makeId('usage'),
+          ...(link.projectId === undefined ? {} : { projectId: link.projectId }),
+          botId: link.botId,
+          sessionId: session.id,
+          seq: event.seq,
+          date,
+          inputTokens,
+          outputTokens,
+          cacheReadTokens,
+          cacheWriteTokens,
+          totalTokens,
+          createdAt: nowIso(),
+        })
+      }
+    }
     if (event?.type === 'user/message') {
       const data = event.data as { role?: string; content?: unknown; source?: { kind?: string } } | undefined
       if (data?.role !== 'user') return
@@ -133,7 +160,6 @@ export class AgentOrchestrator {
       return
     }
     if (event?.type !== 'assistant/message') return
-    const link = this.store.getSessionLink(session.id)
     if (!link) return
     if (link.kind !== 'lead') return
     const data = event.data as { message?: { content?: unknown } } | undefined

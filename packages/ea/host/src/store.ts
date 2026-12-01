@@ -26,7 +26,13 @@ import {
   TriggerSchema,
   WorkspaceDefaultsSchema,
   BusinessFlowSchema,
+  CalendarEventSchema,
+  CalendarNodeRequestSchema,
+  TokenUsageRecordSchema,
   type BusinessFlow,
+  type CalendarEvent,
+  type CalendarNodeRequest,
+  type TokenUsageRecord,
   type WorkspaceDefaults,
   type Approval,
   type AuditEvent,
@@ -71,6 +77,9 @@ export interface EnterprisePaths {
   defaults: string
   backups: string
   flows: string
+  calendarEvents: string
+  calendarRequests: string
+  tokenUsage: string
 }
 
 /** One invisible segment of a Bot's continuous personal conversation. */
@@ -144,6 +153,9 @@ export function enterprisePaths(root: string): EnterprisePaths {
     defaults: join(root, 'defaults.json'),
     backups: join(root, 'backups'),
     flows: join(root, 'flows.json'),
+    calendarEvents: join(root, 'calendar-events.jsonl'),
+    calendarRequests: join(root, 'calendar-requests.jsonl'),
+    tokenUsage: join(root, 'token-usage.jsonl'),
   }
 }
 
@@ -336,6 +348,10 @@ export class EnterpriseStore {
   private imBindings = new Map<string, ImBinding>()
   private managementDecisions: ManagementDecision[] = []
   private reportStates = new Map<string, ReportState>()
+  private calendarEvents = new Map<string, CalendarEvent>()
+  private calendarRequests = new Map<string, CalendarNodeRequest>()
+  private tokenUsage: TokenUsageRecord[] = []
+  private tokenUsageKeys = new Set<string>()
   private initialized = false
 
   constructor(root = defaultDataDir()) {
@@ -423,6 +439,21 @@ export class EnterpriseStore {
       .map(item => ManagementDecisionSchema.parse(item))
     for (const state of readJsonl<ReportState>(this.paths.reportStates)) {
       this.reportStates.set(state.resultId, ReportStateSchema.parse(state))
+    }
+    for (const event of readJsonl<CalendarEvent>(this.paths.calendarEvents)) {
+      const parsed = CalendarEventSchema.parse(event)
+      this.calendarEvents.set(parsed.id, parsed)
+    }
+    for (const request of readJsonl<CalendarNodeRequest>(this.paths.calendarRequests)) {
+      const parsed = CalendarNodeRequestSchema.parse(request)
+      this.calendarRequests.set(parsed.id, parsed)
+    }
+    for (const usage of readJsonl<TokenUsageRecord>(this.paths.tokenUsage)) {
+      const parsed = TokenUsageRecordSchema.parse(usage)
+      const key = `${parsed.sessionId}:${parsed.seq}`
+      if (this.tokenUsageKeys.has(key)) continue
+      this.tokenUsageKeys.add(key)
+      this.tokenUsage.push(parsed)
     }
     this.initialized = true
   }
@@ -1172,6 +1203,71 @@ export class EnterpriseStore {
       .filter(item => filter.status === undefined || item.status === filter.status)
       .filter(item => filter.parentSessionId === undefined || item.parentSessionId === filter.parentSessionId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }
+
+
+  /* ------------------------------------------------------------------ */
+  /* calendar                                                           */
+  /* ------------------------------------------------------------------ */
+
+  setCalendarEvent(event: CalendarEvent): CalendarEvent {
+    const parsed = CalendarEventSchema.parse(event)
+    this.calendarEvents.set(parsed.id, parsed)
+    appendJsonl(this.paths.calendarEvents, parsed)
+    return parsed
+  }
+
+  getCalendarEvent(id: string): CalendarEvent | undefined {
+    return this.calendarEvents.get(id)
+  }
+
+  listCalendarEvents(filter: { projectId?: string; from?: string; to?: string; projectIds?: readonly string[] } = {}): CalendarEvent[] {
+    return [...this.calendarEvents.values()]
+      .filter(event => filter.projectId === undefined || event.projectId === filter.projectId)
+      .filter(event => filter.projectIds === undefined || filter.projectIds.includes(event.projectId))
+      .filter(event => filter.from === undefined || event.date >= filter.from)
+      .filter(event => filter.to === undefined || event.date <= filter.to)
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title))
+  }
+
+  setCalendarNodeRequest(request: CalendarNodeRequest): CalendarNodeRequest {
+    const parsed = CalendarNodeRequestSchema.parse(request)
+    this.calendarRequests.set(parsed.id, parsed)
+    appendJsonl(this.paths.calendarRequests, parsed)
+    return parsed
+  }
+
+  getCalendarNodeRequest(id: string): CalendarNodeRequest | undefined {
+    return this.calendarRequests.get(id)
+  }
+
+  listCalendarNodeRequests(filter: { projectId?: string; status?: CalendarNodeRequest['status']; nodeKey?: string } = {}): CalendarNodeRequest[] {
+    return [...this.calendarRequests.values()]
+      .filter(item => filter.projectId === undefined || item.projectId === filter.projectId)
+      .filter(item => filter.status === undefined || item.status === filter.status)
+      .filter(item => filter.nodeKey === undefined || item.nodeKey === filter.nodeKey)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }
+
+  appendTokenUsage(record: TokenUsageRecord): TokenUsageRecord {
+    const parsed = TokenUsageRecordSchema.parse(record)
+    const key = `${parsed.sessionId}:${parsed.seq}`
+    if (this.tokenUsageKeys.has(key)) {
+      return this.tokenUsage.find(item => item.sessionId === parsed.sessionId && item.seq === parsed.seq) ?? parsed
+    }
+    this.tokenUsageKeys.add(key)
+    this.tokenUsage.push(parsed)
+    appendJsonl(this.paths.tokenUsage, parsed)
+    return parsed
+  }
+
+  listTokenUsage(filter: { from?: string; to?: string; projectId?: string; botId?: string } = {}): TokenUsageRecord[] {
+    return this.tokenUsage.filter(item =>
+      (filter.from === undefined || item.date >= filter.from)
+      && (filter.to === undefined || item.date <= filter.to)
+      && (filter.projectId === undefined || item.projectId === filter.projectId)
+      && (filter.botId === undefined || item.botId === filter.botId),
+    )
   }
 
   /* ------------------------------------------------------------------ */

@@ -545,6 +545,117 @@ export const ProjectCreateSchema = z.object({
   createdBy: z.enum(['user', 'lead']).optional(),
 })
 export type ProjectCreate = z.infer<typeof ProjectCreateSchema>
+
+/* ------------------------------------------------------------------ */
+/* project calendar + token usage                                      */
+/* ------------------------------------------------------------------ */
+
+export const CalendarDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+export const CalendarTimeSchema = z.string().regex(/^\d{2}:\d{2}$/)
+export const CalendarEventKind = z.enum(['milestone', 'delivery', 'review', 'meeting', 'reminder'])
+export type CalendarEventKind = z.infer<typeof CalendarEventKind>
+export const CalendarEventStatus = z.enum(['planned', 'done', 'cancelled'])
+export type CalendarEventStatus = z.infer<typeof CalendarEventStatus>
+
+export const CalendarEventSchema = z.object({
+  id: Id,
+  projectId: Id,
+  title: z.string().min(1).max(160),
+  date: CalendarDateSchema,
+  time: CalendarTimeSchema.optional(),
+  kind: CalendarEventKind.default('milestone'),
+  status: CalendarEventStatus.default('planned'),
+  taskId: Id.optional(),
+  nodeKey: z.string().min(1).max(160).optional(),
+  note: z.string().max(1000).optional(),
+  createdByType: z.enum(['bot', 'user']).default('bot'),
+  createdByBotId: Id.optional(),
+  createdBySessionId: z.string().min(1).optional(),
+  updatedByBotId: Id.optional(),
+  updatedBySessionId: z.string().min(1).optional(),
+  version: z.number().int().nonnegative().default(1),
+  createdAt: IsoDate,
+  updatedAt: IsoDate,
+  cancelledAt: IsoDate.optional(),
+})
+export type CalendarEvent = z.infer<typeof CalendarEventSchema>
+
+export const CalendarEventCreateSchema = z.object({
+  projectId: Id,
+  title: z.string().min(1).max(160),
+  date: CalendarDateSchema,
+  time: CalendarTimeSchema.optional(),
+  kind: CalendarEventKind.optional(),
+  status: CalendarEventStatus.optional(),
+  taskId: Id.optional(),
+  nodeKey: z.string().min(1).max(160).optional(),
+  note: z.string().max(1000).optional(),
+  idempotencyKey: z.string().min(1).max(160).optional(),
+})
+export type CalendarEventCreate = z.infer<typeof CalendarEventCreateSchema>
+
+export const CalendarEventPatchSchema = z.object({
+  title: z.string().min(1).max(160).optional(),
+  date: CalendarDateSchema.optional(),
+  time: CalendarTimeSchema.optional(),
+  kind: CalendarEventKind.optional(),
+  status: CalendarEventStatus.optional(),
+  note: z.string().max(1000).optional(),
+  expectedVersion: z.number().int().nonnegative().optional(),
+  reason: z.string().max(500).optional(),
+})
+export type CalendarEventPatch = z.infer<typeof CalendarEventPatchSchema>
+
+export const CalendarNodeRequestStatus = z.enum(['pending', 'relayed', 'answered', 'confirmed', 'skipped'])
+export type CalendarNodeRequestStatus = z.infer<typeof CalendarNodeRequestStatus>
+
+export const CalendarNodeRequestSchema = z.object({
+  id: Id,
+  projectId: Id,
+  nodeKey: z.string().min(1).max(160),
+  title: z.string().min(1).max(160),
+  kind: CalendarEventKind.default('milestone'),
+  status: CalendarNodeRequestStatus.default('pending'),
+  originSessionId: z.string().min(1).optional(),
+  relaySessionId: z.string().min(1).optional(),
+  requestedByBotId: Id.optional(),
+  relayedByBotId: Id.optional(),
+  question: z.string().min(1).max(500),
+  answerText: z.string().max(500).optional(),
+  confirmedDate: CalendarDateSchema.optional(),
+  confirmedTime: CalendarTimeSchema.optional(),
+  confirmedEventId: Id.optional(),
+  version: z.number().int().nonnegative().default(1),
+  createdAt: IsoDate,
+  updatedAt: IsoDate,
+})
+export type CalendarNodeRequest = z.infer<typeof CalendarNodeRequestSchema>
+
+export const CalendarNodeRequestCreateSchema = z.object({
+  projectId: Id,
+  nodeKey: z.string().min(1).max(160),
+  title: z.string().min(1).max(160),
+  kind: CalendarEventKind.optional(),
+  question: z.string().min(1).max(500),
+})
+export type CalendarNodeRequestCreate = z.infer<typeof CalendarNodeRequestCreateSchema>
+
+/** One provider-usage sample attributed to the Session's project and Bot. */
+export const TokenUsageRecordSchema = z.object({
+  id: Id,
+  projectId: Id.optional(),
+  botId: Id.optional(),
+  sessionId: z.string().min(1),
+  seq: z.number().int().nonnegative(),
+  date: CalendarDateSchema,
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  cacheReadTokens: z.number().int().nonnegative().default(0),
+  cacheWriteTokens: z.number().int().nonnegative().default(0),
+  totalTokens: z.number().int().nonnegative(),
+  createdAt: IsoDate,
+})
+export type TokenUsageRecord = z.infer<typeof TokenUsageRecordSchema>
 export const ProjectProposalStatus = z.enum(['pending', 'accepted', 'declined'])
 export type ProjectProposalStatus = z.infer<typeof ProjectProposalStatus>
 
@@ -1112,6 +1223,14 @@ export const LEAD_ROUTER_TOOLS = [
   'project_get',
   'project_update',
   'flow_list',
+  'calendar_list',
+  'calendar_create',
+  'calendar_update',
+  'calendar_cancel',
+  'calendar_request_date',
+  'calendar_pending_nodes',
+  'calendar_answer_node',
+  'calendar_confirm_node',
   'task_create',
   'task_list',
   'task_assign',
@@ -1306,6 +1425,14 @@ export type OntologyInstanceImportResult = z.infer<typeof OntologyInstanceImport
 /** Public tool names owned by @ea/host. Keep in sync with the host registry. */
 export const EA_TOOL_NAMES = [
   'flow_list',
+  'calendar_list',
+  'calendar_create',
+  'calendar_update',
+  'calendar_cancel',
+  'calendar_request_date',
+  'calendar_pending_nodes',
+  'calendar_answer_node',
+  'calendar_confirm_node',
   'project_propose',
   'project_create',
   'project_list',

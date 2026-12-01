@@ -9,6 +9,8 @@ import {
   BotCreateSchema,
   BusinessFlowCreateSchema,
   BusinessFlowUpdateSchema,
+  CalendarEventCreateSchema,
+  CalendarEventPatchSchema,
   BotPatchSchema,
   MemoryCreateSchema,
   ProjectCreateSchema,
@@ -23,6 +25,8 @@ import {
   UserMessageCreateSchema,
   WorkspaceDefaultsPatchSchema,
   OntologyInstanceImportSchema,
+  type CalendarEventCreate,
+  type CalendarEventPatch,
   type Project,
   type Task,
   type Trigger,
@@ -38,6 +42,7 @@ import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
 import type { TriggerService } from './services/triggers.ts'
 import type { DelegationsService } from './services/delegations.ts'
+import type { CalendarService } from './services/calendar.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
@@ -62,6 +67,7 @@ export interface ApiDeps {
   approvals: ApprovalService
   orchestrator: AgentOrchestrator
   delegations: DelegationsService
+  calendar: CalendarService
   attention: AttentionService
   topics: TopicService
   routines: RoutineService
@@ -120,6 +126,27 @@ async function readBody(req: HttpRequestLike): Promise<Record<string, unknown>> 
     return parsed as Record<string, unknown>
   } catch (error) {
     throw new HttpError(400, 'INVALID_JSON', error instanceof Error ? error.message : 'Invalid JSON')
+  }
+}
+
+
+function localDate(value: Date | string): string {
+  const date = typeof value === 'string' ? new Date(value) : value
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function addDays(value: string, days: number): string {
+  const date = new Date(`${value}T12:00:00`)
+  date.setDate(date.getDate() + days)
+  return localDate(date)
+}
+
+function lastSevenDays(): { from: string; to: string; dates: string[] } {
+  const to = localDate(new Date())
+  return {
+    from: addDays(to, -6),
+    to,
+    dates: Array.from({ length: 7 }, (_, index) => addDays(to, index - 6)),
   }
 }
 
@@ -708,6 +735,110 @@ async function route(
       sendJson(res, 200, { ...updated, botName: deps.store.getBot(updated.botId)?.name ?? updated.botId })
       return
     }
+  }
+
+
+  /* board aggregation */
+  if (segments[0] === 'api' && segments[1] === 'board' && segments.length === 2 && method === 'GET') {
+    const range = lastSevenDays()
+    const from = query.get('from') ?? range.from
+    const to = query.get('to') ?? range.to
+    const projects = deps.store.listProjects()
+    const active = projects.filter(project => project.status === 'active')
+    const today = localDate(new Date())
+    const taskRows = active.flatMap(project => deps.store.listTasks(project.id).map(task => ({ project, task })))
+    const completedCutoff = `${to}T00:00:00.000Z`
+    const usage = deps.store.listTokenUsage({ from, to })
+      .filter(item => item.projectId !== undefined)
+    const byDate = new Map<string, number>()
+    for (const item of usage) byDate.set(item.date, (byDate.get(item.date) ?? 0) + item.totalTokens)
+    const tokenTrend = Array.from({ length: 7 }, (_, index) => {
+      const date = addDays(to, index - 6)
+      return { date, tokens: byDate.get(date) ?? 0 }
+    })
+    const timeline = active.map(project => {
+      const tasks = deps.store.listTasks(project.id)
+      const done = tasks.filter(task => task.status === 'done')
+      const eventDates = deps.calendar.listEvents({ projectId: project.id })
+        .map(event => event.date)
+        .sort()
+      const startDate = project.createdAt.slice(0, 10)
+      const candidates = [
+        project.updatedAt.slice(0, 10),
+        ...tasks.map(task => task.updatedAt.slice(0, 10)),
+        ...eventDates,
+        today,
+      ].sort()
+      const endDate = candidates.at(-1) ?? startDate
+      return {
+        id: project.id,
+        name: project.name,
+        status: project.status,
+        startDate,
+        endDate: endDate < startDate ? startDate : endDate,
+        progress: tasks.length === 0 ? 0 : Math.round((done.length / tasks.length) * 100),
+        completedNodes: done.length,
+        nodeTotal: tasks.length,
+        lastActivityAt: project.updatedAt,
+      }
+    })
+    sendJson(res, 200, {
+      from,
+      to,
+      projects: { total: projects.length, active: active.length },
+      tasks: {
+        current: taskRows.filter(row => row.task.status === 'running' || row.task.status === 'waiting_input').length,
+        completed7d: taskRows.filter(row => row.task.status === 'done' && (row.task.result?.completedAt ?? row.task.updatedAt) >= completedCutoff).length,
+      },
+      tokenTrend,
+      tokenTotal: tokenTrend.reduce((sum, item) => sum + item.tokens, 0),
+      timeline,
+      updatedAt: nowIso(),
+    })
+    return
+  }
+
+  /* calendar */
+  if (segments[0] === 'api' && segments[1] === 'calendar' && segments.length === 2 && method === 'GET') {
+    const from = query.get('from') ?? lastSevenDays().from
+    const to = query.get('to') ?? lastSevenDays().to
+    const projectId = query.get('projectId') ?? undefined
+    sendJson(res, 200, {
+      items: deps.calendar.listEvents({
+        from,
+        to,
+        ...(projectId === undefined ? {} : { projectId }),
+      }),
+    })
+    return
+  }
+
+  /* project calendar */
+  if (segments[0] === 'api' && segments[1] === 'projects' && segments[2] && segments[3] === 'calendar') {
+    const project = findProject(deps, segments[2])
+    if (segments.length === 4 && method === 'GET') {
+      sendJson(res, 200, {
+        items: deps.calendar.listEvents({
+          projectId: project.id,
+          ...(query.get('from') === null ? {} : { from: query.get('from')! }),
+          ...(query.get('to') === null ? {} : { to: query.get('to')! }),
+        }),
+      })
+      return
+    }
+    if (segments.length === 4 && method === 'POST') {
+      const body = parse(CalendarEventCreateSchema, await readBody(req)) as CalendarEventCreate
+      const event = deps.calendar.create({ ...body, projectId: project.id }, { type: 'user' })
+      sendJson(res, 201, event)
+      return
+    }
+  }
+
+  if (segments[0] === 'api' && segments[1] === 'calendar' && segments[2] && method === 'PATCH') {
+    const body = parse(CalendarEventPatchSchema, await readBody(req)) as CalendarEventPatch
+    const event = deps.calendar.update(segments[2], body, { type: 'user' })
+    sendJson(res, 200, event)
+    return
   }
 
   if (segments[0] === 'api' && segments[1] === 'projects') {

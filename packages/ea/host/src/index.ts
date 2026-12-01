@@ -38,6 +38,7 @@ import { BackupService } from './services/backup.ts'
 import { ConfigBundleService } from './services/config-bundle.ts'
 import { FlowService } from './services/flows.ts'
 import { SkillImportService } from './services/skill-import.ts'
+import { CalendarService } from './services/calendar.ts'
 import type { OntologyRuntimeLike } from './ontology-contract.ts'
 import { createOntologyRuntime, resolveOntologyRoot } from './ontology/index.ts'
 
@@ -69,6 +70,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
 
   const store = createStore(dataDir)
   const audit = new AuditService(store)
+  const calendar = new CalendarService(store, audit)
   const imBindings = new ImBindingService({ store })
   const imDiscovery = new ImBindingDiscovery()
   const listImBots = async (): Promise<Array<{ botId: string; channel: string }>> => {
@@ -342,6 +344,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     attention,
     routines,
     imDelivery,
+    calendar,
     audit,
     defaults,
     flows,
@@ -363,6 +366,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     approvals,
     orchestrator,
     delegations,
+    calendar,
     attention,
     topics,
     routines,

@@ -1481,6 +1481,8 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 
 /* ---------- board v7: dark module surfaces with colour accents ---------- */
 .ea-b7-overview .ea-b7-share-label strong { color: #d7f36b; }
+.ea-b7-overview-tasks { display: flex; gap: 16px; margin-top: 8px; font-size: 10px; color: #7f8b96; }
+.ea-b7-overview-tasks strong { color: #dbe3ea; font-size: 12px; margin-left: 3px; font-variant-numeric: tabular-nums; }
 .ea-b7-token .ea-b7-bar strong { color: #dbe3ea; opacity: .9; }
 .ea-b7-token .ea-b7-bar span { color: #7f8b96; opacity: 1; }
 .ea-b7-token .ea-b7-bar i { box-shadow: 0 0 14px rgba(142,216,248,.12); }

@@ -28,6 +28,7 @@ import type { AuditService, ProjectMemoryService } from './services/memory.ts'
 import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
 import type { DelegationsService } from './services/delegations.ts'
+import type { CalendarService } from './services/calendar.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import { ProjectProposalError, type ProjectProposalService } from './services/project-proposals.ts'
@@ -50,6 +51,7 @@ export interface ToolDeps {
   approvals: ApprovalService
   orchestrator: AgentOrchestrator
   delegations: DelegationsService
+  calendar: CalendarService
   routines?: RoutineService
   imDelivery?: ImDeliveryService
   attention?: AttentionService
@@ -1167,6 +1169,197 @@ export function registerEaTools(deps: ToolDeps): void {
       throw error
     }
   })
+
+
+  /* ------------------------------- calendar ------------------------------- */
+
+  const calendarActor = (scope: Scope): { type: 'bot' | 'user'; botId?: string; sessionId?: string } => ({
+    type: 'bot',
+    ...(scope.bot === undefined ? {} : { botId: scope.bot.id }),
+    ...(scope.sessionId === '' ? {} : { sessionId: scope.sessionId }),
+  })
+
+  register(
+    'calendar_list',
+    '查询项目日历事项。可按日期范围、项目筛选；所有 Bot 都可以读取。',
+    obj({
+      projectId: sv('项目 ID；省略时取当前会话项目'),
+      from: sv('开始日期 YYYY-MM-DD，可选'),
+      to: sv('结束日期 YYYY-MM-DD，可选'),
+    }),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const events = deps.calendar.listEvents({
+        ...(args.projectId === undefined && scope.projectId === '' ? {} : { projectId: String(args.projectId ?? scope.projectId) }),
+        ...(args.from === undefined ? {} : { from: String(args.from) }),
+        ...(args.to === undefined ? {} : { to: String(args.to) }),
+      })
+      return ok({ items: events })
+    },
+  )
+
+  register(
+    'calendar_create',
+    '创建项目日历事项。已确认日期的节点用这个；未确认日期先用 calendar_request_date。',
+    obj({
+      ...projectArgs,
+      title: sv('事项标题，例如方案交付'),
+      date: sv('日期 YYYY-MM-DD'),
+      time: sv('时间 HH:mm，可选'),
+      kind: sv('类型：milestone / delivery / review / meeting / reminder，可选'),
+      note: sv('备注，可选'),
+    }, ['title', 'date']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      const event = deps.calendar.create({
+        projectId: project.id,
+        title: String(args.title ?? ''),
+        date: String(args.date ?? ''),
+        ...(args.time === undefined ? {} : { time: String(args.time) }),
+        ...(args.kind === undefined ? {} : { kind: String(args.kind) as never }),
+        ...(args.note === undefined ? {} : { note: String(args.note) }),
+      }, calendarActor(scope))
+      return ok(event)
+    },
+  )
+
+  register(
+    'calendar_update',
+    '修改或标记项目日历事项。必须带 expectedVersion；取消请用 calendar_cancel。',
+    obj({
+      eventId: sv('日历事项 ID'),
+      expectedVersion: num('读取时拿到的版本号'),
+      title: sv('标题，可选'),
+      date: sv('日期 YYYY-MM-DD，可选'),
+      time: sv('时间 HH:mm，可选'),
+      status: sv('状态：planned / done，可选'),
+      note: sv('备注，可选'),
+      reason: sv('修改原因，可选'),
+    }, ['eventId', 'expectedVersion']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const event = deps.calendar.update(String(args.eventId), {
+        ...(args.title === undefined ? {} : { title: String(args.title) }),
+        ...(args.date === undefined ? {} : { date: String(args.date) }),
+        ...(args.time === undefined ? {} : { time: String(args.time) }),
+        ...(args.status === undefined ? {} : { status: String(args.status) as never }),
+        ...(args.note === undefined ? {} : { note: String(args.note) }),
+        ...(args.reason === undefined ? {} : { reason: String(args.reason) }),
+        expectedVersion: Number(args.expectedVersion),
+      }, calendarActor(scope))
+      return ok(event)
+    },
+  )
+
+  register(
+    'calendar_cancel',
+    '软取消项目日历事项。不会物理删除，历史保留。',
+    obj({ eventId: sv('日历事项 ID'), reason: sv('取消原因') }, ['eventId', 'reason']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      return ok(deps.calendar.cancel(String(args.eventId), String(args.reason), calendarActor(scope)))
+    },
+  )
+
+  register(
+    'calendar_request_date',
+    '项目拆解后缺少节点日期时使用。所有 Bot 都可以发起；Worker/委派会话会转交给父会话向用户询问。',
+    obj({
+      ...projectArgs,
+      nodeKey: sv('项目内稳定的节点标识'),
+      title: sv('节点名称'),
+      question: sv('要问用户的问题'),
+      kind: sv('类型：milestone / delivery / review，可选'),
+    }, ['nodeKey', 'title', 'question']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      const request = deps.calendar.requestNode({
+        projectId: project.id,
+        nodeKey: String(args.nodeKey ?? ''),
+        title: String(args.title ?? ''),
+        question: String(args.question ?? ''),
+        ...(args.kind === undefined ? {} : { kind: String(args.kind) as never }),
+      }, calendarActor(scope))
+      let relay = scope.link?.parentSessionId
+      let relayBot = undefined as string | undefined
+      if (relay === undefined && (scope.link?.kind === 'worker' || scope.link?.kind === 'delegated')) {
+        const leadLink = store.listSessionLinks().find(link => link.kind === 'lead' && link.projectId === project.id)
+        relay = leadLink?.sessionId
+        relayBot = leadLink?.botId
+      }
+      if (relay !== undefined && (scope.link?.kind === 'worker' || scope.link?.kind === 'delegated')) {
+        const relayed = deps.calendar.relayNodeRequest(request.id, relay, relayBot ?? project.leadBotId)
+        deps.orchestrator.deliverSessionMessage(
+          relay,
+          `[日历日期待确认]\n项目：${project.name}\n节点：${request.title}\n发起：${scope.bot?.name ?? '子 Bot'}\n问题：${request.question}\n确认后调用 calendar_answer_node。`,
+          'ea-calendar-request',
+          { requestId: request.id, projectId: project.id },
+          true,
+        )
+        return ok(relayed)
+      }
+      return ok(request)
+    },
+  )
+
+  register(
+    'calendar_pending_nodes',
+    '查询尚未确认日期的项目节点获取项。',
+    obj({ projectId: sv('项目 ID；省略时取当前会话项目') }),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const projectId = String(args.projectId ?? scope.projectId)
+      return ok({ items: deps.calendar.pending(projectId === '' ? undefined : projectId) })
+    },
+  )
+
+  register(
+    'calendar_answer_node',
+    '主 Bot 把用户对节点日期的回答写回获取项，并把答案转给发起会话。',
+    obj({
+      requestId: sv('获取项 ID'),
+      answer: sv('用户原始回答'),
+      date: sv('确认日期 YYYY-MM-DD'),
+      time: sv('时间 HH:mm，可选'),
+    }, ['requestId', 'answer', 'date']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const current = deps.calendar.pending().find(item => item.id === String(args.requestId))
+      if (current === undefined) throw new EaToolError('E_REQUEST_NOT_FOUND', '获取项不存在或已关闭。')
+      if (scope.link?.kind === 'worker') throw new EaToolError('E_LEAD_ONLY', 'Worker 不能直接向用户确认日期。')
+      const answered = deps.calendar.answerNode(String(args.requestId), String(args.answer), calendarActor(scope))
+      if (answered.originSessionId !== undefined) {
+        deps.orchestrator.deliverSessionMessage(
+          answered.originSessionId,
+          `[日历日期已确认]\n节点：${answered.title}\n日期：${String(args.date)}\n用户回答：${String(args.answer)}\n请调用 calendar_confirm_node。`,
+          'ea-calendar-answer',
+          { requestId: answered.id },
+          true,
+        )
+      }
+      return ok(answered)
+    },
+  )
+
+  register(
+    'calendar_confirm_node',
+    '把已获得日期的获取项正式写入项目日历。',
+    obj({
+      requestId: sv('获取项 ID'),
+      date: sv('确认日期 YYYY-MM-DD'),
+      time: sv('时间 HH:mm，可选'),
+    }, ['requestId', 'date']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      return ok(deps.calendar.confirmNode(String(args.requestId), {
+        date: String(args.date),
+        ...(args.time === undefined ? {} : { time: String(args.time) }),
+        actor: calendarActor(scope),
+      }))
+    },
+  )
 
   /* ---------------------------- delegation ------------------------------ */
 

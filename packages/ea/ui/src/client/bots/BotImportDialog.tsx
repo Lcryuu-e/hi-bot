@@ -19,9 +19,14 @@ export interface BotImportDialogProps {
 
 const GROUP_LABELS = { role: '岗位要求', work: '工作说明', constraint: '约束' } as const
 
-function downloadTemplateFile(): void {
+interface DesktopSaveResult { status: 'saved' | 'cancelled' | 'requested' | 'error' }
+interface DesktopFileActionsLike {
+  save: (input: { url: string; name?: string; mediaType?: string; mode: 'download' | 'saveAs' }) => Promise<DesktopSaveResult>
+}
+
+function browserDownload(url: string): void {
   const anchor = document.createElement('a')
-  anchor.href = `${API_BASE}/api/bots/import/template?download=1`
+  anchor.href = url
   anchor.download = 'bot-template.md'
   anchor.rel = 'noopener'
   document.body.appendChild(anchor)
@@ -33,7 +38,7 @@ function downloadTemplateFile(): void {
 export function BotImportDialog({ open, onClose, onImported }: BotImportDialogProps): ReactNode {
   const [markdown, setMarkdown] = useState('')
   const [preview, setPreview] = useState<BotImportPreview | undefined>(undefined)
-  const [busy, setBusy] = useState<'preview' | 'import' | undefined>(undefined)
+  const [busy, setBusy] = useState<'preview' | 'import' | 'template' | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [fileName, setFileName] = useState<string | undefined>(undefined)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -73,8 +78,22 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
   }
 
   const downloadTemplate = (): void => {
+    if (busy !== undefined) return
     setError(undefined)
-    downloadTemplateFile()
+    const url = new URL(`${API_BASE}/api/bots/import/template?download=1`, window.location.href).href
+    const desktop = (window as Window & { dshDesktop?: { fileActions?: DesktopFileActionsLike } }).dshDesktop?.fileActions
+    if (desktop === undefined) {
+      browserDownload(url)
+      return
+    }
+    setBusy('template')
+    void desktop.save({ url, name: 'bot-template.md', mediaType: 'text/markdown', mode: 'download' })
+      .then((result) => {
+        if (result.status === 'error') setError('模板保存失败，请重试。')
+        if (result.status === 'cancelled') setError(undefined)
+      })
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+      .finally(() => setBusy(undefined))
   }
 
   const readFile = (file: File | undefined): void => {
@@ -103,7 +122,7 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
       footer={(
         <div className="ea-control-actions">
           <button type="button" className="ea-btn" onClick={onClose} disabled={busy !== undefined}>取消</button>
-          <button type="button" className="ea-btn" onClick={downloadTemplate} disabled={busy !== undefined}>下载模板</button>
+          <button type="button" className="ea-btn" onClick={downloadTemplate} disabled={busy !== undefined}>{busy === 'template' ? '保存中…' : '下载模板'}</button>
           <button type="button" className="ea-btn" onClick={parse} disabled={busy !== undefined}>{busy === 'preview' ? '解析中…' : '解析预览'}</button>
           <button type="button" className="ea-btn ea-btn-primary" onClick={importBot} disabled={preview === undefined || busy !== undefined}>
             {busy === 'import' ? '导入中…' : '导入 Bot'}

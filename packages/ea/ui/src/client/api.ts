@@ -13,6 +13,7 @@ import type {
   AuditEvent,
   Bot,
   BotCreate,
+  BotLibraryFile,
   BotRoutine,
   BotPatch,
   BotSkill,
@@ -88,6 +89,15 @@ export interface ListResponse<T> {
 export interface MessagePostResponse {
   message: ProjectMessage
   receipt: MessageReceipt
+}
+
+export interface BotImportPreview {
+  name: string
+  kind: 'worker'
+  role: string
+  persona: string
+  library: BotLibraryFile[]
+  warnings: string[]
 }
 
 export interface BotSessionResponse {
@@ -268,6 +278,9 @@ export const botsApi = {
   list: async () => normalizeList(await get<ListResponse<BotWithConversation>>('/api/bots')),
   get: (id: string) => get<Bot>(`/api/bots/${enc(id)}`),
   create: (input: BotCreate) => post<Bot>('/api/bots', input),
+  importTemplate: () => get<{ filename: string; content: string }>('/api/bots/import/template'),
+  previewImport: (markdown: string) => post<BotImportPreview>('/api/bots/import/preview', { markdown }, { timeoutMs: 30000 }),
+  importMarkdown: (markdown: string) => post<Bot>('/api/bots/import', { markdown }, { timeoutMs: 30000 }),
   patch: (id: string, input: BotPatch) => patch<Bot>(`/api/bots/${enc(id)}`, input),
   remove: (id: string) => del<{ ok: true }>(`/api/bots/${enc(id)}`),
   /** CREATE-or-reuse the personal conversation for one bot (host creates on first call). */

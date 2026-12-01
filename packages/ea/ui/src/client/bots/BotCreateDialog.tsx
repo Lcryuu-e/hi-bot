@@ -20,6 +20,8 @@ export interface BotCreateDialogProps {
   defaults?: WorkspaceDefaults
   onClose: () => void
   onCreated: (bot: Bot) => void
+  /** Open the Markdown preset importer instead of creating by hand. */
+  onImport?: () => void
 }
 
 const PERSONA = {
@@ -36,7 +38,7 @@ const PERSONA = {
 } as const
 
 /** Render the create-Bot dialog. */
-export function BotCreateDialog({ open, bots, defaults, onClose, onCreated }: BotCreateDialogProps): ReactNode {
+export function BotCreateDialog({ open, bots, defaults, onClose, onCreated, onImport }: BotCreateDialogProps): ReactNode {
   const hasLead = bots.some(bot => bot.kind === 'lead')
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'worker' | 'lead'>(hasLead ? 'worker' : 'worker')
@@ -101,6 +103,7 @@ export function BotCreateDialog({ open, bots, defaults, onClose, onCreated }: Bo
       width={600}
       footer={(
         <div className="ea-control-actions">
+          {onImport === undefined ? null : <button className="ea-btn" onClick={onImport} disabled={busy}>导入模板</button>}
           <button className="ea-btn" onClick={close} disabled={busy}>取消</button>
           <button className="ea-btn ea-btn-primary" onClick={submit} disabled={busy}>
             {busy ? '创建中…' : '创建 Bot'}

@@ -64,6 +64,7 @@ import { ToastProvider } from './toast.tsx'
 import { ErrorBoundary } from './components.tsx'
 import { approvalsApi, attentionApi, botsApi, projectsApi, settingsApi } from './api.ts'
 import { BotCreateDialog } from './bots/BotCreateDialog.tsx'
+import { BotImportDialog } from './bots/BotImportDialog.tsx'
 import { openSession } from './dsh-client.ts'
 import { createShellStore, type ShellStore } from './state.ts'
 import { createLinkIndex, type LinkIndex } from './session/links.ts'
@@ -306,6 +307,7 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
 }): ReactNode {
   const state = useSyncExternalStore(props.shell.subscribe, props.shell.getSnapshot, props.shell.getSnapshot)
   const [createOpen, setCreateOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const approvals = useApiData('ea:approvals:pending', () => approvalsApi.list({ status: 'pending' }), {
     cacheMs: 5_000,
     pollMs: 20_000,
@@ -350,6 +352,16 @@ function HeaderSeat(props: EaSidebarHeaderOwnerProps & {
         onClose={() => { setCreateOpen(false) }}
         onCreated={(bot) => {
           setCreateOpen(false)
+          invalidate('ea:bots')
+          props.openBot(bot.id)
+        }}
+        onImport={() => { setCreateOpen(false); setImportOpen(true) }}
+      />
+      <BotImportDialog
+        open={importOpen}
+        onClose={() => { setImportOpen(false) }}
+        onImported={(bot) => {
+          setImportOpen(false)
           invalidate('ea:bots')
           props.openBot(bot.id)
         }}

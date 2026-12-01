@@ -43,6 +43,7 @@ import type { TaskService } from './services/tasks.ts'
 import type { TriggerService } from './services/triggers.ts'
 import type { DelegationsService } from './services/delegations.ts'
 import type { CalendarService } from './services/calendar.ts'
+import { BOT_IMPORT_TEMPLATE, BotImportError, importBotMarkdown, parseBotMarkdown } from './services/bot-import.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
@@ -242,6 +243,36 @@ async function route(
   }
 
   /* bots */
+
+  /* bot preset import */
+  if (segments[0] === 'api' && segments[1] === 'bots' && segments[2] === 'import') {
+    if (segments.length === 4 && segments[3] === 'template' && method === 'GET') {
+      sendJson(res, 200, { filename: 'bot-template.md', content: BOT_IMPORT_TEMPLATE })
+      return
+    }
+    if (segments.length === 4 && segments[3] === 'preview' && method === 'POST') {
+      const body = await readBody(req)
+      try {
+        sendJson(res, 200, parseBotMarkdown(String(body.markdown ?? '')))
+      } catch (error) {
+        if (error instanceof BotImportError) throw new HttpError(400, error.code, error.message)
+        throw error
+      }
+      return
+    }
+    if (segments.length === 3 && method === 'POST') {
+      const body = await readBody(req)
+      try {
+        const bot = importBotMarkdown(deps.store, String(body.markdown ?? ''))
+        sendJson(res, 201, bot)
+      } catch (error) {
+        if (error instanceof BotImportError) throw new HttpError(400, error.code, error.message)
+        throw error
+      }
+      return
+    }
+  }
+
   if (segments[0] === 'api' && segments[1] === 'bots') {
     // Session→Bot links resolve the on-screen Bot for the right Sidebar; they
     // must precede the single-bot route, which would read `session-links` as an id.

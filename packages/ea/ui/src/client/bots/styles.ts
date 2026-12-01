@@ -192,4 +192,23 @@ export const botPanelStyles = String.raw`
   border-radius: 999px; background: transparent; color: var(--dsw-alias-label-secondary, #a6adb8); font: inherit; font-size: 11px; cursor: pointer;
 }
 .ea-bot-edit:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 137, 150, 0.12)); color: var(--dsw-alias-label-primary, #e9edf2); }
+
+.ea-bot-import { display: flex; flex-direction: column; gap: 12px; }
+.ea-bot-import-tools { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.ea-hidden-input { display: none; }
+.ea-bot-import-preview { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); border-radius: 12px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); }
+.ea-bot-import-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ea-bot-import-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ea-bot-import-head strong { font-size: 14px; }
+.ea-bot-import-head span { font-size: 11px; color: var(--dsw-alias-label-secondary, #5b6470); }
+.ea-bot-import-groups { display: flex; flex-direction: column; gap: 6px; }
+.ea-bot-import-group { display: grid; grid-template-columns: 72px 22px minmax(0, 1fr); align-items: baseline; gap: 7px; font-size: 11px; }
+.ea-bot-import-group > span { color: var(--dsw-alias-label-secondary, #5b6470); }
+.ea-bot-import-group > strong { text-align: right; color: var(--dsw-alias-label-primary, #14181d); }
+.ea-bot-import-group > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-bot-import-warnings { display: flex; flex-direction: column; gap: 3px; }
+.ea-bot-import-warnings p { margin: 0; font-size: 11px; line-height: 1.45; color: #a16207; }
+.ea-bot-import-persona { font-size: 11.5px; }
+.ea-bot-import-persona summary { cursor: pointer; color: var(--dsw-alias-label-secondary, #5b6470); }
+.ea-bot-import-persona pre { max-height: 150px; overflow: auto; margin: 8px 0 0; padding: 9px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2, #f2f4f7); font: inherit; font-size: 11px; line-height: 1.55; white-space: pre-wrap; }
 `

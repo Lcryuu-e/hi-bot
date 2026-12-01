@@ -197,10 +197,13 @@ function TimelineBlock({ projects }: { readonly projects: BoardOverview['timelin
           {Array.from({ length: span }, (_, index) => <i key={index} />)}
         </div>
         {hovered === undefined ? null : (
-          <div className="ea-b7-tooltip" style={{
-            left: `${((Math.max(0, dayDiff(start, hovered.startDate)) + (dayDiff(hovered.startDate, hovered.endDate) + 1) / 2) / span) * 100}%`,
-            top: `${((hoveredIndex + 0.5) / projects.length) * 100}%`,
-          }}>
+          <div
+            className={`ea-b7-tooltip${hoveredIndex < 2 ? ' is-below' : ''}`}
+            style={{
+              left: `clamp(80px, ${((Math.max(0, dayDiff(start, hovered.startDate)) + (dayDiff(hovered.startDate, hovered.endDate) + 1) / 2) / span) * 100}%, calc(100% - 80px))`,
+              top: `${((hoveredIndex + 0.5) / projects.length) * 100}%`,
+            }}
+          >
             <strong>{hovered.name}</strong>
             <span>{shortDate(hovered.startDate)} – {shortDate(hovered.endDate)} · 进度 {hovered.progress}%</span>
           </div>

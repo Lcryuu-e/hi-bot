@@ -29,7 +29,7 @@ import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
 import type { DelegationsService } from './services/delegations.ts'
 import type { CalendarService } from './services/calendar.ts'
-import { acceptProjectStage, refreshProjectPlan } from './services/project-plan.ts'
+import { acceptProjectStage, approveProjectPlan, refreshProjectPlan } from './services/project-plan.ts'
 import { projectPlanPath, writeProjectPlanDocument } from './services/project-plan-document.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
@@ -475,6 +475,57 @@ export function registerEaTools(deps: ToolDeps): void {
       const path = projectPlanPath(project)
       if (!existsSync(path)) writeProjectPlanDocument(project, plan, store.listTasks(project.id))
       return ok({ path, content: readFileSync(path, 'utf8') })
+    },
+  )
+
+  register(
+    'plan_submit',
+    '把完整项目执行计划通过原生 Plan Review 交给用户确认；确认前不要派发任务。用户确认后才返回 approved=true。',
+    obj({ ...projectArgs }),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      requireLead(scope, project)
+      const plan = refreshProjectPlan(store, project.id)
+      if (plan === undefined) throw new EaToolError('E_PLAN_NOT_FOUND', '项目还没有执行计划。')
+      if (plan.status === 'approved') return ok({ approved: true, alreadyApproved: true, plan })
+      if (exec.agent === undefined || exec.callId === undefined) throw new EaToolError('E_NO_AGENT', 'plan_submit 需要活跃的主 Bot 会话。')
+      const path = writeProjectPlanDocument(project, plan, store.listTasks(project.id))
+      const markdown = readFileSync(path, 'utf8')
+      const waterfall = ctx.waterfall
+      if (waterfall === undefined) throw new EaToolError('E_NO_QUESTIONS', 'user-questions answerer is unavailable.')
+      const APPROVE = '确认执行计划'
+      const REVISE = '继续修改'
+      let answer: { answers: Array<{ id: string; selected: readonly string[]; custom?: string }> }
+      try {
+        answer = await waterfall.call(ctx, scopeTarget(exec.agent, exec.agent), 'user-questions/request', {
+          questions: [{
+            id: 'project-plan-review',
+            header: '项目执行计划',
+            question: '确认这份项目执行计划并开始执行吗？',
+            detail: markdown,
+            options: [
+              { label: APPROVE, description: '确认计划；随后才允许派发阶段任务。' },
+              { label: REVISE, description: '返回修改计划，不启动任务。' },
+            ],
+            intent: { kind: 'plan-review', approve: APPROVE },
+          }],
+          agent: exec.agent,
+          ...(exec.signal === undefined ? {} : { signal: exec.signal }),
+          wait: { callId: String(exec.callId) },
+        }, () => Promise.reject(new Error('no user-questions answerer accepted the request'))) as typeof answer
+      } catch (error) {
+        if (error instanceof Error && (error as Error & { code?: string }).code === 'ASK_CANCELLED') {
+          return ok({ approved: false, cancelled: true, plan })
+        }
+        throw error
+      }
+      const item = answer.answers.find(entry => entry.id === 'project-plan-review')
+      if (item?.selected.length !== 1 || item.selected[0] !== APPROVE || item.custom !== undefined) {
+        return ok({ approved: false, feedback: item?.custom ?? '', plan })
+      }
+      const approved = approveProjectPlan(store, project.id)
+      return ok({ approved: true, plan: approved })
     },
   )
 

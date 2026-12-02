@@ -47,7 +47,16 @@ export function TaskView({ mainSessionId, onOpenChild }: {
   const [filter, setFilter] = useState<Filter>('active')
   const [planId, setPlanId] = useState<string | null>(null)
   const results = useApiData<ResultEnvelope[]>('ea:task-view', () => resultsApi.list(), { cacheMs: 2_000, pollMs: 5_000 })
-  const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list(), { cacheMs: 2_000, pollMs: 3_000 })
+  const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list({ parentSessionId: mainSessionId }), { cacheMs: 2_000, pollMs: 3_000 })
+  const liveRows = live.data ?? []
+  const parallel = {
+    planning: liveRows.filter(item => item.status === 'planning').length,
+    running: liveRows.filter(item => item.status === 'running').length,
+    review: liveRows.filter(item => item.status === 'review').length,
+    done: liveRows.filter(item => item.status === 'done').length,
+    failed: liveRows.filter(item => item.status === 'failed').length,
+  }
+  const artifacts = liveRows.flatMap(item => item.artifacts).slice(0, 6)
   const completed = new Map((results.data ?? []).map(item => [item.sourceId, item]))
   const active: ResultEnvelope[] = (live.data ?? [])
     .filter(item => item.audience !== 'internal' && (item.status === 'planning' || item.status === 'running') && !completed.has(item.id))
@@ -79,6 +88,19 @@ export function TaskView({ mainSessionId, onOpenChild }: {
   return (
     <Page>
       <PageHeader title="任务视图" subtitle="并行任务的运行状态；点开任务可查看执行过程。" />
+      {liveRows.length > 0 ? (
+        <section className="ea-parallel-summary">
+          <div className="ea-parallel-summary-head"><strong>并行任务</strong><span>{liveRows.length} 个委派</span></div>
+          <div className="ea-parallel-summary-counts">
+            <span>待计划 <strong>{parallel.planning}</strong></span>
+            <span>执行中 <strong>{parallel.running}</strong></span>
+            <span>待验收 <strong>{parallel.review}</strong></span>
+            <span>已完成 <strong>{parallel.done}</strong></span>
+            {parallel.failed > 0 ? <span className="is-danger">失败 <strong>{parallel.failed}</strong></span> : null}
+          </div>
+          {artifacts.length > 0 ? <div className="ea-parallel-artifacts"><span>产物</span>{artifacts.map((artifact, index) => <span key={index} className="ea-parallel-artifact" title={artifact.path ?? artifact.name}>{artifact.name}</span>)}</div> : null}
+        </section>
+      ) : null}
       <div className="ea-task-filters" role="tablist" aria-label="任务筛选">
         {FILTERS.map(item => (
           <button

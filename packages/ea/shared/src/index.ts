@@ -1264,6 +1264,7 @@ export const LEAD_ROUTER_TOOLS = [
   'delegation_plan_get',
   'delegation_plan_review',
   'delegation_intent_update',
+  'delegation_decision_ask',
   'management_snapshot',
   'request_verification',
   'record_management_decision',
@@ -1455,6 +1456,7 @@ export const EA_TOOL_NAMES = [
   'delegation_plan_get',
   'delegation_plan_review',
   'delegation_intent_update',
+  'delegation_decision_ask',
   'task_plan_get',
   'task_plan_review',
   'flow_list',
@@ -1675,3 +1677,21 @@ export const DelegationPlanSchema = z.object({
   approvedAt: IsoDate.optional(),
 })
 export type DelegationPlan = z.infer<typeof DelegationPlanSchema>
+
+/* ------------------------------------------------------------------ */
+/* delegation decisions                                                */
+/* ------------------------------------------------------------------ */
+
+export const DelegationDecisionSchema = z.object({
+  id: Id,
+  delegationId: Id,
+  question: z.string().min(1),
+  context: z.string().default(''),
+  options: z.array(z.object({ label: z.string(), description: z.string().optional() })).default([]),
+  status: z.enum(['pending', 'answered', 'cancelled']).default('pending'),
+  selected: z.array(z.string()).default([]),
+  custom: z.string().optional(),
+  createdAt: IsoDate,
+  answeredAt: IsoDate.optional(),
+})
+export type DelegationDecision = z.infer<typeof DelegationDecisionSchema>

@@ -31,6 +31,8 @@ import {
   ProjectExecutionPlanSchema,
   TaskExecutionPlanSchema,
   DelegationPlanSchema,
+  DelegationDecisionSchema,
+  type DelegationDecision,
   type DelegationPlan,
   type ProjectExecutionPlan,
   type TaskExecutionPlan,
@@ -88,6 +90,7 @@ export interface EnterprisePaths {
   projectPlans: string
   taskPlans: string
   delegationPlans: string
+  delegationDecisions: string
   tokenUsage: string
 }
 
@@ -167,6 +170,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     projectPlans: join(root, 'project-plans.jsonl'),
     taskPlans: join(root, 'task-plans.jsonl'),
     delegationPlans: join(root, 'delegation-plans.jsonl'),
+    delegationDecisions: join(root, 'delegation-decisions.jsonl'),
     tokenUsage: join(root, 'token-usage.jsonl'),
   }
 }
@@ -365,6 +369,7 @@ export class EnterpriseStore {
   private projectPlans = new Map<string, ProjectExecutionPlan>()
   private taskPlans = new Map<string, TaskExecutionPlan>()
   private delegationPlans = new Map<string, DelegationPlan>()
+  private delegationDecisions = new Map<string, DelegationDecision>()
   private tokenUsage: TokenUsageRecord[] = []
   private tokenUsageKeys = new Set<string>()
   private initialized = false
@@ -474,6 +479,10 @@ export class EnterpriseStore {
     for (const plan of readJsonl<DelegationPlan>(this.paths.delegationPlans)) {
       const parsed = DelegationPlanSchema.parse(plan)
       this.delegationPlans.set(parsed.delegationId, parsed)
+    }
+    for (const decision of readJsonl<DelegationDecision>(this.paths.delegationDecisions)) {
+      const parsed = DelegationDecisionSchema.parse(decision)
+      this.delegationDecisions.set(parsed.id, parsed)
     }
     for (const usage of readJsonl<TokenUsageRecord>(this.paths.tokenUsage)) {
       const parsed = TokenUsageRecordSchema.parse(usage)
@@ -1335,6 +1344,13 @@ export class EnterpriseStore {
   getDelegationPlan(delegationId: string): DelegationPlan | undefined {
     this.init()
     return this.delegationPlans.get(delegationId)
+  }
+
+  setDelegationDecision(decision: DelegationDecision): DelegationDecision {
+    const parsed = DelegationDecisionSchema.parse(decision)
+    this.delegationDecisions.set(parsed.id, parsed)
+    appendJsonl(this.paths.delegationDecisions, parsed)
+    return parsed
   }
 
   /* ------------------------------------------------------------------ */

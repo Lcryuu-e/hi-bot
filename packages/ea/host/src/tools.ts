@@ -9,6 +9,7 @@ import {
   EA_TOOL_NAMES,
   ProjectMessageSchema,
   TaskPriority,
+  DelegationDecisionSchema,
   DelegationIntentSchema,
   TaskPlanReviewSchema,
   TaskPlanSubmitSchema,
@@ -1745,6 +1746,77 @@ export function registerEaTools(deps: ToolDeps): void {
         ...(Array.isArray(args.constraints) ? { constraints: args.constraints.map(String) } : {}),
       })
       return ok(deps.delegations.updateIntent(delegation.id, patch))
+    },
+  )
+
+  register(
+    'delegation_decision_ask',
+    '委派计划出现范围/验收歧义时，用原生问题向用户只问一个决策点，并把计划上下文放进 detail。答案会写回委派决策记录。',
+    obj({
+      delegationId: sv('分派 ID'),
+      question: sv('需要用户决定的一个问题'),
+      context: sv('问题上下文，简述冲突和影响'),
+      options: {
+        type: 'array',
+        description: '2–4 个选项，带影响说明',
+        items: obj({ label: sv('选项'), description: sv('影响说明') }, ['label']),
+      },
+    }, ['delegationId', 'question']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      if (scope.bot?.kind !== 'lead') throw new EaToolError('E_ROLE', '只有主 Bot 可以发起委派决策。')
+      if (exec.agent === undefined || exec.callId === undefined) throw new EaToolError('E_NO_AGENT', '需要活跃的主 Bot 会话。')
+      const delegation = store.getDelegation(String(args.delegationId))
+      if (delegation === undefined) throw new EaToolError('E_NOT_FOUND', '找不到该分派。')
+      if (delegation.parentSessionId !== scope.sessionId) throw new EaToolError('E_SCOPE', '只能处理自己会话派出的分派。')
+      const plan = store.getDelegationPlan(delegation.id)
+      const planLines = plan === undefined ? ['（子 Bot 尚未提交任务计划）'] : [
+        '理解：' + plan.understanding,
+        ...(plan.steps.length === 0 ? [] : ['步骤：' + plan.steps.join('；')]),
+        ...(plan.driftFlags.length === 0 ? [] : ['偏移：' + plan.driftFlags.join('；')]),
+        ...(plan.questions.length === 0 ? [] : ['待澄清：' + plan.questions.join('；')]),
+      ]
+      const detail = [String(args.context ?? ''), '', '## 当前任务计划', ...planLines].join('\n').trim()
+      const options = Array.isArray(args.options) ? args.options.map(option => {
+        const item = option as { label?: unknown; description?: unknown }
+        return { label: String(item.label ?? ''), ...(item.description === undefined ? {} : { description: String(item.description) }) }
+      }).filter(option => option.label !== '') : []
+      const waterfall = ctx.waterfall
+      if (waterfall === undefined) throw new EaToolError('E_NO_QUESTIONS', 'user-questions answerer is unavailable.')
+      const at = nowIso()
+      const id = makeId('ddecision')
+      const base = {
+        id, delegationId: delegation.id, question: String(args.question), context: detail, options, status: 'pending' as const,
+        selected: [], createdAt: at, updatedAt: at,
+      }
+      store.setDelegationDecision(DelegationDecisionSchema.parse(base))
+      let answer: { answers: Array<{ id: string; selected: readonly string[]; custom?: string }> }
+      try {
+        answer = await waterfall.call(ctx, scopeTarget(exec.agent, exec.agent), 'user-questions/request', {
+          questions: [{
+            id: 'delegation-decision', header: '委派决策', question: String(args.question), detail,
+            ...(options.length === 0 ? {} : { options }),
+          }],
+          agent: exec.agent,
+          ...(exec.signal === undefined ? {} : { signal: exec.signal }),
+          wait: { callId: String(exec.callId) },
+        }, () => Promise.reject(new Error('no user-questions answerer accepted the request'))) as typeof answer
+      } catch (error) {
+        if (error instanceof Error && (error as Error & { code?: string }).code === 'ASK_CANCELLED') {
+          return ok(store.setDelegationDecision(DelegationDecisionSchema.parse({ ...base, status: 'cancelled', updatedAt: nowIso() })))
+        }
+        throw error
+      }
+      const item = answer.answers.find(entry => entry.id === 'delegation-decision')
+      const decision = store.setDelegationDecision(DelegationDecisionSchema.parse({
+        ...base,
+        status: 'answered',
+        selected: item?.selected ?? [],
+        ...(item?.custom === undefined ? {} : { custom: item.custom }),
+        answeredAt: nowIso(),
+        updatedAt: nowIso(),
+      }))
+      return ok(decision)
     },
   )
 

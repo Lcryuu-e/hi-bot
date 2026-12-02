@@ -63,6 +63,14 @@ function recorder(childPrefix = 'child'): { orchestrator: DelegationOrchestrator
   return { orchestrator, rec }
 }
 
+async function approvePlan(service: DelegationsService, delegationId: string, botId = 'bot_researcher'): Promise<void> {
+  await service.submitPlan(delegationId, {
+    understanding: '按任务书完成', inputs: [], outputs: [], steps: ['执行'], assumptions: [],
+    risks: [], outOfScope: [], acceptanceMapping: [], driftFlags: [], questions: [],
+  }, botId)
+  await service.reviewPlan(delegationId, { decision: 'approved', feedback: '' }, 'bot_lead')
+}
+
 function parent(store: EnterpriseStore, kind: 'lead' | 'personal' | 'worker' = 'personal'): string {
   const sessionId = 'session-parent'
   store.setSessionLink({
@@ -115,7 +123,19 @@ describe('delegation service', () => {
     expect(rec.messages[0]?.sourceKind).toBe('ea-delegation')
     expect(rec.handoffs[0]?.sessionId).toBe(parentSessionId)
     expect(rec.handoffs[0]?.payload.kind).toBe('dispatch')
-    expect(store.getDelegation(result.delegationId)?.status).toBe('running')
+    expect(store.getDelegation(result.delegationId)?.status).toBe('planning')
+  })
+
+  it('keeps a delegation in planning until its task plan is approved', async () => {
+    const store = tempStore()
+    const { orchestrator } = recorder()
+    const service = new DelegationsService({ store, orchestrator })
+    const parentSessionId = parent(store)
+    const { childSessionId, delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '查资料', brief: '查 X' })
+
+    await expect(service.complete(childSessionId, { summary: '提前完成' })).rejects.toMatchObject({ code: 'E_PLAN_REQUIRED' })
+    await approvePlan(service, delegationId)
+    expect(store.getDelegation(delegationId)?.status).toBe('running')
   })
 
   it('delivers a completion report and notifies the parent', async () => {
@@ -126,6 +146,7 @@ describe('delegation service', () => {
     const service = new DelegationsService({ store, orchestrator, imDelivery })
     const parentSessionId = parent(store)
     const { childSessionId, delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '查资料', brief: '查 X' })
+    await approvePlan(service, delegationId)
 
     const updated = await service.complete(childSessionId, {
       summary: '结论是 Y',
@@ -149,6 +170,7 @@ describe('delegation service', () => {
     const service = new DelegationsService({ store, orchestrator })
     const parentSessionId = parent(store)
     const { childSessionId, delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '写文档', brief: '写初稿' })
+    await approvePlan(service, delegationId)
     await service.complete(childSessionId, { summary: '初稿', artifacts: [{ name: 'doc.md', path: '/tmp/doc.md' }] })
 
     const revised = await service.revise(delegationId, { message: '第二段改短', acceptance: ['内容准确'] })
@@ -176,6 +198,7 @@ describe('delegation service', () => {
       acceptance: ['结论有来源'],
     })
 
+    await approvePlan(service, delegationId)
     const delivered = await service.complete(childSessionId, { summary: '结论是 Y' })
     expect(delivered?.status).toBe('review')
     expect(delivered?.reviewState).toBe('pending')

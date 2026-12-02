@@ -14,7 +14,7 @@ export function ActiveTaskBar({ sessionId }: { sessionId: string }): ReactNode {
   const rows = useApiData<Delegation[]>('ea:active-tasks', () => delegationsApi.list({ parentSessionId: sessionId }), { cacheMs: 1_000, pollMs: 2_000 })
   const bots = useApiData<Bot[]>('ea:active-bots', () => botsApi.list(), { cacheMs: 30_000, pollMs: 30_000 })
   const [dismissed, setDismissed] = useState('')
-  const active = (rows.data ?? []).filter(item => item.status === 'running' || item.status === 'review')
+  const active = (rows.data ?? []).filter(item => item.status === 'planning' || item.status === 'running' || item.status === 'review')
   if (active.length === 0) return null
   const signature = active.map(item => item.id).sort().join('|')
   if (signature === dismissed) return null

@@ -9,7 +9,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Bot, Delegation, DelegationArtifact, TaskReview } from '@ea/shared'
+import { DelegationPlanSchema, TaskPlanSubmitSchema, type Bot, type Delegation, type DelegationArtifact, type TaskPlanReview, type TaskPlanSubmit, type TaskReview } from '@ea/shared'
 import type { AttentionService } from './attention.ts'
 import type { WorkspaceService } from './workspaces.ts'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
@@ -96,7 +96,7 @@ export class DelegationsService {
    * @param input - parent Session, receiving Bot, title, and brief.
    * @returns the delegation id and the child Session it opened.
    */
-  async dispatch(input: { parentSessionId: string; botId: string; title: string; brief: string; acceptance?: readonly string[]; audience?: 'user' | 'internal'; deliverToIm?: boolean }): Promise<{ delegationId: string; childSessionId: string }> {
+  async dispatch(input: { parentSessionId: string; botId: string; title: string; brief: string; acceptance?: readonly string[]; intent?: Record<string, unknown>; audience?: 'user' | 'internal'; deliverToIm?: boolean }): Promise<{ delegationId: string; childSessionId: string }> {
     const parent = this.store.getSessionLink(input.parentSessionId)
     if (parent === undefined) {
       throw new DelegationError('E_SESSION_LINK', '当前会话未登记为产品会话，无法分派。')
@@ -116,7 +116,8 @@ export class DelegationsService {
     if (title === '' || brief === '') {
       throw new DelegationError('E_INPUT', 'title 与 brief 不能为空。')
     }
-    const active = this.store.listDelegations({ parentSessionId: input.parentSessionId, status: 'running' })
+    const active = this.store.listDelegations({ parentSessionId: input.parentSessionId })
+      .filter(item => item.status === 'planning' || item.status === 'running')
     if (active.length >= this.maxActive()) {
       throw new DelegationError('E_TOO_MANY', `该会话已有 ${active.length} 个进行中的分派，先等待或取消再试。`)
     }
@@ -139,8 +140,10 @@ export class DelegationsService {
       ...(input.audience === undefined ? {} : { audience: input.audience }),
       ...(input.deliverToIm === undefined ? {} : { deliverToIm: input.deliverToIm }),
       ...(input.acceptance !== undefined && input.acceptance.length > 0 ? { acceptance: [...input.acceptance] } : {}),
+      ...(input.intent === undefined ? {} : { intent: input.intent as never }),
       ...(workspacePath === undefined ? {} : { workspacePath }),
-      status: 'running',
+      status: 'planning',
+      planState: 'planning',
       reworkCount: 0,
       maxRework: 3,
       artifacts: [],
@@ -211,6 +214,8 @@ export class DelegationsService {
    * @returns the updated delegation, or undefined when the Session is not delegated.
    */
   async complete(childSessionId: string, completion: DelegationCompletion): Promise<Delegation | undefined> {
+    const planning = this.store.findDelegation(item => item.childSessionId === childSessionId && item.status === 'planning')
+    if (planning !== undefined) throw new DelegationError('E_PLAN_REQUIRED', '任务计划尚未获主 Bot 批准，不能提交完成。')
     const delegation = this.store.findDelegation(item => item.childSessionId === childSessionId && item.status === 'running')
     if (delegation === undefined) return undefined
     const status = completion.status ?? 'done'
@@ -235,6 +240,75 @@ export class DelegationsService {
       })
     }
     return updated
+  }
+
+  /** Latest plan for a delegation, if the child has submitted one. */
+  plan(delegationId: string) {
+    return this.store.getDelegationPlan(delegationId)
+  }
+
+  /**
+   * Record the child's task plan before it starts the work.
+   * @param delegationId - parent-created delegation.
+   * @param input - structured task plan.
+   * @param botId - child Bot submitting it.
+   * @returns the pending plan.
+   */
+  async submitPlan(delegationId: string, input: TaskPlanSubmit, botId: string) {
+    const delegation = this.store.getDelegation(delegationId)
+    if (delegation === undefined) throw new DelegationError('E_NOT_FOUND', '找不到该分派。')
+    if (delegation.botId !== botId) throw new DelegationError('E_BOT_SCOPE', '只能提交自己收到的分派计划。')
+    if (delegation.status !== 'planning') throw new DelegationError('E_STATE', '该分派当前不在计划阶段。')
+    const parsed = TaskPlanSubmitSchema.parse(input)
+    const at = nowIso()
+    const plan = this.store.setDelegationPlan(DelegationPlanSchema.parse({
+      id: makeId('dplan'),
+      delegationId,
+      intentVersion: 1,
+      status: 'pending',
+      ...parsed,
+      submittedByBotId: botId,
+      feedback: '',
+      createdAt: at,
+      updatedAt: at,
+    }))
+    this.store.updateDelegation(delegationId, { planState: 'planning' })
+    this.notifyParent(delegation, '[任务计划待审核] ' + delegation.title + '：' + parsed.understanding + (parsed.driftFlags.length === 0 ? '' : '；偏移：' + parsed.driftFlags.join('；')), true)
+    return plan
+  }
+
+  /**
+   * Approve or reject a delegated child's task plan.
+   * @param delegationId - delegation under review.
+   * @param review - lead decision and feedback.
+   * @param reviewerBotId - reviewing lead Bot.
+   * @returns the updated plan.
+   */
+  async reviewPlan(delegationId: string, review: TaskPlanReview, reviewerBotId: string) {
+    const delegation = this.store.getDelegation(delegationId)
+    if (delegation === undefined) throw new DelegationError('E_NOT_FOUND', '找不到该分派。')
+    const current = this.store.getDelegationPlan(delegationId)
+    if (current === undefined) throw new DelegationError('E_PLAN_NOT_FOUND', '该分派还没有提交任务计划。')
+    if (current.status !== 'pending') throw new DelegationError('E_STATE', '任务计划不在待审核状态。')
+    const at = nowIso()
+    const saved = this.store.setDelegationPlan({
+      ...current,
+      status: review.decision,
+      feedback: review.feedback,
+      reviewedByBotId: reviewerBotId,
+      updatedAt: at,
+      ...(review.decision === 'approved' ? { approvedAt: at } : {}),
+    })
+    if (review.decision === 'approved') {
+      this.store.updateDelegation(delegationId, { status: 'running', planState: 'approved' })
+      this.orchestrator.deliverSessionMessage(delegation.childSessionId, '[任务计划已批准] 现在按计划执行；完成时调用 delegation_complete。', 'ea-delegation-plan', { delegationId }, true)
+      const generation = this.bump(delegationId)
+      void this.monitor(delegationId, delegation.childSessionId, generation)
+    } else {
+      this.store.updateDelegation(delegationId, { status: 'planning', planState: 'rejected' })
+      this.orchestrator.deliverSessionMessage(delegation.childSessionId, '[任务计划未通过] ' + (review.feedback || '请修正计划后重新提交 delegation_plan_submit。'), 'ea-delegation-plan', { delegationId }, true)
+    }
+    return saved
   }
 
   /**
@@ -381,7 +455,7 @@ export class DelegationsService {
   async cancel(delegationId: string, reason = '用户取消'): Promise<Delegation> {
     const delegation = this.store.getDelegation(delegationId)
     if (delegation === undefined) throw new DelegationError('E_NOT_FOUND', `找不到分派：${delegationId}`)
-    if (delegation.status !== 'running') return delegation
+    if (delegation.status !== 'running' && delegation.status !== 'planning') return delegation
     this.bump(delegationId)
     if (delegation.childSessionId !== '') this.orchestrator.cancelSession(delegation.childSessionId)
     const updated = this.store.updateDelegation(delegationId, { status: 'cancelled', summary: reason }) ?? delegation
@@ -413,7 +487,13 @@ export class DelegationsService {
   private deliverBrief(delegation: Delegation, bot: Bot): void {
     const instruction = [
       `[主 Bot 分派的任务：${delegation.title}]`,
+      `分派 ID：${delegation.id}`,
       delegation.brief,
+      '',
+      '## 任务计划门禁',
+      '1. 先提交 delegation_plan_submit，写清理解、输入、输出、步骤、假设、风险、范围外、验收映射和偏移标记。',
+      '2. 计划未获主 Bot 批准前，不要执行实际交付、不要调用 delegation_complete。',
+      '3. 发现需求偏移时写入 driftFlags/questions，由主 Bot 处理。',
       '',
       '## 交付要求',
       '- 在独立会话中完成，不要直接给项目用户发消息。',
@@ -544,7 +624,15 @@ export class DelegationsService {
     }
     if ((this.generations.get(delegationId) ?? 0) !== generation) return
     const delegation = this.store.getDelegation(delegationId)
-    if (delegation === undefined || delegation.status !== 'running') return
+    if (delegation === undefined) return
+    if (delegation.status === 'planning') {
+      if (this.store.getDelegationPlan(delegationId) !== undefined) return
+      const reason = '子 Bot 在计划阶段结束，但没有提交任务计划。请重新派发或恢复子会话。'
+      const failed = this.store.updateDelegation(delegationId, { status: 'failed', error: '没有调用 delegation_plan_submit', summary: reason }) ?? delegation
+      this.notifyParent(failed, '[分派失败：' + failed.title + '] ' + reason, true)
+      return
+    }
+    if (delegation.status !== 'running') return
     const reason = '执行会话已结束，但没有提交完成报告。可打开子会话检查产出后重试。'
     const updated = this.store.updateDelegation(delegationId, {
       status: 'failed',

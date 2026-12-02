@@ -1581,6 +1581,12 @@ export function registerEaTools(deps: ToolDeps): void {
       title: sv('任务标题，一句话'),
       brief: sv('任务说明：背景、要做什么、交付什么、验收口径'),
       acceptance: arr('可选验收标准；传了则完成后进入 review，需 delegation_review 通过。'),
+      goal: sv('委派目标，可选；用于 Delegation Intent'),
+      deliverable: sv('要交付什么，可选'),
+      scope: sv('范围，可选'),
+      nonGoals: arr('不做的范围，可选'),
+      assumptions: arr('已确认的假设，可选'),
+      constraints: arr('约束，可选'),
       deliverToIm: bool('可选：用户明确要求发到飞书/钉钉/企微时设为 true；IM 来源命令会自动开启'),
     }, ['title', 'brief']),
     async (args, exec) => {
@@ -1603,9 +1609,21 @@ export function registerEaTools(deps: ToolDeps): void {
         ...(Array.isArray(args.acceptance) && args.acceptance.length > 0
           ? { acceptance: args.acceptance.map(String) }
           : {}),
+        ...(args.goal === undefined && args.deliverable === undefined && args.scope === undefined && args.nonGoals === undefined && args.assumptions === undefined && args.constraints === undefined
+          ? {}
+          : {
+            intent: {
+              goal: args.goal === undefined ? '' : String(args.goal),
+              deliverable: args.deliverable === undefined ? '' : String(args.deliverable),
+              scope: args.scope === undefined ? '' : String(args.scope),
+              nonGoals: Array.isArray(args.nonGoals) ? args.nonGoals.map(String) : [],
+              assumptions: Array.isArray(args.assumptions) ? args.assumptions.map(String) : [],
+              constraints: Array.isArray(args.constraints) ? args.constraints.map(String) : [],
+            },
+          }),
         deliverToIm: args.deliverToIm === true || latestExternalSource(exec) === 'plugin:dsh-im',
       })
-      return ok({ ...result, botId: bot.id, botName: bot.name, message: '已派出，后台执行中。请在回复末尾说明：已派出，后台执行中；如果有其他任务，可以直接告诉我，无需等待当前任务结束。子 Bot 完成后会回到当前会话。' })
+      return ok({ ...result, botId: bot.id, botName: bot.name, message: '已派出，子 Bot 正在提交任务计划；计划审核通过后才开始执行。请在回复末尾说明：已派出，等待任务计划审核。' })
     },
   )
 
@@ -1618,7 +1636,7 @@ export function registerEaTools(deps: ToolDeps): void {
     }),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
-      const status = typeof args.status === 'string' ? args.status as 'running' | 'review' | 'done' | 'failed' | 'cancelled' : undefined
+      const status = typeof args.status === 'string' ? args.status as 'planning' | 'running' | 'review' | 'done' | 'failed' | 'cancelled' : undefined
       const delegatedChild = scope.link?.kind === 'delegated'
       const delegationId = typeof args.delegationId === 'string' ? args.delegationId : undefined
       const items = deps.delegations.list({
@@ -1634,6 +1652,68 @@ export function registerEaTools(deps: ToolDeps): void {
         ...item,
         botName: store.getBot(item.botId)?.name ?? item.botId,
       })))
+    },
+  )
+
+  register(
+    'delegation_plan_get',
+    '读取个人委派的任务计划；主 Bot 审核或子 Bot 修改前使用。',
+    obj({ delegationId: sv('分派 ID') }, ['delegationId']),
+    async (args, exec) => {
+      resolveScope(exec, args)
+      return ok(deps.delegations.plan(String(args.delegationId)) ?? null)
+    },
+  )
+
+  register(
+    'delegation_plan_submit',
+    '子 Bot 在执行个人委派前提交任务计划；主 Bot 批准前不要执行或调用 delegation_complete。',
+    obj({
+      delegationId: sv('分派 ID'),
+      understanding: sv('对任务的理解'),
+      inputs: arr('输入'),
+      outputs: arr('交付物'),
+      steps: arr('执行步骤'),
+      assumptions: arr('假设'),
+      risks: arr('风险'),
+      outOfScope: arr('不做的范围'),
+      acceptanceMapping: arr('验收标准映射'),
+      driftFlags: arr('发现的需求偏移'),
+      questions: arr('需要主 Bot/用户澄清的问题'),
+    }, ['delegationId', 'understanding']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      if (scope.link?.kind !== 'delegated' || scope.bot === undefined) throw new EaToolError('E_SCOPE', '只有被委派的子 Bot 可以提交计划。')
+      const delegation = store.getDelegation(String(args.delegationId))
+      if (delegation === undefined) throw new EaToolError('E_NOT_FOUND', '找不到该分派。')
+      if (delegation.childSessionId !== scope.sessionId) throw new EaToolError('E_SCOPE', '只能提交自己的分派计划。')
+      const input = TaskPlanSubmitSchema.parse({
+        understanding: String(args.understanding),
+        inputs: Array.isArray(args.inputs) ? args.inputs.map(String) : [],
+        outputs: Array.isArray(args.outputs) ? args.outputs.map(String) : [],
+        steps: Array.isArray(args.steps) ? args.steps.map(String) : [],
+        assumptions: Array.isArray(args.assumptions) ? args.assumptions.map(String) : [],
+        risks: Array.isArray(args.risks) ? args.risks.map(String) : [],
+        outOfScope: Array.isArray(args.outOfScope) ? args.outOfScope.map(String) : [],
+        acceptanceMapping: Array.isArray(args.acceptanceMapping) ? args.acceptanceMapping.map(String) : [],
+        driftFlags: Array.isArray(args.driftFlags) ? args.driftFlags.map(String) : [],
+        questions: Array.isArray(args.questions) ? args.questions.map(String) : [],
+      })
+      return ok(await deps.delegations.submitPlan(delegation.id, input, scope.bot.id))
+    },
+  )
+
+  register(
+    'delegation_plan_review',
+    '主 Bot 审核个人委派的任务计划；批准后才允许子 Bot 执行。',
+    obj({ delegationId: sv('分派 ID'), decision: sv('approved 或 rejected'), feedback: sv('审核意见') }, ['delegationId', 'decision']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      if (scope.bot?.kind !== 'lead') throw new EaToolError('E_ROLE', '只有主 Bot 可以审核任务计划。')
+      const delegation = store.getDelegation(String(args.delegationId))
+      if (delegation === undefined) throw new EaToolError('E_NOT_FOUND', '找不到该分派。')
+      if (delegation.parentSessionId !== scope.sessionId) throw new EaToolError('E_SCOPE', '只能审核自己会话派出的分派。')
+      return ok(await deps.delegations.reviewPlan(delegation.id, { decision: String(args.decision) as 'approved' | 'rejected', feedback: args.feedback === undefined ? '' : String(args.feedback) }, scope.bot.id))
     },
   )
 

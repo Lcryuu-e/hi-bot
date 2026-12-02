@@ -30,6 +30,8 @@ import {
   CalendarNodeRequestSchema,
   ProjectExecutionPlanSchema,
   TaskExecutionPlanSchema,
+  DelegationPlanSchema,
+  type DelegationPlan,
   type ProjectExecutionPlan,
   type TaskExecutionPlan,
   TokenUsageRecordSchema,
@@ -85,6 +87,7 @@ export interface EnterprisePaths {
   calendarRequests: string
   projectPlans: string
   taskPlans: string
+  delegationPlans: string
   tokenUsage: string
 }
 
@@ -163,6 +166,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     calendarRequests: join(root, 'calendar-requests.jsonl'),
     projectPlans: join(root, 'project-plans.jsonl'),
     taskPlans: join(root, 'task-plans.jsonl'),
+    delegationPlans: join(root, 'delegation-plans.jsonl'),
     tokenUsage: join(root, 'token-usage.jsonl'),
   }
 }
@@ -360,6 +364,7 @@ export class EnterpriseStore {
   private calendarRequests = new Map<string, CalendarNodeRequest>()
   private projectPlans = new Map<string, ProjectExecutionPlan>()
   private taskPlans = new Map<string, TaskExecutionPlan>()
+  private delegationPlans = new Map<string, DelegationPlan>()
   private tokenUsage: TokenUsageRecord[] = []
   private tokenUsageKeys = new Set<string>()
   private initialized = false
@@ -465,6 +470,10 @@ export class EnterpriseStore {
     for (const plan of readJsonl<TaskExecutionPlan>(this.paths.taskPlans)) {
       const parsed = TaskExecutionPlanSchema.parse(plan)
       this.taskPlans.set(parsed.taskId, parsed)
+    }
+    for (const plan of readJsonl<DelegationPlan>(this.paths.delegationPlans)) {
+      const parsed = DelegationPlanSchema.parse(plan)
+      this.delegationPlans.set(parsed.delegationId, parsed)
     }
     for (const usage of readJsonl<TokenUsageRecord>(this.paths.tokenUsage)) {
       const parsed = TokenUsageRecordSchema.parse(usage)
@@ -1314,6 +1323,18 @@ export class EnterpriseStore {
   getTaskPlan(taskId: string): TaskExecutionPlan | undefined {
     this.init()
     return this.taskPlans.get(taskId)
+  }
+
+  setDelegationPlan(plan: DelegationPlan): DelegationPlan {
+    const parsed = DelegationPlanSchema.parse(plan)
+    this.delegationPlans.set(parsed.delegationId, parsed)
+    appendJsonl(this.paths.delegationPlans, parsed)
+    return parsed
+  }
+
+  getDelegationPlan(delegationId: string): DelegationPlan | undefined {
+    this.init()
+    return this.delegationPlans.get(delegationId)
   }
 
   /* ------------------------------------------------------------------ */

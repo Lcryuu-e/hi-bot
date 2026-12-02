@@ -826,8 +826,19 @@ export const TaskInterruptSchema = z.object({
 /* session-level Bot delegation                                        */
 /* ------------------------------------------------------------------ */
 
-export const DelegationStatus = z.enum(['running', 'review', 'done', 'failed', 'cancelled'])
+export const DelegationStatus = z.enum(['planning', 'running', 'review', 'done', 'failed', 'cancelled'])
 export type DelegationStatus = z.infer<typeof DelegationStatus>
+
+/** The lightweight baseline for a task that has no project flow. */
+export const DelegationIntentSchema = z.object({
+  goal: z.string().default(''),
+  deliverable: z.string().default(''),
+  scope: z.string().default(''),
+  nonGoals: z.array(z.string()).default([]),
+  assumptions: z.array(z.string()).default([]),
+  constraints: z.array(z.string()).default([]),
+})
+export type DelegationIntent = z.infer<typeof DelegationIntentSchema>
 
 export const DelegationArtifactSchema = z.object({
   name: z.string().min(1),
@@ -849,8 +860,10 @@ export const DelegationSchema = z.object({
   /** Only an explicit IM request or an IM-origin command enables this. */
   deliverToIm: z.boolean().optional(),
   acceptance: z.array(z.string()).optional(),
+  intent: DelegationIntentSchema.optional(),
+  planState: z.enum(['planning', 'approved', 'rejected']).optional(),
   workspacePath: z.string().optional(),
-  status: DelegationStatus.default('running'),
+  status: DelegationStatus.default('planning'),
   summary: z.string().optional(),
   /** Worker's own check, for the supervisor's judgment (not a required gate). */
   selfCheck: z.string().optional(),
@@ -1248,6 +1261,8 @@ export const LEAD_ROUTER_TOOLS = [
   'task_review',
   'task_plan_get',
   'task_plan_review',
+  'delegation_plan_get',
+  'delegation_plan_review',
   'management_snapshot',
   'request_verification',
   'record_management_decision',
@@ -1435,6 +1450,9 @@ export type OntologyInstanceImportResult = z.infer<typeof OntologyInstanceImport
 export const EA_TOOL_NAMES = [
   'project_start_plan',
   'task_plan_submit',
+  'delegation_plan_submit',
+  'delegation_plan_get',
+  'delegation_plan_review',
   'task_plan_get',
   'task_plan_review',
   'flow_list',
@@ -1627,3 +1645,31 @@ export const TaskPlanReviewSchema = z.object({
   feedback: z.string().default(''),
 })
 export type TaskPlanReview = z.infer<typeof TaskPlanReviewSchema>
+
+/* ------------------------------------------------------------------ */
+/* delegation task plans                                               */
+/* ------------------------------------------------------------------ */
+
+export const DelegationPlanSchema = z.object({
+  id: Id,
+  delegationId: Id,
+  intentVersion: z.number().int().positive().default(1),
+  status: TaskPlanStatus.default('pending'),
+  understanding: z.string().default(''),
+  inputs: z.array(z.string()).default([]),
+  outputs: z.array(z.string()).default([]),
+  steps: z.array(z.string()).default([]),
+  assumptions: z.array(z.string()).default([]),
+  risks: z.array(z.string()).default([]),
+  outOfScope: z.array(z.string()).default([]),
+  acceptanceMapping: z.array(z.string()).default([]),
+  driftFlags: z.array(z.string()).default([]),
+  questions: z.array(z.string()).default([]),
+  submittedByBotId: Id.optional(),
+  reviewedByBotId: Id.optional(),
+  feedback: z.string().default(''),
+  createdAt: IsoDate,
+  updatedAt: IsoDate,
+  approvedAt: IsoDate.optional(),
+})
+export type DelegationPlan = z.infer<typeof DelegationPlanSchema>

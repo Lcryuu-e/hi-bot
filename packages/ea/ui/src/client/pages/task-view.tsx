@@ -49,7 +49,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
   const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list(), { cacheMs: 2_000, pollMs: 3_000 })
   const completed = new Map((results.data ?? []).map(item => [item.sourceId, item]))
   const active: ResultEnvelope[] = (live.data ?? [])
-    .filter(item => item.audience !== 'internal' && item.status === 'running' && !completed.has(item.id))
+    .filter(item => item.audience !== 'internal' && (item.status === 'planning' || item.status === 'running') && !completed.has(item.id))
     .map(item => ({
       id: item.id,
       source: 'delegation' as const,
@@ -60,7 +60,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
       botId: item.botId,
       title: item.title,
       status: 'running' as const,
-      stage: (item.reworkCount ?? 0) > 0 ? '返工中' : '执行中',
+      stage: item.status === 'planning' ? '等待任务计划审核' : (item.reworkCount ?? 0) > 0 ? '返工中' : '执行中',
       ...(item.reworkCount === undefined ? {} : { reworkCount: item.reworkCount }),
       summary: item.summary ?? '',
       artifacts: [],

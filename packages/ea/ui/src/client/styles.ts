@@ -1595,4 +1595,7 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-parallel-timeline-row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--dsw-alias-border-l2, #e3e6ea); font-size: 11px; color: var(--dsw-alias-label-secondary, #5b6470); }
 .ea-parallel-timeline-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ea-parallel-timeline-row small { color: var(--dsw-alias-label-tertiary, #7c8590); white-space: nowrap; }
+
+.ea-parallel-timeline-row { width: 100%; border: 0; background: transparent; text-align: left; font: inherit; cursor: pointer; }
+.ea-parallel-timeline-row:hover { color: var(--dsw-alias-label-primary, #20242a); }
 `

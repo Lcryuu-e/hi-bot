@@ -112,12 +112,20 @@ export function TaskView({ mainSessionId, onOpenChild }: {
       {(timeline.data ?? []).length > 0 ? (
         <section className="ea-parallel-timeline">
           <div className="ea-parallel-summary-head"><strong>并行时间线</strong><span>最近 {Math.min(timeline.data!.length, 8)} 条</span></div>
-          {timeline.data!.slice(-8).reverse().map((entry, index) => (
-            <div className="ea-parallel-timeline-row" key={index}>
-              <span className="ea-parallel-timeline-label"><strong>{entry.title}</strong> · {entry.label}</span>
-              <small>{new Date(entry.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
-            </div>
-          ))}
+          {timeline.data!.slice(-8).reverse().map((entry, index) => {
+            const row = liveRows.find(item => item.id === entry.delegationId)
+            return (
+              <button type="button" className="ea-parallel-timeline-row" key={index} onClick={() => {
+                if (row === undefined) return
+                if (row.status === 'planning') { setPlanId(row.id); return }
+                if (row.status === 'review') { setReviewId(row.id); return }
+                if (row.childSessionId !== '') onOpenChild(row.childSessionId, row.title + '任务会话', mainSessionId)
+              }}>
+                <span className="ea-parallel-timeline-label"><strong>{entry.title}</strong> · {entry.label}</span>
+                <small>{new Date(entry.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
+              </button>
+            )
+          })}
         </section>
       ) : null}
       <div className="ea-task-filters" role="tablist" aria-label="任务筛选">

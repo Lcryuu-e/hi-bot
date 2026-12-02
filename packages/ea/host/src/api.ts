@@ -751,7 +751,7 @@ async function route(
       const status = query.get('status')
       const items = deps.delegations.list({
         ...(parentSessionId === undefined ? {} : { parentSessionId }),
-        ...(status === null ? {} : { status: status as 'running' | 'review' | 'done' | 'failed' | 'cancelled' }),
+        ...(status === null ? {} : { status: status as 'planning' | 'running' | 'review' | 'done' | 'failed' | 'cancelled' }),
       })
       sendJson(res, 200, {
         items: items.map(item => ({ ...item, botName: deps.store.getBot(item.botId)?.name ?? item.botId })),
@@ -762,6 +762,15 @@ async function route(
       const item = deps.delegations.list({ delegationId: segments[2] })[0]
       if (item === undefined) throw new HttpError(404, 'DELEGATION_NOT_FOUND', 'Delegation not found')
       sendJson(res, 200, { ...item, botName: deps.store.getBot(item.botId)?.name ?? item.botId })
+      return
+    }
+    if (segments.length === 4 && segments[3] === 'plan' && method === 'GET') {
+      sendJson(res, 200, deps.delegations.plan(segments[2]!) ?? null)
+      return
+    }
+    if (segments.length === 4 && segments[3] === 'plan-review' && method === 'POST') {
+      const input = parse(TaskPlanReviewSchema, await readBody(req)) as never
+      sendJson(res, 200, await deps.delegations.reviewPlan(segments[2]!, input, 'user'))
       return
     }
     if (segments.length === 4 && segments[3] === 'review' && method === 'POST') {

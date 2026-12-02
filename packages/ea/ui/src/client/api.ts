@@ -32,6 +32,7 @@ import type {
   Attention,
   CalendarEvent,
   Delegation,
+  DelegationPlan,
   ResultEnvelope,
   ImBinding,
   OntologyDomainSummary,
@@ -453,6 +454,9 @@ export const delegationsApi = {
   get: (id: string) => get<Delegation>(`/api/delegations/${enc(id)}`),
   review: (id: string, input: { decision: 'accepted' | 'rework' | 'escalated'; summary?: string }) =>
     post<Delegation>(`/api/delegations/${enc(id)}/review`, input),
+  plan: (id: string) => get<DelegationPlan | null>(`/api/delegations/${enc(id)}/plan`),
+  planReview: (id: string, input: { decision: 'approved' | 'rejected'; feedback?: string }) =>
+    post<DelegationPlan>(`/api/delegations/${enc(id)}/plan-review`, input),
 }
 
 /** Preview returned before importing a GitHub skill directory. */

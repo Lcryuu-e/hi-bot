@@ -1,9 +1,9 @@
 /** Conversation View for live task state, not a result inbox. */
 import { useState, type ReactNode } from 'react'
-import type { Delegation, ResultEnvelope } from '@ea/shared'
+import type { Delegation, DelegationPlan, ResultEnvelope } from '@ea/shared'
 import { delegationsApi, resultsApi } from '../api.ts'
-import { useApiData } from '../data.tsx'
-import { Badge, EmptyState, Page, PageHeader } from '../components.ts'
+import { invalidate, useApiData } from '../data.tsx'
+import { Badge, Drawer, EmptyState, Field, Page, PageHeader, TextArea } from '../components.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
 
 type Filter = 'active' | 'attention' | 'done' | 'all'
@@ -45,6 +45,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
   onOpenChild: (sessionId: string, label: string, mainSessionId: string) => void
 }): ReactNode {
   const [filter, setFilter] = useState<Filter>('active')
+  const [planId, setPlanId] = useState<string | null>(null)
   const results = useApiData<ResultEnvelope[]>('ea:task-view', () => resultsApi.list(), { cacheMs: 2_000, pollMs: 5_000 })
   const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list(), { cacheMs: 2_000, pollMs: 3_000 })
   const completed = new Map((results.data ?? []).map(item => [item.sourceId, item]))
@@ -98,6 +99,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
         <div className="ea-task-list">
           {items.map(item => (
             <button type="button" className="ea-task-row" key={item.id} onClick={() => {
+              if (item.stage === '等待任务计划审核') { setPlanId(item.id); return }
               if (item.executionSessionId === undefined) return
               onOpenChild(item.executionSessionId, `${item.botName ?? item.botId}任务会话`, mainSessionId)
             }}>
@@ -114,6 +116,53 @@ export function TaskView({ mainSessionId, onOpenChild }: {
           ))}
         </div>
       )}
+      <DelegationPlanDrawer delegationId={planId} onClose={() => setPlanId(null)} />
     </Page>
+  )
+}
+
+/** Review a delegated child's plan without opening its execution transcript. */
+function DelegationPlanDrawer({ delegationId, onClose }: { delegationId: string | null; onClose: () => void }): ReactNode {
+  const plan = useApiData<DelegationPlan | null>(
+    delegationId === null ? 'ea:delegation-plan:none' : `ea:delegation-plan:${delegationId}`,
+    () => (delegationId === null ? Promise.resolve(null) : delegationsApi.plan(delegationId)),
+    { enabled: delegationId !== null, cacheMs: 0 },
+  )
+  const [feedback, setFeedback] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | undefined>()
+  const data = plan.data
+  const review = (decision: 'approved' | 'rejected'): void => {
+    if (delegationId === null || busy) return
+    setBusy(true); setError(undefined)
+    void delegationsApi.planReview(delegationId, { decision, feedback: feedback.trim() }).then(() => {
+      invalidate(`ea:delegation-plan:${delegationId}`)
+      invalidate('ea:task-view:live')
+      onClose()
+    }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <Drawer open={delegationId !== null} title="任务计划审核" subtitle="子 Bot 未获批准前不会进入执行" onClose={onClose} width={560}>
+      {data === null ? <p className="ea-muted">子 Bot 还没有提交任务计划。</p> : data === undefined ? <p className="ea-muted">加载任务计划…</p> : (
+        <div className="ea-delegation-plan">
+          <div className="ea-delegation-plan-head"><Badge tone={data.status === 'approved' ? 'ok' : data.status === 'pending' ? 'warn' : 'muted'}>{data.status === 'pending' ? '待审核' : data.status === 'approved' ? '已批准' : data.status === 'rejected' ? '已退回' : data.status}</Badge></div>
+          <p className="ea-delegation-plan-understanding">{data.understanding}</p>
+          {data.steps.length > 0 ? <div><strong>步骤</strong><ol>{data.steps.map((step, index) => <li key={index}>{step}</li>)}</ol></div> : null}
+          {data.driftFlags.length > 0 ? <div className="ea-task-plan-drift"><strong>需求偏移</strong>{data.driftFlags.map((item, index) => <p key={index}>{item}</p>)}</div> : null}
+          {data.questions.length > 0 ? <div className="ea-task-plan-drift"><strong>待澄清</strong>{data.questions.map((item, index) => <p key={index}>{item}</p>)}</div> : null}
+          {error === undefined ? null : <p className="ea-error">{error}</p>}
+          {data.status === 'pending' ? (
+            <>
+              <Field label="审核意见 / 退回原因"><TextArea value={feedback} onChange={setFeedback} rows={2} placeholder="例如：计划扩大了范围，请按 Intent 收回到 3 个竞品。" /></Field>
+              <div className="ea-control-actions">
+                <button type="button" className="ea-btn ea-btn-primary" disabled={busy} onClick={() => review('approved')}>批准计划</button>
+                <button type="button" className="ea-btn" disabled={busy} onClick={() => review('rejected')}>退回修改</button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      )}
+    </Drawer>
   )
 }

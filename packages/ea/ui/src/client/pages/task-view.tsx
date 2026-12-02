@@ -105,7 +105,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
             <button type="button" onClick={() => setFilter('done')}>已完成 <strong>{parallel.done}</strong></button>
             {parallel.failed > 0 ? <button type="button" className="is-danger" onClick={() => setFilter('failed')}>失败 <strong>{parallel.failed}</strong></button> : null}
           </div>
-          {artifacts.length > 0 ? <div className="ea-parallel-artifacts"><span>产物</span>{artifacts.map((artifact, index) => <button type="button" key={index} className="ea-parallel-artifact" title={artifact.path ?? artifact.name} onClick={() => onOpenChild(artifact.delegation.childSessionId, artifact.delegation.title + '任务会话', mainSessionId)}>{artifact.name}</button>)}</div> : null}
+          {artifacts.length > 0 ? <div className="ea-parallel-artifacts"><span>产物</span>{artifacts.map((artifact, index) => <button type="button" key={index} className="ea-parallel-artifact" title={(artifact.path ?? artifact.name) + (artifact.sizeLabel === undefined ? '' : ' · ' + artifact.sizeLabel) + ' · ' + new Date(artifact.delegation.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} onClick={() => onOpenChild(artifact.delegation.childSessionId, artifact.delegation.title + '任务会话', mainSessionId)}>{artifact.name}{artifact.sizeLabel === undefined ? '' : ' · ' + artifact.sizeLabel}</button>)}</div> : null}
         </section>
       ) : null}
       <div className="ea-task-filters" role="tablist" aria-label="任务筛选">
@@ -180,7 +180,7 @@ function DelegationReviewDrawer({ delegationId, onClose }: { delegationId: strin
           <div className="ea-delegation-review-head"><Badge tone="warn">待验收</Badge><span>{data.botId}</span></div>
           <h3>{data.title}</h3>
           <p className="ea-delegation-review-summary">{data.summary || data.brief}</p>
-          {data.artifacts.length > 0 ? <div className="ea-delegation-review-artifacts"><strong>产物</strong>{data.artifacts.map((artifact, index) => <span key={index}>{artifact.name}</span>)}</div> : null}
+          {data.artifacts.length > 0 ? <div className="ea-delegation-review-artifacts"><strong>产物</strong>{data.artifacts.map((artifact, index) => <span key={index} title={artifact.path ?? artifact.name}>{artifact.name}{artifact.sizeLabel === undefined ? '' : ' · ' + artifact.sizeLabel}</span>)}</div> : null}
           {data.acceptance !== undefined && data.acceptance.length > 0 ? <div className="ea-delegation-review-checks"><strong>验收标准</strong>{data.acceptance.map((item, index) => <p key={index}>{item}</p>)}</div> : null}
           {error === undefined ? null : <p className="ea-error">{error}</p>}
           <Field label="验收意见 / 返工原因"><TextArea value={feedback} onChange={setFeedback} rows={2} placeholder="例如：结构没问题，但缺少来源说明，请补上。" /></Field>

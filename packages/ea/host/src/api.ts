@@ -19,6 +19,7 @@ import {
   TaskCreateSchema,
   TaskInterruptSchema,
   TaskPatchSchema,
+  TaskPlanReviewSchema,
   TaskReviseSchema,
   TaskSteerSchema,
   TriggerCreateSchema,
@@ -1056,6 +1057,15 @@ async function route(
     }
     if (segments.length === 4) {
       const action = segments[3]
+      if (action === 'plan' && method === 'GET') {
+        sendJson(res, 200, deps.tasks.taskPlan(task.id) ?? null)
+        return
+      }
+      if (action === 'plan-review' && method === 'POST') {
+        const input = parse(TaskPlanReviewSchema, await readBody(req)) as never
+        sendJson(res, 200, await deps.tasks.reviewTaskPlan(project, task, input, 'user'))
+        return
+      }
       if (action === 'interrupt' && method === 'POST') {
         const input = parse(TaskInterruptSchema, await readBody(req)) as never
         sendJson(res, 200, await deps.tasks.interrupt(project, task.id, input, 'user'))

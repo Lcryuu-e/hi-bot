@@ -1,9 +1,9 @@
 /** Task detail body shared by the project task drawer and the bots page task drawer. */
 import { useMemo, useState, type ReactNode } from 'react'
-import type { Feedback, Project, Task, TaskReviewDecision } from '@ea/shared'
+import type { Feedback, Project, Task, TaskExecutionPlan, TaskReviewDecision } from '@ea/shared'
 import { projectsApi, tasksApi } from './api.ts'
 import { errorText } from './api.ts'
-import { relativeTime, shortId, useMutate } from './data.ts'
+import { invalidate, relativeTime, shortId, useApiData, useMutate } from './data.ts'
 import { useToast } from './toast.ts'
 import {
   ApprovalStatusBadge,
@@ -30,6 +30,7 @@ const STATUS_OPTIONS = [
   { value: 'todo', label: '待办' },
   { value: 'ready', label: '就绪' },
   { value: 'running', label: '进行中' },
+  { value: 'planning', label: '制定计划' },
   { value: 'waiting_input', label: '等待输入' },
   { value: 'review', label: '待验收' },
   { value: 'done', label: '已完成' },
@@ -70,6 +71,8 @@ export function TaskDetailContent({
   const [reassignTo, setReassignTo] = useState(task.assigneeBotId ?? members[0]?.id ?? '')
   const [reviewSummary, setReviewSummary] = useState('')
   const [reviewChecks, setReviewChecks] = useState<boolean[]>(() => task.acceptance.map(() => true))
+  const [planFeedback, setPlanFeedback] = useState('')
+  const planRes = useApiData<TaskExecutionPlan | null>(`ea:task-plan:${task.id}`, () => tasksApi.plan(task.id), { cacheMs: 0, pollMs: 15_000 })
 
   const taskFeedback = useMemo(() => feedbacks.filter(item => item.taskId === task.id), [feedbacks, task.id])
   const statusOptions = task.status === 'done' ? STATUS_OPTIONS : STATUS_OPTIONS.filter(option => option.value !== 'done')
@@ -185,6 +188,30 @@ export function TaskDetailContent({
           <span className="ea-mono">{shortId(task.id)}</span>
         </div>
       </div>
+
+      {planRes.data === null ? (
+        <section className="ea-task-plan-section">
+          <div className="ea-task-section-title">任务计划</div>
+          <p className="ea-muted">工作 Bot 尚未提交任务计划；计划获批前不会进入执行。</p>
+        </section>
+      ) : planRes.data !== undefined ? (
+        <section className="ea-task-plan-section">
+          <div className="ea-task-section-title">任务计划 <Badge tone={planRes.data.status === 'approved' ? 'ok' : planRes.data.status === 'pending' ? 'warn' : 'muted'}>{planRes.data.status === 'approved' ? '已批准' : planRes.data.status === 'pending' ? '待审核' : planRes.data.status === 'rejected' ? '已退回' : planRes.data.status}</Badge></div>
+          <p className="ea-task-plan-understanding">{planRes.data.understanding}</p>
+          {planRes.data.steps.length > 0 ? <div className="ea-task-plan-list"><strong>步骤</strong><ol>{planRes.data.steps.map((step, index) => <li key={index}>{step}</li>)}</ol></div> : null}
+          {planRes.data.driftFlags.length > 0 ? <div className="ea-task-plan-drift"><strong>需求偏移</strong>{planRes.data.driftFlags.map((item, index) => <p key={index}>{item}</p>)}</div> : null}
+          {planRes.data.questions.length > 0 ? <div className="ea-task-plan-drift"><strong>待澄清</strong>{planRes.data.questions.map((item, index) => <p key={index}>{item}</p>)}</div> : null}
+          {planRes.data.status === 'pending' && !controlsDisabled ? (
+            <>
+              <Field label="审核意见 / 退回原因"><TextArea value={planFeedback} onChange={setPlanFeedback} rows={2} placeholder="例如：计划扩大了范围，请按任务书收回到 3 个竞品。" /></Field>
+              <div className="ea-control-actions">
+                <button className="ea-btn ea-btn-primary" disabled={pending === 'plan-review'} onClick={() => void run('plan-review', () => tasksApi.planReview(task.id, { decision: 'approved', feedback: planFeedback.trim() }), { onSuccess: () => { invalidate(`ea:task-plan:${task.id}`); invalidate(`project:${task.projectId}:tasks`); onRefresh?.() }, onError: setError })}>批准计划</button>
+                <button className="ea-btn" disabled={pending === 'plan-review'} onClick={() => void run('plan-review', () => tasksApi.planReview(task.id, { decision: 'rejected', feedback: planFeedback.trim() }), { onSuccess: () => { invalidate(`ea:task-plan:${task.id}`); invalidate(`project:${task.projectId}:tasks`); onRefresh?.() }, onError: setError })}>退回修改</button>
+              </div>
+            </>
+          ) : null}
+        </section>
+      ) : null}
 
       {task.status === 'review' && !controlsDisabled ? (
         <section className="ea-task-review">

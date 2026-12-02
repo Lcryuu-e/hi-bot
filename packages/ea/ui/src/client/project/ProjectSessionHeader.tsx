@@ -55,7 +55,7 @@ function useProjectTasks(projectId: string | undefined): Task[] {
 function workingBotIds(tasks: readonly Task[]): string[] {
   const ids: string[] = []
   for (const task of tasks) {
-    if (task.status !== 'running' && task.status !== 'waiting_input') continue
+    if (task.status !== 'planning' && task.status !== 'running' && task.status !== 'waiting_input') continue
     if (task.assigneeBotId !== undefined && !ids.includes(task.assigneeBotId)) ids.push(task.assigneeBotId)
   }
   return ids

@@ -1,4 +1,6 @@
 import {
+  TaskExecutionPlanSchema,
+  TaskPlanSubmitSchema,
   TaskSchema,
   analyzeFlowGraph,
   buildFlowTaskBrief,
@@ -16,6 +18,8 @@ import {
   type TaskRevise,
   type TaskStatus,
   type TaskSteer,
+  type TaskPlanSubmit,
+  type TaskPlanReview,
 } from '@ea/shared'
 import { existsSync, statSync } from 'node:fs'
 import { basename, extname, isAbsolute, resolve } from 'node:path'
@@ -46,7 +50,8 @@ export interface TaskServiceOptions {
 
 const TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
   todo: ['ready', 'running', 'cancelled'],
-  ready: ['todo', 'running', 'cancelled'],
+  ready: ['todo', 'planning', 'running', 'cancelled'],
+  planning: ['running', 'review', 'failed', 'cancelled'],
   running: ['waiting_input', 'review', 'done', 'failed', 'cancelled'],
   waiting_input: ['running', 'review', 'cancelled'],
   review: ['running', 'done', 'failed', 'cancelled'],
@@ -281,7 +286,7 @@ export class TaskService {
     if (original.status === 'done' || original.status === 'cancelled') throw new Error(`Cannot assign a ${original.status} task`)
     const maxActive = this.maxActiveTasks?.()
     if (maxActive !== undefined) {
-      const active = this.list(project).filter(item => item.status === 'running' || item.status === 'waiting_input').length
+      const active = this.list(project).filter(item => item.status === 'planning' || item.status === 'running' || item.status === 'waiting_input').length
       if (active >= maxActive) throw new Error(`项目已有 ${active} 个运行中任务，达到上限 ${maxActive}；请等待或先处理现有任务。`)
     }
     const workspacePath = original.workspacePath ?? this.workspaceService?.prepare(project.workspacePath, original.id).path
@@ -295,9 +300,10 @@ export class TaskService {
     if (task.sessionId && task.assigneeBotId !== botId) {
       await this.orchestrator.interruptTask(project, task)
     }
+    const planRequired = this.store.getProjectPlan(project.id) !== undefined
     const updated = this.store.updateTask(project.id, taskId, {
       assigneeBotId: botId,
-      status: 'running',
+      status: planRequired ? 'planning' : 'running',
       ...(task.assigneeBotId !== botId ? { sessionId: undefined } : {}),
     })
     if (!updated) throw new Error('Task assign failed')
@@ -306,7 +312,7 @@ export class TaskService {
     this.event(project, withSession, 'task.assign', actor, { botId, sessionId })
     // The two handoff stages the project timeline shows: the lead's dispatch, then
     // the worker's takeover. Both are informational records on the lead Session.
-    const running = this.list(project).filter(item => item.status === 'running').length
+    const running = this.list(project).filter(item => item.status === 'planning' || item.status === 'running').length
     const lead = this.store.getBot(project.leadBotId)
     const stepCount = this.list(project).length
     await this.orchestrator.recordHandoff(project, {
@@ -396,7 +402,7 @@ export class TaskService {
     const task = this.require(project, taskId)
     const sent = await this.orchestrator.steerTask(project, task, input.message, input.actor)
     if (!sent) throw new Error('Task has no live worker session to steer')
-    const next = this.store.updateTask(project.id, taskId, { status: 'running' }) ?? task
+    const next = this.store.updateTask(project.id, taskId, { status: task.status === 'planning' ? 'planning' : 'running' }) ?? task
     this.event(project, next, 'task.steer', input.actor, { message: input.message.slice(0, 500) })
     this.store.appendMessage({
       id: makeId('msg'),
@@ -751,6 +757,90 @@ export class TaskService {
     return next
   }
 
+  /** Latest task plan, if the worker has submitted one. */
+  taskPlan(taskId: string) {
+    return this.store.getTaskPlan(taskId)
+  }
+
+  /**
+   * Record a worker's pre-execution plan and wake the lead to review it.
+   * @param project - owning project.
+   * @param task - task being planned.
+   * @param input - worker's structured plan.
+   * @param botId - submitting worker.
+   * @returns the pending task plan.
+   */
+  async submitTaskPlan(project: Project, task: Task, input: TaskPlanSubmit, botId: string) {
+    if (task.kind === 'gate') throw new Error('Gate 不需要任务计划。')
+    if (task.assigneeBotId !== undefined && task.assigneeBotId !== botId) throw new Error('只能提交自己的工作计划。')
+    const current = this.store.getTaskPlan(task.id)
+    if (current?.status === 'approved') throw new Error('任务计划已经批准。')
+    const parsed = TaskPlanSubmitSchema.parse(input)
+    const projectPlan = this.store.getProjectPlan(project.id)
+    const stage = projectPlan?.stages.find(item => item.taskIds.includes(task.id))
+    const at = nowIso()
+    const plan = TaskExecutionPlanSchema.parse({
+      id: current?.id ?? makeId('tplan'),
+      projectId: project.id,
+      taskId: task.id,
+      ...(projectPlan === undefined ? {} : { projectPlanId: projectPlan.id, projectPlanVersion: projectPlan.version }),
+      ...(stage === undefined ? {} : { stageId: stage.id }),
+      status: 'pending',
+      ...parsed,
+      submittedByBotId: botId,
+      feedback: '',
+      createdAt: current?.createdAt ?? at,
+      updatedAt: at,
+    })
+    const saved = this.store.setTaskPlan(plan)
+    this.store.updateTask(project.id, task.id, { status: 'planning' })
+    this.store.appendMessage({
+      id: makeId('msg'),
+      projectId: project.id,
+      authorType: 'system',
+      content: '任务「' + task.title + '」的任务计划已提交，等待主 Bot 审核。',
+      taskId: task.id,
+      createdAt: at,
+      updatedAt: at,
+    })
+    this.event(project, task, 'task.plan_submit', 'worker', { planId: saved.id })
+    await this.orchestrator.notifyLead(project, '[任务计划待审核] ' + task.title + '（' + task.id + '） 理解：' + saved.understanding + ' 偏移：' + (saved.driftFlags.length === 0 ? '无' : saved.driftFlags.join('；')), { wake: true, source: 'ea-task-plan' })
+    return saved
+  }
+
+  /**
+   * Approve or reject a submitted task plan.
+   * @param project - owning project.
+   * @param task - task whose plan is under review.
+   * @param review - decision and feedback.
+   * @param reviewerBotId - lead Bot reviewing.
+   * @returns the updated task plan.
+   */
+  async reviewTaskPlan(project: Project, task: Task, review: TaskPlanReview, reviewerBotId: string) {
+    const current = this.store.getTaskPlan(task.id)
+    if (current === undefined) throw new Error('任务还没有提交计划。')
+    if (current.status !== 'pending') throw new Error('任务计划不在待审核状态。')
+    const at = nowIso()
+    const saved = this.store.setTaskPlan({
+      ...current,
+      status: review.decision,
+      feedback: review.feedback,
+      reviewedByBotId: reviewerBotId,
+      updatedAt: at,
+      ...(review.decision === 'approved' ? { approvedAt: at } : {}),
+    })
+    if (review.decision === 'approved') {
+      this.store.updateTask(project.id, task.id, { status: 'running' })
+      await this.orchestrator.steerTask(project, task, '任务计划已获主 Bot 批准。现在按计划执行，完成时调用 task_complete。', 'lead')
+      this.event(project, task, 'task.plan_approved', 'lead', { planId: saved.id })
+    } else {
+      this.store.updateTask(project.id, task.id, { status: 'planning' })
+      await this.orchestrator.steerTask(project, task, '任务计划未通过：' + (review.feedback || '请按任务书修正计划后重新提交。'), 'lead')
+      this.event(project, task, 'task.plan_rejected', 'lead', { planId: saved.id })
+    }
+    return saved
+  }
+
   async complete(
     project: Project,
     taskId: string,
@@ -759,6 +849,9 @@ export class TaskService {
   ): Promise<Task> {
     const task = this.require(project, taskId)
     if (task.kind === 'gate') throw new Error('Gate 只能由主 Bot 通过 task_review 验收')
+    if (this.store.getProjectPlan(project.id) !== undefined && this.store.getTaskPlan(taskId)?.status !== 'approved') {
+      throw new Error('任务计划尚未获主 Bot 批准，不能提交完成。')
+    }
     if (botId && task.assigneeBotId && task.assigneeBotId !== botId) {
       throw new Error('Only the assigned worker can complete this task')
     }
@@ -917,6 +1010,22 @@ export class TaskService {
   }
 
   async onWorkerIdle(project: Project, task: Task): Promise<void> {
+    if (task.status === 'planning') {
+      const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined
+      if (bot) {
+        try {
+          await this.feedback.create(project, {
+            taskId: task.id,
+            kind: 'review_request',
+            content: '任务已在计划阶段闲置；请先提交 task_plan_submit，未批准前不要执行。',
+            requiresAttention: true,
+          }, bot.id)
+        } catch (error) {
+          this.log('plan idle feedback failed', error)
+        }
+      }
+      return
+    }
     const next = this.store.updateTask(project.id, task.id, { status: 'review' })
     if (!next) return
     this.event(project, next, 'task.idle_without_report', 'system')

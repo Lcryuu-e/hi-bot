@@ -27,6 +27,7 @@ const BOARD_COLUMNS: Array<{ key: TaskStatus; label: string }> = [
   { key: 'todo', label: '待办' },
   { key: 'ready', label: '就绪' },
   { key: 'running', label: '进行中' },
+  { key: 'planning', label: '制定计划' },
   { key: 'waiting_input', label: '等待输入' },
   { key: 'review', label: '待验收' },
   { key: 'done', label: '已完成' },

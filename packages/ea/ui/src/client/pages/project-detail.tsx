@@ -144,7 +144,7 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
   const doneCount = workTasks.filter(task => task.status === 'done').length || project.summaries.doneCount
   const gateCount = gateTasks.length || project.summaries.gateCount || 0
   const gateDoneCount = gateTasks.filter(task => task.status === 'done').length || project.summaries.gateDoneCount || 0
-  const runningCount = workTasks.filter(task => task.status === 'running' || task.status === 'waiting_input').length
+  const runningCount = workTasks.filter(task => task.status === 'planning' || task.status === 'running' || task.status === 'waiting_input').length
   const openApprovals = project.summaries.openApprovals
 
   return (
@@ -404,7 +404,7 @@ function OverviewTab({
 
       <Section title="任务分布">
         <div className="ea-distribution">
-          {(['todo', 'ready', 'running', 'waiting_input', 'review', 'done', 'failed', 'cancelled'] as const).map((status) => {
+          {(['todo', 'ready', 'planning', 'running', 'waiting_input', 'review', 'done', 'failed', 'cancelled'] as const).map((status) => {
             const count = tasks.filter(task => task.status === status).length
             return (
               <div className={`ea-dist-item${count === 0 ? ' ea-dist-empty' : ''}`} key={status}>

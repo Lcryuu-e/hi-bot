@@ -693,6 +693,7 @@ export type ProjectPatch = z.infer<typeof ProjectPatchSchema>
 export const TaskStatus = z.enum([
   'todo',
   'ready',
+  'planning',
   'running',
   'waiting_input',
   'review',
@@ -1245,6 +1246,8 @@ export const LEAD_ROUTER_TOOLS = [
   'task_interrupt',
   'task_steer',
   'task_review',
+  'task_plan_get',
+  'task_plan_review',
   'management_snapshot',
   'request_verification',
   'record_management_decision',
@@ -1431,6 +1434,9 @@ export type OntologyInstanceImportResult = z.infer<typeof OntologyInstanceImport
 /** Public tool names owned by @ea/host. Keep in sync with the host registry. */
 export const EA_TOOL_NAMES = [
   'project_start_plan',
+  'task_plan_submit',
+  'task_plan_get',
+  'task_plan_review',
   'flow_list',
   'calendar_list',
   'calendar_create',
@@ -1567,3 +1573,57 @@ export const ProjectPlanPatchSchema = z.object({
   stages: z.array(ProjectPlanStagePatchSchema).optional(),
 })
 export type ProjectPlanPatch = z.infer<typeof ProjectPlanPatchSchema>
+
+/* ------------------------------------------------------------------ */
+/* task execution plans                                                */
+/* ------------------------------------------------------------------ */
+
+export const TaskPlanStatus = z.enum(['draft', 'pending', 'approved', 'rejected', 'superseded'])
+export type TaskPlanStatus = z.infer<typeof TaskPlanStatus>
+
+export const TaskExecutionPlanSchema = z.object({
+  id: Id,
+  projectId: Id,
+  taskId: Id,
+  projectPlanId: Id.optional(),
+  projectPlanVersion: z.number().int().positive().optional(),
+  stageId: Id.optional(),
+  status: TaskPlanStatus.default('pending'),
+  understanding: z.string().default(''),
+  inputs: z.array(z.string()).default([]),
+  outputs: z.array(z.string()).default([]),
+  steps: z.array(z.string()).default([]),
+  assumptions: z.array(z.string()).default([]),
+  risks: z.array(z.string()).default([]),
+  outOfScope: z.array(z.string()).default([]),
+  acceptanceMapping: z.array(z.string()).default([]),
+  driftFlags: z.array(z.string()).default([]),
+  questions: z.array(z.string()).default([]),
+  submittedByBotId: Id.optional(),
+  reviewedByBotId: Id.optional(),
+  feedback: z.string().default(''),
+  createdAt: IsoDate,
+  updatedAt: IsoDate,
+  approvedAt: IsoDate.optional(),
+})
+export type TaskExecutionPlan = z.infer<typeof TaskExecutionPlanSchema>
+
+export const TaskPlanSubmitSchema = z.object({
+  understanding: z.string().min(1),
+  inputs: z.array(z.string()).default([]),
+  outputs: z.array(z.string()).default([]),
+  steps: z.array(z.string()).default([]),
+  assumptions: z.array(z.string()).default([]),
+  risks: z.array(z.string()).default([]),
+  outOfScope: z.array(z.string()).default([]),
+  acceptanceMapping: z.array(z.string()).default([]),
+  driftFlags: z.array(z.string()).default([]),
+  questions: z.array(z.string()).default([]),
+})
+export type TaskPlanSubmit = z.infer<typeof TaskPlanSubmitSchema>
+
+export const TaskPlanReviewSchema = z.object({
+  decision: z.enum(['approved', 'rejected']),
+  feedback: z.string().default(''),
+})
+export type TaskPlanReview = z.infer<typeof TaskPlanReviewSchema>

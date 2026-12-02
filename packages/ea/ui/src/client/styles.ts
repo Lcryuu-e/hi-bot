@@ -1544,4 +1544,11 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 @media (max-width: 1100px) {
   .ea-b7-event-popover { top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; }
 }
+
+.ea-task-plan-section { margin: 12px 0; padding: 11px 12px; border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); border-radius: 9px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); }
+.ea-task-plan-understanding { margin: 4px 0 8px; font-size: 12px; line-height: 1.55; color: var(--dsw-alias-label-primary, #20242a); }
+.ea-task-plan-list { margin: 6px 0; font-size: 11.5px; color: var(--dsw-alias-label-secondary, #5b6470); }
+.ea-task-plan-list ol { margin: 4px 0 0 18px; padding: 0; }
+.ea-task-plan-drift { margin: 8px 0; padding: 7px 8px; border-left: 2px solid #e7a23b; background: rgba(231, 162, 59, 0.08); font-size: 11.5px; }
+.ea-task-plan-drift p { margin: 3px 0; }
 `

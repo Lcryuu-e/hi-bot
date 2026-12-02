@@ -14,7 +14,7 @@ export function ProjectTaskRunBar({ tasks, members, onOpenTasks }: {
   onOpenTasks: () => void
 }): ReactNode {
   const [dismissed, setDismissed] = useState('')
-  const active = tasks.filter(task => task.status === 'running' || task.status === 'waiting_input' || task.status === 'review')
+  const active = tasks.filter(task => task.status === 'planning' || task.status === 'running' || task.status === 'waiting_input' || task.status === 'review')
   if (active.length === 0) return null
   const signature = active.map(task => task.id).sort().join('|')
   if (signature === dismissed) return null

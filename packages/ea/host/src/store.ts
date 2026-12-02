@@ -29,7 +29,9 @@ import {
   CalendarEventSchema,
   CalendarNodeRequestSchema,
   ProjectExecutionPlanSchema,
+  TaskExecutionPlanSchema,
   type ProjectExecutionPlan,
+  type TaskExecutionPlan,
   TokenUsageRecordSchema,
   type BusinessFlow,
   type CalendarEvent,
@@ -82,6 +84,7 @@ export interface EnterprisePaths {
   calendarEvents: string
   calendarRequests: string
   projectPlans: string
+  taskPlans: string
   tokenUsage: string
 }
 
@@ -159,6 +162,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     calendarEvents: join(root, 'calendar-events.jsonl'),
     calendarRequests: join(root, 'calendar-requests.jsonl'),
     projectPlans: join(root, 'project-plans.jsonl'),
+    taskPlans: join(root, 'task-plans.jsonl'),
     tokenUsage: join(root, 'token-usage.jsonl'),
   }
 }
@@ -355,6 +359,7 @@ export class EnterpriseStore {
   private calendarEvents = new Map<string, CalendarEvent>()
   private calendarRequests = new Map<string, CalendarNodeRequest>()
   private projectPlans = new Map<string, ProjectExecutionPlan>()
+  private taskPlans = new Map<string, TaskExecutionPlan>()
   private tokenUsage: TokenUsageRecord[] = []
   private tokenUsageKeys = new Set<string>()
   private initialized = false
@@ -456,6 +461,10 @@ export class EnterpriseStore {
     for (const plan of readJsonl<ProjectExecutionPlan>(this.paths.projectPlans)) {
       const parsed = ProjectExecutionPlanSchema.parse(plan)
       this.projectPlans.set(parsed.projectId, parsed)
+    }
+    for (const plan of readJsonl<TaskExecutionPlan>(this.paths.taskPlans)) {
+      const parsed = TaskExecutionPlanSchema.parse(plan)
+      this.taskPlans.set(parsed.taskId, parsed)
     }
     for (const usage of readJsonl<TokenUsageRecord>(this.paths.tokenUsage)) {
       const parsed = TokenUsageRecordSchema.parse(usage)
@@ -1293,6 +1302,18 @@ export class EnterpriseStore {
   getProjectPlan(projectId: string): ProjectExecutionPlan | undefined {
     this.init()
     return this.projectPlans.get(projectId)
+  }
+
+  setTaskPlan(plan: TaskExecutionPlan): TaskExecutionPlan {
+    const parsed = TaskExecutionPlanSchema.parse(plan)
+    this.taskPlans.set(parsed.taskId, parsed)
+    appendJsonl(this.paths.taskPlans, parsed)
+    return parsed
+  }
+
+  getTaskPlan(taskId: string): TaskExecutionPlan | undefined {
+    this.init()
+    return this.taskPlans.get(taskId)
   }
 
   /* ------------------------------------------------------------------ */

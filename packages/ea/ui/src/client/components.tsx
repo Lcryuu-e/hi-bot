@@ -164,6 +164,7 @@ const TASK_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
   todo: { label: '待办', tone: 'muted' },
   ready: { label: '就绪', tone: 'info' },
   running: { label: '进行中', tone: 'accent' },
+  planning: { label: '制定计划', tone: 'info' },
   waiting_input: { label: '等待输入', tone: 'warn' },
   review: { label: '待验收', tone: 'purple' },
   done: { label: '已完成', tone: 'ok' },

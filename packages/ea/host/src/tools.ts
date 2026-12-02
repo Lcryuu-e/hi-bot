@@ -9,6 +9,8 @@ import {
   EA_TOOL_NAMES,
   ProjectMessageSchema,
   TaskPriority,
+  TaskPlanReviewSchema,
+  TaskPlanSubmitSchema,
   TaskResultSchema,
   TaskStatus,
   type Bot,
@@ -828,6 +830,70 @@ export function registerEaTools(deps: ToolDeps): void {
     const task = requireTask(scope, project)
     return ok(await deps.tasks.claim(project, task.id, bot.id))
   })
+
+  register(
+    'task_plan_get',
+    '读取当前任务的任务计划；主 Bot 审核和 Worker 修改前使用。',
+    obj({ ...projectArgs, taskId: sv('任务 ID') }, ['taskId']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      const task = requireTask(scope, project)
+      return ok(deps.tasks.taskPlan(task.id) ?? null)
+    },
+  )
+
+  register(
+    'task_plan_submit',
+    '工作 Bot 在执行前提交任务计划，写清理解、步骤、假设、风险、范围外与偏移标记。计划未获主 Bot 批准前不要执行。',
+    obj({
+      ...projectArgs,
+      taskId: sv('任务 ID'),
+      understanding: sv('对任务的理解'),
+      inputs: arr('输入'),
+      outputs: arr('交付物'),
+      steps: arr('执行步骤'),
+      assumptions: arr('假设'),
+      risks: arr('风险'),
+      outOfScope: arr('不做的范围'),
+      acceptanceMapping: arr('验收标准映射'),
+      driftFlags: arr('发现的需求偏移'),
+      questions: arr('需要主 Bot/用户澄清的问题'),
+    }, ['taskId', 'understanding']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      const bot = requireWorker(scope)
+      const task = requireTask(scope, project)
+      const input = TaskPlanSubmitSchema.parse({
+        understanding: String(args.understanding),
+        inputs: Array.isArray(args.inputs) ? args.inputs.map(String) : [],
+        outputs: Array.isArray(args.outputs) ? args.outputs.map(String) : [],
+        steps: Array.isArray(args.steps) ? args.steps.map(String) : [],
+        assumptions: Array.isArray(args.assumptions) ? args.assumptions.map(String) : [],
+        risks: Array.isArray(args.risks) ? args.risks.map(String) : [],
+        outOfScope: Array.isArray(args.outOfScope) ? args.outOfScope.map(String) : [],
+        acceptanceMapping: Array.isArray(args.acceptanceMapping) ? args.acceptanceMapping.map(String) : [],
+        driftFlags: Array.isArray(args.driftFlags) ? args.driftFlags.map(String) : [],
+        questions: Array.isArray(args.questions) ? args.questions.map(String) : [],
+      })
+      return ok(await deps.tasks.submitTaskPlan(project, task, input, bot.id))
+    },
+  )
+
+  register(
+    'task_plan_review',
+    '主 Bot 审核工作 Bot 提交的任务计划；批准后才允许执行，拒绝时写清修改意见。',
+    obj({ ...projectArgs, taskId: sv('任务 ID'), decision: sv('approved 或 rejected'), feedback: sv('审核意见') }, ['taskId', 'decision']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      requireLead(scope, project)
+      const task = requireTask(scope, project)
+      const review = TaskPlanReviewSchema.parse({ decision: String(args.decision), feedback: args.feedback === undefined ? '' : String(args.feedback) })
+      return ok(await deps.tasks.reviewTaskPlan(project, task, review, scope.bot?.id ?? 'lead'))
+    },
+  )
 
   register(
     'task_complete',

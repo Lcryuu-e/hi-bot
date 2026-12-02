@@ -93,7 +93,7 @@ function authorInfo(authorType: string, authorId: string | undefined, bots: Bot[
 /** One task's worker run projected under the lead's dispatch message. */
 function TaskRunBlock({ task, feedback, bot, onOpen }: { task: Task; feedback: Feedback[]; bot?: Bot; onOpen: () => void }): ReactNode {
   const latest = feedback[feedback.length - 1]
-  const status = task.status === 'running' ? '执行中' : task.status === 'review' ? '待验收' : task.status === 'done' ? '已交付' : task.status === 'failed' ? '失败' : task.status === 'waiting_input' ? '等待输入' : '待开始'
+  const status = task.status === 'planning' ? '制定计划' : task.status === 'running' ? '执行中' : task.status === 'review' ? '待验收' : task.status === 'done' ? '已交付' : task.status === 'failed' ? '失败' : task.status === 'waiting_input' ? '等待输入' : '待开始'
   const artifacts = [...new Set([...(task.artifacts ?? []), ...(task.result?.artifacts ?? [])])]
   return (
     <div className="ea-taskrun">

@@ -229,6 +229,7 @@ export class AgentOrchestrator {
         '- 多步骤、需要并行或需要验收跟踪时，走 project_propose / project_create / task_create / task_assign。',
         '- 项目创建后不要自动启动业务流、不要自动拆解或派任务；必须先等用户描述具体需求。用户说明后调用 project_start_plan 生成任务和执行计划草稿，再补齐日期/验收并请用户确认。',
         '- 项目计划生成后，明确告诉用户到项目「执行计划」中编辑需求基线、验收日期和验收人；不要只让用户在对话里补充。',
+        '- 工作 Bot 的任务计划 pending 时必须先 task_plan_review；批准后才允许执行。计划有偏移或问题先退回 task_plan_review(decision=rejected, feedback=...)；不要跳过任务计划直接验收结果。',
         '- 计划补齐后必须调用 plan_submit，让用户通过原生 Plan Review 查看完整计划并确认；不要用普通 ask_user_question 问“是否继续”，也不要在未确认时派发任务。',
         '- 立项时必须先确认参与的子 Bot，并在 project_propose 的 memberBotIds 中显式列出；不要默认把全部工作 Bot 拉进项目。',
         '- 派发前先用 todo_write 拆步骤；派发时用「@名字 · 岗位」说明接手人。',
@@ -1043,6 +1044,13 @@ export class AgentOrchestrator {
         '必须读取并核对以上产物，再完成集成；不要假设内容，不要丢失输入。',
       ] : []),
       '',
+      ...(task.status === 'planning' ? [
+        '## 任务计划门禁',
+        '1. 先提交 task_plan_submit，写清理解、输入、输出、步骤、假设、风险、范围外、验收映射和偏移标记。',
+        '2. 计划未获主 Bot 批准前，不要执行实际交付、不要调用 task_complete。',
+        '3. 发现需求偏移时写入 driftFlags/questions，由主 Bot 处理。',
+        '',
+      ] : []),
       '## 执行要求',
       '1. 先读项目目录下的 PROJECT.md 和 MEMORY.md，了解共享上下文。',
       '2. 任务开始、遇到阻塞、交付、需要评审时，调用 project_feedback 反馈；不要等全部结束才说。',
@@ -1068,7 +1076,7 @@ export class AgentOrchestrator {
     if ((this.taskGenerations.get(task.id) ?? 0) !== generation) return
     const latest = this.store.getTask(project.id, task.id)
     if (!latest || latest.status === 'done' || latest.status === 'failed' || latest.status === 'cancelled') return
-    if (latest.status === 'running' || latest.status === 'waiting_input') {
+    if (latest.status === 'planning' || latest.status === 'running' || latest.status === 'waiting_input') {
       await this.options.onWorkerIdle?.(project, latest)
     }
   }

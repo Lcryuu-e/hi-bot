@@ -15,7 +15,7 @@ const nodeTypes = { [FLOW_NODE_TYPE]: FlowNodeCard as never }
 function nodeStatus(task: Task | undefined, tasks: Task[]): string {
   if (task === undefined) return 'todo'
   if (task.status === 'done') return 'done'
-  if (task.status === 'running' || task.status === 'waiting_input') return 'running'
+  if (task.status === 'planning' || task.status === 'running' || task.status === 'waiting_input') return 'running'
   if (task.status === 'review') return 'review'
   const blocked = task.dependsOn.some(id => tasks.find(item => item.id === id)?.status !== 'done')
   return blocked ? 'blocked' : 'todo'

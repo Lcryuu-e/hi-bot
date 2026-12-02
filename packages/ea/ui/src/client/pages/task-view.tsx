@@ -52,6 +52,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
 }): ReactNode {
   const [filter, setFilter] = useState<Filter>('active')
   const [planId, setPlanId] = useState<string | null>(null)
+  const [reviewId, setReviewId] = useState<string | null>(null)
   const results = useApiData<ResultEnvelope[]>('ea:task-view', () => resultsApi.list(), { cacheMs: 2_000, pollMs: 5_000 })
   const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list({ parentSessionId: mainSessionId }), { cacheMs: 2_000, pollMs: 3_000 })
   const liveRows = live.data ?? []
@@ -128,6 +129,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
           {items.map(item => (
             <button type="button" className="ea-task-row" key={item.id} onClick={() => {
               if (item.stage === '等待任务计划审核') { setPlanId(item.id); return }
+              if (item.status === 'review') { setReviewId(item.id); return }
               if (item.executionSessionId === undefined) return
               onOpenChild(item.executionSessionId, `${item.botName ?? item.botId}任务会话`, mainSessionId)
             }}>
@@ -145,7 +147,51 @@ export function TaskView({ mainSessionId, onOpenChild }: {
         </div>
       )}
       <DelegationPlanDrawer delegationId={planId} onClose={() => setPlanId(null)} />
+      <DelegationReviewDrawer delegationId={reviewId} onClose={() => setReviewId(null)} />
     </Page>
+  )
+}
+
+/** Accept, rework, or escalate a delivered delegation from the parent task list. */
+function DelegationReviewDrawer({ delegationId, onClose }: { delegationId: string | null; onClose: () => void }): ReactNode {
+  const delegation = useApiData<Delegation | null>(
+    delegationId === null ? 'ea:delegation-review:none' : `ea:delegation-review:${delegationId}`,
+    () => (delegationId === null ? Promise.resolve(null) : delegationsApi.get(delegationId)),
+    { enabled: delegationId !== null, cacheMs: 0 },
+  )
+  const [feedback, setFeedback] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | undefined>()
+  const data = delegation.data
+  const act = (decision: 'accepted' | 'rework' | 'escalated'): void => {
+    if (delegationId === null || busy) return
+    setBusy(true); setError(undefined)
+    void delegationsApi.review(delegationId, { decision, summary: feedback.trim() }).then(() => {
+      invalidate('ea:task-view:live')
+      invalidate('ea:task-view')
+      onClose()
+    }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <Drawer open={delegationId !== null} title="委派验收" subtitle="对照验收标准决定通过、返工或升级" onClose={onClose} width={560}>
+      {data === null ? <p className="ea-muted">委派不存在。</p> : data === undefined ? <p className="ea-muted">加载委派…</p> : (
+        <div className="ea-delegation-review">
+          <div className="ea-delegation-review-head"><Badge tone="warn">待验收</Badge><span>{data.botId}</span></div>
+          <h3>{data.title}</h3>
+          <p className="ea-delegation-review-summary">{data.summary || data.brief}</p>
+          {data.artifacts.length > 0 ? <div className="ea-delegation-review-artifacts"><strong>产物</strong>{data.artifacts.map((artifact, index) => <span key={index}>{artifact.name}</span>)}</div> : null}
+          {data.acceptance !== undefined && data.acceptance.length > 0 ? <div className="ea-delegation-review-checks"><strong>验收标准</strong>{data.acceptance.map((item, index) => <p key={index}>{item}</p>)}</div> : null}
+          {error === undefined ? null : <p className="ea-error">{error}</p>}
+          <Field label="验收意见 / 返工原因"><TextArea value={feedback} onChange={setFeedback} rows={2} placeholder="例如：结构没问题，但缺少来源说明，请补上。" /></Field>
+          <div className="ea-control-actions">
+            <button type="button" className="ea-btn ea-btn-primary" disabled={busy} onClick={() => act('accepted')}>通过</button>
+            <button type="button" className="ea-btn" disabled={busy} onClick={() => act('rework')}>退回返工</button>
+            <button type="button" className="ea-btn ea-btn-danger" disabled={busy} onClick={() => act('escalated')}>升级人工</button>
+          </div>
+        </div>
+      )}
+    </Drawer>
   )
 }
 

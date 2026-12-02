@@ -1582,4 +1582,12 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-parallel-summary-counts button { appearance: none; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .ea-parallel-summary-counts button:hover { color: var(--dsw-alias-label-primary, #20242a); }
 .ea-parallel-artifact { font: inherit; cursor: pointer; }
+
+.ea-delegation-review { display: flex; flex-direction: column; gap: 8px; }
+.ea-delegation-review-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-delegation-review h3 { margin: 0; font-size: 15px; }
+.ea-delegation-review-summary { margin: 0; font-size: 12px; line-height: 1.6; }
+.ea-delegation-review-artifacts, .ea-delegation-review-checks { padding: 8px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); font-size: 11.5px; }
+.ea-delegation-review-artifacts span { display: inline-block; margin: 4px 6px 0 0; padding: 2px 6px; border-radius: 5px; background: var(--dsw-alias-card-fill, #fff); border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); }
+.ea-delegation-review-checks p { margin: 3px 0; color: var(--dsw-alias-label-secondary, #5b6470); }
 `

@@ -580,11 +580,17 @@ export class DelegationsService {
     const ids = new Set(current.texts.map(item => item.delegationId))
     const active = this.store.listDelegations({ parentSessionId })
       .filter(item => ids.has(item.id) && (item.status === 'planning' || item.status === 'running'))
+    const rows = current.texts.flatMap(item => {
+      const delegation = this.store.getDelegation(item.delegationId)
+      return delegation === undefined ? [] : [delegation]
+    })
+    const statusText = (item: Delegation): string => item.status === 'review' ? '待验收' : item.status === 'failed' ? '失败' : item.status === 'cancelled' ? '已取消' : item.status === 'done' ? '完成' : item.status === 'planning' ? '待计划' : '进行中'
+    const summary = rows.map(item => '- ' + statusText(item) + '：' + item.title + (item.summary === undefined || item.summary === '' ? '' : ' — ' + item.summary.split('\n')[0]!.slice(0, 160)) + '（产物 ' + item.artifacts.length + '）').join('\n')
     const header = active.length === 0
       ? '[并行任务汇总] 本轮 ' + texts.length + ' 个委派已结束。'
       : '[并行任务汇总] ' + texts.length + ' 个委派回报，仍有 ' + active.length + ' 个进行中：' + active.map(item => item.title).join('、')
     try {
-      const delivered = this.orchestrator.deliverSessionMessage(parentSessionId, header + '\n\n' + texts.join('\n\n---\n\n'), 'ea-delegation-result', {}, true)
+      const delivered = this.orchestrator.deliverSessionMessage(parentSessionId, header + '\n' + summary + '\n\n' + texts.join('\n\n---\n\n'), 'ea-delegation-result', {}, true)
       if (!delivered) this.log('batched delegation result not delivered', parentSessionId)
     } catch (error) {
       this.log('batched delegation result delivery failed', parentSessionId, error)

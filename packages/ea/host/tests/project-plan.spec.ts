@@ -1,0 +1,62 @@
+/** Flow plans gate task assignment and release stages only after acceptance. */
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { BusinessFlowSchema, ProjectSchema, TaskSchema } from '@ea/shared'
+import { acceptProjectStage, approveProjectPlan, buildFlowPlan, refreshProjectPlan, taskAssignmentBlocker } from '../src/services/project-plan.ts'
+import { createStore } from '../src/store.ts'
+
+const roots: string[] = []
+afterEach(() => { while (roots.length) rmSync(roots.pop()!, { recursive: true, force: true }) })
+
+function setup() {
+  const root = mkdtempSync(join(tmpdir(), 'ea-plan-'))
+  roots.push(root)
+  const store = createStore(root)
+  const project = ProjectSchema.parse({
+    id: 'proj_plan', name: '计划测试', goal: '验证计划', leadBotId: 'bot_lead',
+    workspacePath: join(root, 'project'), status: 'active',
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+  })
+  store.createProject(project)
+  const flow = BusinessFlowSchema.parse({
+    id: 'flow_plan', name: '两阶段', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    graph: {
+      nodes: [
+        { id: 'n1', title: 'PRD', description: '', brief: '写 PRD', position: { x: 0, y: 0 }, outputs: [], acceptance: ['完整'], approval: false },
+        { id: 'n2', title: '原型', description: '', brief: '做原型', position: { x: 1, y: 0 }, outputs: [], acceptance: ['可评审'], approval: false },
+      ],
+      edges: [{ id: 'e1', from: 'n1', to: 'n2' }],
+    },
+  })
+  const task = (id: string, title: string, node: string, extra: Record<string, unknown> = {}) => store.createTask('proj_plan', TaskSchema.parse({
+    id, projectId: 'proj_plan', title, brief: title, flowNodeId: node, status: 'ready', dependsOn: [], artifacts: [],
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', ...extra,
+  }))
+  const first = task('task_prd', 'PRD', 'n1')
+  const second = task('task_proto', '原型', 'n2', { status: 'todo', dependsOn: ['task_prd'] })
+  const plan = buildFlowPlan(store, project, flow, [first, second])
+  return { store, project, plan, first, second }
+}
+
+describe('project execution plan', () => {
+  it('blocks assignment until the plan is approved', () => {
+    const { store, project, first } = setup()
+    expect(taskAssignmentBlocker(store, project.id, first.id)).toContain('没有')
+    approveProjectPlan(store, project.id)
+    expect(taskAssignmentBlocker(store, project.id, first.id)).toBeUndefined()
+  })
+
+  it('requires stage acceptance before the next stage', () => {
+    const { store, project, plan, first, second } = setup()
+    approveProjectPlan(store, project.id)
+    expect(taskAssignmentBlocker(store, project.id, second.id)).toContain('阶段')
+    store.updateTask(project.id, first.id, { status: 'done' })
+    refreshProjectPlan(store, project.id)
+    const awaiting = store.getProjectPlan(project.id)
+    expect(awaiting?.stages[0]?.status).toBe('awaiting_acceptance')
+    acceptProjectStage(store, project.id, plan.stages[0]!.id)
+    expect(taskAssignmentBlocker(store, project.id, second.id)).toBeUndefined()
+  })
+})

@@ -1231,6 +1231,9 @@ export const LEAD_ROUTER_TOOLS = [
   'calendar_pending_nodes',
   'calendar_answer_node',
   'calendar_confirm_node',
+  'plan_get',
+  'plan_set_stage_date',
+  'plan_accept_stage',
   'task_create',
   'task_list',
   'task_assign',
@@ -1433,6 +1436,9 @@ export const EA_TOOL_NAMES = [
   'calendar_pending_nodes',
   'calendar_answer_node',
   'calendar_confirm_node',
+  'plan_get',
+  'plan_set_stage_date',
+  'plan_accept_stage',
   'project_propose',
   'project_create',
   'project_list',
@@ -1483,3 +1489,75 @@ export const EA_TOOL_NAMES = [
   'notify_user',
 ] as const
 export type EaToolName = (typeof EA_TOOL_NAMES)[number]
+
+/* ------------------------------------------------------------------ */
+/* project execution plans                                             */
+/* ------------------------------------------------------------------ */
+
+export const ProjectPlanStatus = z.enum(['draft', 'pending', 'approved', 'superseded'])
+export type ProjectPlanStatus = z.infer<typeof ProjectPlanStatus>
+export const ProjectPlanStageStatus = z.enum(['planned', 'ready', 'running', 'awaiting_acceptance', 'accepted', 'blocked'])
+export type ProjectPlanStageStatus = z.infer<typeof ProjectPlanStageStatus>
+
+export const ProjectPlanBaselineSchema = z.object({
+  goal: z.string().default(''),
+  scope: z.string().default(''),
+  nonGoals: z.array(z.string()).default([]),
+  successCriteria: z.array(z.string()).default([]),
+  assumptions: z.array(z.string()).default([]),
+})
+export type ProjectPlanBaseline = z.infer<typeof ProjectPlanBaselineSchema>
+
+export const ProjectPlanStageSchema = z.object({
+  id: Id,
+  title: z.string().min(1).max(200),
+  order: z.number().int().nonnegative(),
+  flowNodeId: Id.optional(),
+  taskIds: z.array(Id).default([]),
+  dependsOn: z.array(Id).default([]),
+  deliverables: z.array(z.string()).default([]),
+  acceptance: z.array(z.string()).default([]),
+  acceptanceBy: z.enum(['user', 'lead']).default('user'),
+  acceptanceDate: CalendarDateSchema.optional(),
+  earliestStartDate: CalendarDateSchema.optional(),
+  holdUntil: CalendarDateSchema.optional(),
+  reportRequired: z.boolean().default(true),
+  status: ProjectPlanStageStatus.default('planned'),
+  acceptedAt: IsoDate.optional(),
+  acceptedBy: z.string().optional(),
+  calendarEventId: Id.optional(),
+})
+export type ProjectPlanStage = z.infer<typeof ProjectPlanStageSchema>
+
+export const ProjectExecutionPlanSchema = z.object({
+  id: Id,
+  projectId: Id,
+  flowId: Id.optional(),
+  flowVersion: z.number().int().positive().optional(),
+  version: z.number().int().positive().default(1),
+  status: ProjectPlanStatus.default('pending'),
+  baseline: ProjectPlanBaselineSchema,
+  stages: z.array(ProjectPlanStageSchema).default([]),
+  createdAt: IsoDate,
+  updatedAt: IsoDate,
+  approvedAt: IsoDate.optional(),
+  plannedByBotId: Id.optional(),
+  approvedBy: z.string().optional(),
+})
+export type ProjectExecutionPlan = z.infer<typeof ProjectExecutionPlanSchema>
+
+export const ProjectPlanStagePatchSchema = z.object({
+  id: Id,
+  acceptanceDate: CalendarDateSchema.optional(),
+  earliestStartDate: CalendarDateSchema.optional(),
+  holdUntil: CalendarDateSchema.optional(),
+  acceptanceBy: z.enum(['user', 'lead']).optional(),
+  reportRequired: z.boolean().optional(),
+})
+export type ProjectPlanStagePatch = z.infer<typeof ProjectPlanStagePatchSchema>
+
+export const ProjectPlanPatchSchema = z.object({
+  baseline: ProjectPlanBaselineSchema.partial().optional(),
+  stages: z.array(ProjectPlanStagePatchSchema).optional(),
+})
+export type ProjectPlanPatch = z.infer<typeof ProjectPlanPatchSchema>

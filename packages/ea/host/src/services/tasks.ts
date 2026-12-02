@@ -27,6 +27,7 @@ import type { DefaultsService } from './defaults.ts'
 import type { AttentionService } from './attention.ts'
 import type { WorkspaceService } from './workspaces.ts'
 import type { ImDeliveryService } from './im-delivery.ts'
+import { refreshProjectPlan, taskAssignmentBlocker } from './project-plan.ts'
 
 export interface TaskServiceOptions {
   store: EnterpriseStore
@@ -274,6 +275,8 @@ export class TaskService {
 
   async assign(project: Project, taskId: string, botId: string, actor: 'user' | 'lead' = 'lead'): Promise<Task> {
     const original = this.require(project, taskId)
+    const planBlocker = taskAssignmentBlocker(this.store, project.id, taskId)
+    if (planBlocker !== undefined) throw new Error(planBlocker)
     if (original.kind === 'gate') throw new Error('Gate 由主 Bot 验收，不能派给工作 Bot')
     if (original.status === 'done' || original.status === 'cancelled') throw new Error(`Cannot assign a ${original.status} task`)
     const maxActive = this.maxActiveTasks?.()
@@ -666,6 +669,7 @@ export class TaskService {
         result: 'accepted',
       })
       await this.promoteDependentGates(project)
+      refreshProjectPlan(this.store, project.id)
       return next
     }
     if (input.decision === 'escalated') {

@@ -28,6 +28,8 @@ import {
   BusinessFlowSchema,
   CalendarEventSchema,
   CalendarNodeRequestSchema,
+  ProjectExecutionPlanSchema,
+  type ProjectExecutionPlan,
   TokenUsageRecordSchema,
   type BusinessFlow,
   type CalendarEvent,
@@ -79,6 +81,7 @@ export interface EnterprisePaths {
   flows: string
   calendarEvents: string
   calendarRequests: string
+  projectPlans: string
   tokenUsage: string
 }
 
@@ -155,6 +158,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     flows: join(root, 'flows.json'),
     calendarEvents: join(root, 'calendar-events.jsonl'),
     calendarRequests: join(root, 'calendar-requests.jsonl'),
+    projectPlans: join(root, 'project-plans.jsonl'),
     tokenUsage: join(root, 'token-usage.jsonl'),
   }
 }
@@ -350,6 +354,7 @@ export class EnterpriseStore {
   private reportStates = new Map<string, ReportState>()
   private calendarEvents = new Map<string, CalendarEvent>()
   private calendarRequests = new Map<string, CalendarNodeRequest>()
+  private projectPlans = new Map<string, ProjectExecutionPlan>()
   private tokenUsage: TokenUsageRecord[] = []
   private tokenUsageKeys = new Set<string>()
   private initialized = false
@@ -447,6 +452,10 @@ export class EnterpriseStore {
     for (const request of readJsonl<CalendarNodeRequest>(this.paths.calendarRequests)) {
       const parsed = CalendarNodeRequestSchema.parse(request)
       this.calendarRequests.set(parsed.id, parsed)
+    }
+    for (const plan of readJsonl<ProjectExecutionPlan>(this.paths.projectPlans)) {
+      const parsed = ProjectExecutionPlanSchema.parse(plan)
+      this.projectPlans.set(parsed.projectId, parsed)
     }
     for (const usage of readJsonl<TokenUsageRecord>(this.paths.tokenUsage)) {
       const parsed = TokenUsageRecordSchema.parse(usage)
@@ -1268,6 +1277,22 @@ export class EnterpriseStore {
       && (filter.projectId === undefined || item.projectId === filter.projectId)
       && (filter.botId === undefined || item.botId === filter.botId),
     )
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* project execution plans                                             */
+  /* ------------------------------------------------------------------ */
+
+  setProjectPlan(plan: ProjectExecutionPlan): ProjectExecutionPlan {
+    const parsed = ProjectExecutionPlanSchema.parse(plan)
+    this.projectPlans.set(parsed.projectId, parsed)
+    appendJsonl(this.paths.projectPlans, parsed)
+    return parsed
+  }
+
+  getProjectPlan(projectId: string): ProjectExecutionPlan | undefined {
+    this.init()
+    return this.projectPlans.get(projectId)
   }
 
   /* ------------------------------------------------------------------ */

@@ -29,6 +29,7 @@ import type { ProjectService } from './services/projects.ts'
 import type { TaskService } from './services/tasks.ts'
 import type { DelegationsService } from './services/delegations.ts'
 import type { CalendarService } from './services/calendar.ts'
+import { acceptProjectStage, refreshProjectPlan } from './services/project-plan.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import { ProjectProposalError, type ProjectProposalService } from './services/project-proposals.ts'
@@ -434,6 +435,67 @@ export function registerEaTools(deps: ToolDeps): void {
         ...(Array.isArray(args.memberBotIds) ? { memberBotIds: args.memberBotIds.map(String) } : {}),
       })
       return ok(next)
+    },
+  )
+
+
+  register(
+    'plan_get',
+    '读取当前项目的执行计划、阶段、验收日期和阶段状态。',
+    obj({ ...projectArgs }),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      return ok(refreshProjectPlan(store, project.id) ?? null)
+    },
+  )
+
+  register(
+    'plan_set_stage_date',
+    '设置项目计划的阶段验收日期、最早启动日期或等待截止日；不会自动放行阶段。',
+    obj({
+      ...projectArgs,
+      stageId: sv('阶段 ID'),
+      acceptanceDate: sv('验收日期 YYYY-MM-DD，可选'),
+      earliestStartDate: sv('最早启动日期 YYYY-MM-DD，可选'),
+      holdUntil: sv('评审等待截止日期 YYYY-MM-DD，可选'),
+    }, ['stageId']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      requireLead(scope, project)
+      const current = store.getProjectPlan(project.id)
+      if (current === undefined) throw new EaToolError('E_PLAN_NOT_FOUND', '项目还没有执行计划。')
+      const stage = current.stages.find(item => item.id === String(args.stageId))
+      if (stage === undefined) throw new EaToolError('E_STAGE_NOT_FOUND', '未知阶段。')
+      const next = store.setProjectPlan({
+        ...current,
+        version: current.version + 1,
+        updatedAt: nowIso(),
+        stages: current.stages.map(item => item.id !== stage.id ? item : {
+          ...item,
+          ...(args.acceptanceDate === undefined ? {} : { acceptanceDate: String(args.acceptanceDate) }),
+          ...(args.earliestStartDate === undefined ? {} : { earliestStartDate: String(args.earliestStartDate) }),
+          ...(args.holdUntil === undefined ? {} : { holdUntil: String(args.holdUntil) }),
+        }),
+      })
+      return ok(refreshProjectPlan(store, project.id) ?? next)
+    },
+  )
+
+  register(
+    'plan_accept_stage',
+    '阶段任务全部完成后，按阶段配置验收并放行下一阶段；仅 acceptanceBy=lead 的阶段可由此工具验收。',
+    obj({ ...projectArgs, stageId: sv('阶段 ID') }, ['stageId']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      requireLead(scope, project)
+      const plan = store.getProjectPlan(project.id)
+      const stage = plan?.stages.find(item => item.id === String(args.stageId))
+      if (stage === undefined) throw new EaToolError('E_STAGE_NOT_FOUND', '未知阶段。')
+      if (stage.acceptanceBy !== 'lead') throw new EaToolError('E_USER_ACCEPTANCE', '该阶段需要用户在项目执行计划中验收。')
+      return ok(acceptProjectStage(store, project.id, stage.id, scope.bot?.id ?? 'lead'))
     },
   )
 

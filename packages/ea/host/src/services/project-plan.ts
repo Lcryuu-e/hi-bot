@@ -1,0 +1,158 @@
+/**
+ * Project execution plans and stage gates.
+ *
+ * A flow creates the plan skeleton; the plan stays pending until the user
+ * approves it. Task assignment and stage transitions consult this record.
+ * @module @deepseek-ai/dsh-ea-host/services/project-plan
+ */
+import {
+  ProjectExecutionPlanSchema,
+  ProjectPlanStageSchema,
+  type BusinessFlow,
+  type Project,
+  type ProjectExecutionPlan,
+  type ProjectPlanStage,
+  type Task,
+} from '@ea/shared'
+import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
+
+function stageStatus(plan: ProjectExecutionPlan, stage: ProjectPlanStage, tasks: readonly Task[]): ProjectPlanStage['status'] {
+  if (stage.acceptedAt !== undefined) return 'accepted'
+  const own = stage.taskIds.map(id => tasks.find(task => task.id === id)).filter((task): task is Task => task !== undefined)
+  if (own.length > 0 && own.every(task => task.status === 'done')) return 'awaiting_acceptance'
+  if (own.some(task => task.status === 'running' || task.status === 'waiting_input')) return 'running'
+  const dependencies = stage.dependsOn.map(id => plan.stages.find(item => item.id === id))
+  if (dependencies.some(item => item === undefined || item.status !== 'accepted')) return 'planned'
+  return plan.status === 'approved' ? 'ready' : 'planned'
+}
+
+/** Recompute stage availability from task completion and accepted predecessors. */
+export function refreshProjectPlan(store: EnterpriseStore, projectId: string): ProjectExecutionPlan | undefined {
+  const plan = store.getProjectPlan(projectId)
+  if (plan === undefined) return undefined
+  const tasks = store.listTasks(projectId)
+  const nextStages = plan.stages.map(stage => ({
+    ...stage,
+    status: stageStatus(plan, stage, tasks),
+  }))
+  const changed = nextStages.some((stage, index) => stage.status !== plan.stages[index]?.status)
+  if (!changed) return plan
+  return store.setProjectPlan({ ...plan, stages: nextStages, updatedAt: nowIso() })
+}
+
+/** Build the initial plan from a flow and its instantiated tasks. */
+export function buildFlowPlan(store: EnterpriseStore, project: Project, flow: BusinessFlow, tasks: readonly Task[]): ProjectExecutionPlan {
+  const existing = store.getProjectPlan(project.id)
+  if (existing !== undefined) return existing
+  const stageByNode = new Map<string, string>(flow.graph.nodes.map(node => [node.id, `ps_${node.id}`]))
+  const stages: ProjectPlanStage[] = flow.graph.nodes.map((node, index) => {
+    const id = stageByNode.get(node.id)!
+    return ProjectPlanStageSchema.parse({
+      id,
+      title: node.title,
+      order: index,
+      flowNodeId: node.id,
+      taskIds: tasks.filter(task => task.flowNodeId === node.id).map(task => task.id),
+      dependsOn: flow.graph.edges
+        .filter(edge => edge.to === node.id)
+        .map(edge => stageByNode.get(edge.from))
+        .filter((value): value is string => value !== undefined),
+      deliverables: node.outputs.map(output => output.title),
+      acceptance: [...node.acceptance],
+      acceptanceBy: 'user',
+      reportRequired: true,
+      status: 'planned',
+    })
+  })
+  const terminal = flow.graph.nodes.filter(node => !flow.graph.edges.some(edge => edge.from === node.id))
+  const gate = tasks.find(task => task.kind === 'gate' && task.dependsOn.length > 0)
+  if (gate !== undefined) {
+    stages.push(ProjectPlanStageSchema.parse({
+      id: 'ps_final',
+      title: `${flow.name} · 交付验收`,
+      order: stages.length,
+      taskIds: [gate.id],
+      dependsOn: terminal.map(node => stageByNode.get(node.id)).filter((value): value is string => value !== undefined),
+      deliverables: ['最终交付物'],
+      acceptance: ['所有流程节点已完成并验收', '所有节点产物齐全'],
+      acceptanceBy: 'user',
+      reportRequired: true,
+      status: 'planned',
+    }))
+  }
+  const at = nowIso()
+  const plan = ProjectExecutionPlanSchema.parse({
+    id: makeId('plan'),
+    projectId: project.id,
+    flowId: flow.id,
+    flowVersion: flow.version,
+    version: 1,
+    status: 'pending',
+    baseline: {
+      goal: project.goal,
+      scope: project.scope,
+      nonGoals: [],
+      successCriteria: [...project.successCriteria],
+      assumptions: ['由业务流自动生成，需用户确认阶段、验收与日期。'],
+    },
+    stages,
+    createdAt: at,
+    updatedAt: at,
+    plannedByBotId: project.leadBotId,
+  })
+  return store.setProjectPlan(plan)
+}
+
+/** Approve the plan and open root stages. */
+export function approveProjectPlan(store: EnterpriseStore, projectId: string): ProjectExecutionPlan {
+  const plan = store.getProjectPlan(projectId)
+  if (plan === undefined) throw new Error('项目还没有执行计划。')
+  if (plan.status === 'approved') return refreshProjectPlan(store, projectId) ?? plan
+  const at = nowIso()
+  const approved = store.setProjectPlan({
+    ...plan,
+    status: 'approved',
+    approvedAt: at,
+    updatedAt: at,
+    approvedBy: 'user',
+  })
+  return refreshProjectPlan(store, projectId) ?? approved
+}
+
+/** Accept one completed stage and release its dependants. */
+export function acceptProjectStage(store: EnterpriseStore, projectId: string, stageId: string, actor = 'user'): ProjectExecutionPlan {
+  const plan = store.getProjectPlan(projectId)
+  if (plan === undefined) throw new Error('项目还没有执行计划。')
+  if (plan.status !== 'approved') throw new Error('执行计划还没有确认。')
+  const stage = plan.stages.find(item => item.id === stageId)
+  if (stage === undefined) throw new Error('未知阶段。')
+  const tasks = store.listTasks(projectId)
+  const own = stage.taskIds.map(id => tasks.find(task => task.id === id)).filter((task): task is Task => task !== undefined)
+  if (own.length > 0 && !own.every(task => task.status === 'done')) throw new Error('阶段任务尚未全部完成。')
+  const at = nowIso()
+  const next = store.setProjectPlan({
+    ...plan,
+    stages: plan.stages.map(item => item.id === stageId
+      ? { ...item, status: 'accepted', acceptedAt: at, acceptedBy: actor }
+      : item),
+    updatedAt: at,
+  })
+  return refreshProjectPlan(store, projectId) ?? next
+}
+
+/** Find the stage containing one task. */
+export function stageForTask(plan: ProjectExecutionPlan, taskId: string): ProjectPlanStage | undefined {
+  return plan.stages.find(stage => stage.taskIds.includes(taskId))
+}
+
+/** Explain why a task may not be assigned yet, if it is gated. */
+export function taskAssignmentBlocker(store: EnterpriseStore, projectId: string, taskId: string): string | undefined {
+  const plan = store.getProjectPlan(projectId)
+  if (plan === undefined) return undefined
+  if (plan.status !== 'approved') return '项目执行计划还没有被用户确认，不能派发任务。'
+  const stage = stageForTask(plan, taskId)
+  if (stage !== undefined && stage.status !== 'ready' && stage.status !== 'running') {
+    return `阶段「${stage.title}」尚未放行（当前 ${stage.status}）。请先完成并验收上一阶段。`
+  }
+  return undefined
+}

@@ -11,6 +11,7 @@ import {
   BusinessFlowUpdateSchema,
   CalendarEventCreateSchema,
   CalendarEventPatchSchema,
+  ProjectPlanPatchSchema,
   BotPatchSchema,
   MemoryCreateSchema,
   ProjectCreateSchema,
@@ -44,6 +45,7 @@ import type { TriggerService } from './services/triggers.ts'
 import type { DelegationsService } from './services/delegations.ts'
 import type { CalendarService } from './services/calendar.ts'
 import { BOT_IMPORT_TEMPLATE, BotImportError, importBotMarkdown, parseBotMarkdown } from './services/bot-import.ts'
+import { acceptProjectStage, approveProjectPlan, refreshProjectPlan } from './services/project-plan.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
@@ -893,6 +895,45 @@ async function route(
     }
     if (segments.length >= 3 && segments[2]) {
       const project = findProject(deps, segments[2])
+
+      if (segments.length === 4 && segments[3] === 'plan' && method === 'GET') {
+        const plan = refreshProjectPlan(deps.store, project.id)
+        sendJson(res, 200, plan ?? null)
+        return
+      }
+      if (segments.length === 4 && segments[3] === 'plan' && method === 'PATCH') {
+        const body = parse(ProjectPlanPatchSchema, await readBody(req)) as Record<string, unknown>
+        const current = deps.store.getProjectPlan(project.id)
+        if (current === undefined) throw new HttpError(404, 'PLAN_NOT_FOUND', 'Project plan not found')
+        const patch = body as { baseline?: Record<string, unknown>; stages?: Array<Record<string, unknown>> }
+        const next = deps.store.setProjectPlan({
+          ...current,
+          baseline: patch.baseline === undefined ? current.baseline : { ...current.baseline, ...patch.baseline } as never,
+          stages: current.stages.map(stage => {
+            const update = patch.stages?.find(item => item.id === stage.id)
+            return update === undefined ? stage : {
+              ...stage,
+              ...(update.acceptanceDate === undefined ? {} : { acceptanceDate: String(update.acceptanceDate) }),
+              ...(update.earliestStartDate === undefined ? {} : { earliestStartDate: String(update.earliestStartDate) }),
+              ...(update.holdUntil === undefined ? {} : { holdUntil: String(update.holdUntil) }),
+              ...(update.acceptanceBy === undefined ? {} : { acceptanceBy: update.acceptanceBy as 'user' | 'lead' }),
+              ...(update.reportRequired === undefined ? {} : { reportRequired: Boolean(update.reportRequired) }),
+            }
+          }),
+          version: current.version + 1,
+          updatedAt: nowIso(),
+        })
+        sendJson(res, 200, refreshProjectPlan(deps.store, project.id) ?? next)
+        return
+      }
+      if (segments.length === 5 && segments[3] === 'plan' && segments[4] === 'approve' && method === 'POST') {
+        sendJson(res, 200, approveProjectPlan(deps.store, project.id))
+        return
+      }
+      if (segments.length === 7 && segments[3] === 'plan' && segments[4] === 'stages' && segments[5] && segments[6] === 'accept' && method === 'POST') {
+        sendJson(res, 200, acceptProjectStage(deps.store, project.id, segments[5]))
+        return
+      }
       if (segments.length === 3 && method === 'GET') {
         sendJson(res, 200, project)
         return

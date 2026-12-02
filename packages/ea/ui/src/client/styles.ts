@@ -1574,4 +1574,8 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-parallel-summary-counts .is-danger strong { color: #d14b4b; }
 .ea-parallel-artifacts { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 8px; font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-parallel-artifact { padding: 2px 6px; border-radius: 5px; background: var(--dsw-alias-card-fill, #fff); border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ea-delegation-timeline { margin: 8px 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+.ea-delegation-timeline-row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--dsw-alias-border-l2, #e3e6ea); color: var(--dsw-alias-label-secondary, #5b6470); }
+.ea-delegation-timeline-row small { color: var(--dsw-alias-label-tertiary, #7c8590); white-space: nowrap; }
 `

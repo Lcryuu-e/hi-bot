@@ -177,6 +177,14 @@ function DelegationPlanDrawer({ delegationId, onClose }: { delegationId: string 
   }, [delegation.data?.id, delegation.data?.updatedAt])
   const [error, setError] = useState<string | undefined>()
   const data = plan.data
+  const timeline = [
+    ...(delegation.data === undefined || delegation.data === null ? [] : [{ at: delegation.data.createdAt, label: '已派出' }]),
+    ...(data === undefined || data === null ? [] : [{ at: data.createdAt, label: '提交任务计划' }]),
+    ...(decisions.data ?? []).filter(item => item.status === 'answered' && item.answeredAt !== undefined).map(item => ({ at: item.answeredAt!, label: '用户裁决：' + (item.selected.join('、') || item.custom || '已回答') })),
+    ...(data?.approvedAt === undefined ? [] : [{ at: data.approvedAt, label: '计划已批准' }]),
+    ...(delegation.data?.status === 'done' ? [{ at: delegation.data.updatedAt, label: '已交付' }] : []),
+  ].sort((left, right) => left.at.localeCompare(right.at))
+
   const review = (decision: 'approved' | 'rejected'): void => {
     if (delegationId === null || busy) return
     setBusy(true); setError(undefined)
@@ -236,6 +244,17 @@ function DelegationPlanDrawer({ delegationId, onClose }: { delegationId: string 
                 <div className="ea-delegation-decision" key={decision.id}>
                   <div>{decision.question}</div>
                   <small>{decision.status === 'answered' ? (decision.selected.join('、') || decision.custom || '已回答') : decision.status === 'cancelled' ? '已取消' : '待回答'}{decision.applyTo === 'none' ? '' : ' · 写回 ' + decision.applyTo}</small>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {timeline.length > 0 ? (
+            <div className="ea-delegation-timeline">
+              <strong>时间线</strong>
+              {timeline.map((item, index) => (
+                <div className="ea-delegation-timeline-row" key={index}>
+                  <span>{item.label}</span>
+                  <small>{new Date(item.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
                 </div>
               ))}
             </div>

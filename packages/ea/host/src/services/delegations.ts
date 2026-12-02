@@ -577,8 +577,14 @@ export class DelegationsService {
     if (current === undefined) return
     const texts = current.texts.map(item => item.text)
     if (texts.length === 0) return
+    const ids = new Set(current.texts.map(item => item.delegationId))
+    const active = this.store.listDelegations({ parentSessionId })
+      .filter(item => ids.has(item.id) && (item.status === 'planning' || item.status === 'running'))
+    const header = active.length === 0
+      ? '[并行任务汇总] 本轮 ' + texts.length + ' 个委派已结束。'
+      : '[并行任务汇总] ' + texts.length + ' 个委派回报，仍有 ' + active.length + ' 个进行中：' + active.map(item => item.title).join('、')
     try {
-      const delivered = this.orchestrator.deliverSessionMessage(parentSessionId, texts.join('\n\n---\n\n'), 'ea-delegation-result', {}, true)
+      const delivered = this.orchestrator.deliverSessionMessage(parentSessionId, header + '\n\n' + texts.join('\n\n---\n\n'), 'ea-delegation-result', {}, true)
       if (!delivered) this.log('batched delegation result not delivered', parentSessionId)
     } catch (error) {
       this.log('batched delegation result delivery failed', parentSessionId, error)

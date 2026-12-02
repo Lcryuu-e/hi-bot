@@ -138,6 +138,19 @@ describe('delegation service', () => {
     expect(store.getDelegation(delegationId)?.status).toBe('running')
   })
 
+  it('edits the intent only while planning', async () => {
+    const store = tempStore()
+    const { orchestrator } = recorder()
+    const service = new DelegationsService({ store, orchestrator })
+    const parentSessionId = parent(store)
+    const { delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '查资料', brief: '查 X', intent: { goal: '查 X', deliverable: '摘要', scope: '', nonGoals: [], assumptions: [], constraints: [] } })
+
+    const updated = service.updateIntent(delegationId, { scope: '只查公开资料' })
+    expect(updated.intent?.scope).toBe('只查公开资料')
+    await approvePlan(service, delegationId)
+    expect(() => service.updateIntent(delegationId, { scope: '改范围' })).toThrow('不能再改 Intent')
+  })
+
   it('delivers a completion report and notifies the parent', async () => {
     const store = tempStore()
     const { orchestrator, rec } = recorder()

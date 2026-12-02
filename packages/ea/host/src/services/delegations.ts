@@ -9,7 +9,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { DelegationPlanSchema, TaskPlanSubmitSchema, type Bot, type Delegation, type DelegationArtifact, type TaskPlanReview, type TaskPlanSubmit, type TaskReview } from '@ea/shared'
+import { DelegationPlanSchema, TaskPlanSubmitSchema, type Bot, type Delegation, type DelegationArtifact, type DelegationIntent, type TaskPlanReview, type TaskPlanSubmit, type TaskReview } from '@ea/shared'
 import type { AttentionService } from './attention.ts'
 import type { WorkspaceService } from './workspaces.ts'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
@@ -239,6 +239,30 @@ export class DelegationsService {
         this.log('async IM delivery failed', updated.id, error)
       })
     }
+    return updated
+  }
+
+  /**
+   * Edit the lightweight intent while the child is still planning.
+   * @param delegationId - delegation whose baseline is being revised.
+   * @param patch - changed intent fields.
+   * @returns the updated delegation.
+   */
+  updateIntent(delegationId: string, patch: Partial<DelegationIntent>): Delegation {
+    const delegation = this.store.getDelegation(delegationId)
+    if (delegation === undefined) throw new DelegationError('E_NOT_FOUND', '找不到该分派。')
+    if (delegation.status !== 'planning') throw new DelegationError('E_STATE', '计划已批准或已开始执行，不能再改 Intent。')
+    const current = delegation.intent ?? { goal: '', deliverable: '', scope: '', nonGoals: [], assumptions: [], constraints: [] }
+    const updated = this.store.updateDelegation(delegationId, {
+      intent: { ...current, ...patch },
+    }) ?? delegation
+    this.orchestrator.deliverSessionMessage(
+      delegation.childSessionId,
+      '[Intent 已更新] 主 Bot 更新了这次委派的需求基线，请按最新 Intent 重新核对任务计划；计划未批准前不要执行。',
+      'ea-delegation-intent',
+      { delegationId },
+      true,
+    )
     return updated
   }
 

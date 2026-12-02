@@ -32,6 +32,7 @@ import type {
   Attention,
   CalendarEvent,
   Delegation,
+  DelegationIntent,
   DelegationPlan,
   ResultEnvelope,
   ImBinding,
@@ -457,6 +458,8 @@ export const delegationsApi = {
   plan: (id: string) => get<DelegationPlan | null>(`/api/delegations/${enc(id)}/plan`),
   planReview: (id: string, input: { decision: 'approved' | 'rejected'; feedback?: string }) =>
     post<DelegationPlan>(`/api/delegations/${enc(id)}/plan-review`, input),
+  updateIntent: (id: string, input: Partial<DelegationIntent>) =>
+    patch<Delegation>(`/api/delegations/${enc(id)}/intent`, input),
 }
 
 /** Preview returned before importing a GitHub skill directory. */

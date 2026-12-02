@@ -1556,4 +1556,8 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-delegation-plan-head { display: flex; justify-content: flex-end; }
 .ea-delegation-plan-understanding { margin: 0; font-size: 12px; line-height: 1.55; }
 .ea-delegation-plan ol { margin: 4px 0 0 18px; padding: 0; font-size: 11.5px; color: var(--dsw-alias-label-secondary, #5b6470); }
+
+.ea-delegation-intent { margin-bottom: 10px; padding: 9px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); }
+.ea-delegation-intent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+.ea-delegation-intent-body p { margin: 5px 0 0; font-size: 11px; color: var(--dsw-alias-label-secondary, #5b6470); }
 `

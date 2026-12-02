@@ -9,6 +9,7 @@ import {
   EA_TOOL_NAMES,
   ProjectMessageSchema,
   TaskPriority,
+  DelegationIntentSchema,
   TaskPlanReviewSchema,
   TaskPlanSubmitSchema,
   TaskResultSchema,
@@ -1714,6 +1715,36 @@ export function registerEaTools(deps: ToolDeps): void {
       if (delegation === undefined) throw new EaToolError('E_NOT_FOUND', '找不到该分派。')
       if (delegation.parentSessionId !== scope.sessionId) throw new EaToolError('E_SCOPE', '只能审核自己会话派出的分派。')
       return ok(await deps.delegations.reviewPlan(delegation.id, { decision: String(args.decision) as 'approved' | 'rejected', feedback: args.feedback === undefined ? '' : String(args.feedback) }, scope.bot.id))
+    },
+  )
+
+  register(
+    'delegation_intent_update',
+    '主 Bot 在子 Bot 计划阶段修订个人委派的需求基线。计划批准后不可再改。',
+    obj({
+      delegationId: sv('分派 ID'),
+      goal: sv('目标，可选'),
+      deliverable: sv('交付物，可选'),
+      scope: sv('范围，可选'),
+      nonGoals: arr('不做的范围，可选'),
+      assumptions: arr('假设，可选'),
+      constraints: arr('约束，可选'),
+    }, ['delegationId']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      if (scope.bot?.kind !== 'lead') throw new EaToolError('E_ROLE', '只有主 Bot 可以修订 Intent。')
+      const delegation = store.getDelegation(String(args.delegationId))
+      if (delegation === undefined) throw new EaToolError('E_NOT_FOUND', '找不到该分派。')
+      if (delegation.parentSessionId !== scope.sessionId) throw new EaToolError('E_SCOPE', '只能修改自己会话派出的分派。')
+      const patch = DelegationIntentSchema.partial().parse({
+        ...(args.goal === undefined ? {} : { goal: String(args.goal) }),
+        ...(args.deliverable === undefined ? {} : { deliverable: String(args.deliverable) }),
+        ...(args.scope === undefined ? {} : { scope: String(args.scope) }),
+        ...(Array.isArray(args.nonGoals) ? { nonGoals: args.nonGoals.map(String) } : {}),
+        ...(Array.isArray(args.assumptions) ? { assumptions: args.assumptions.map(String) } : {}),
+        ...(Array.isArray(args.constraints) ? { constraints: args.constraints.map(String) } : {}),
+      })
+      return ok(deps.delegations.updateIntent(delegation.id, patch))
     },
   )
 

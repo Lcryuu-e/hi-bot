@@ -1,6 +1,6 @@
 /** Conversation View for live task state, not a result inbox. */
-import { useState, type ReactNode } from 'react'
-import type { Delegation, DelegationPlan, ResultEnvelope } from '@ea/shared'
+import { useEffect, useState, type ReactNode } from 'react'
+import type { Delegation, DelegationIntent, DelegationPlan, ResultEnvelope } from '@ea/shared'
 import { delegationsApi, resultsApi } from '../api.ts'
 import { invalidate, useApiData } from '../data.tsx'
 import { Badge, Drawer, EmptyState, Field, Page, PageHeader, TextArea } from '../components.ts'
@@ -130,6 +130,24 @@ function DelegationPlanDrawer({ delegationId, onClose }: { delegationId: string 
   )
   const [feedback, setFeedback] = useState('')
   const [busy, setBusy] = useState(false)
+  const [intentEdit, setIntentEdit] = useState(false)
+  const [goal, setGoal] = useState('')
+  const [deliverable, setDeliverable] = useState('')
+  const [scope, setScope] = useState('')
+  const [nonGoals, setNonGoals] = useState('')
+  const [assumptions, setAssumptions] = useState('')
+  const [constraints, setConstraints] = useState('')
+  const delegation = useApiData<Delegation | null>(
+    delegationId === null ? 'ea:delegation:none' : `ea:delegation:${delegationId}`,
+    () => (delegationId === null ? Promise.resolve(null) : delegationsApi.get(delegationId)),
+    { enabled: delegationId !== null, cacheMs: 0 },
+  )
+  useEffect(() => {
+    const intent = delegation.data?.intent
+    if (intent === undefined) return
+    setGoal(intent.goal); setDeliverable(intent.deliverable); setScope(intent.scope)
+    setNonGoals(intent.nonGoals.join('\n')); setAssumptions(intent.assumptions.join('\n')); setConstraints(intent.constraints.join('\n'))
+  }, [delegation.data?.id, delegation.data?.updatedAt])
   const [error, setError] = useState<string | undefined>()
   const data = plan.data
   const review = (decision: 'approved' | 'rejected'): void => {
@@ -146,6 +164,39 @@ function DelegationPlanDrawer({ delegationId, onClose }: { delegationId: string 
     <Drawer open={delegationId !== null} title="任务计划审核" subtitle="子 Bot 未获批准前不会进入执行" onClose={onClose} width={560}>
       {data === null ? <p className="ea-muted">子 Bot 还没有提交任务计划。</p> : data === undefined ? <p className="ea-muted">加载任务计划…</p> : (
         <div className="ea-delegation-plan">
+          <div className="ea-delegation-intent">
+            <div className="ea-delegation-intent-head"><strong>Delegation Intent</strong>{delegation.data?.status === 'planning' ? <button type="button" className="ea-btn ea-btn-sm" onClick={() => setIntentEdit(!intentEdit)}>{intentEdit ? '取消' : '编辑'}</button> : null}</div>
+            {intentEdit ? (
+              <div className="ea-plan-form">
+                <label>目标<TextArea value={goal} onChange={setGoal} rows={2} /></label>
+                <label>交付物<TextArea value={deliverable} onChange={setDeliverable} rows={2} /></label>
+                <label>范围<TextArea value={scope} onChange={setScope} rows={2} /></label>
+                <label>不做（每行一项）<TextArea value={nonGoals} onChange={setNonGoals} rows={2} /></label>
+                <label>假设（每行一项）<TextArea value={assumptions} onChange={setAssumptions} rows={2} /></label>
+                <label>约束（每行一项）<TextArea value={constraints} onChange={setConstraints} rows={2} /></label>
+                <button type="button" className="ea-btn ea-btn-primary ea-btn-sm" disabled={busy} onClick={() => {
+                  if (delegationId === null) return
+                  setBusy(true)
+                  void delegationsApi.updateIntent(delegationId, {
+                    goal, deliverable, scope,
+                    nonGoals: nonGoals.split('\n').map(item => item.trim()).filter(Boolean),
+                    assumptions: assumptions.split('\n').map(item => item.trim()).filter(Boolean),
+                    constraints: constraints.split('\n').map(item => item.trim()).filter(Boolean),
+                  }).then(() => { invalidate(`ea:delegation:${delegationId}`); setIntentEdit(false) })
+                    .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+                    .finally(() => setBusy(false))
+                }}>保存 Intent</button>
+              </div>
+            ) : (
+              <div className="ea-delegation-intent-body">
+                <p><strong>目标：</strong>{delegation.data?.intent?.goal || '未填写'}</p>
+                <p><strong>交付：</strong>{delegation.data?.intent?.deliverable || '未填写'}</p>
+                <p><strong>范围：</strong>{delegation.data?.intent?.scope || '未填写'}</p>
+                {delegation.data?.intent?.nonGoals.length ? <p><strong>不做：</strong>{delegation.data.intent.nonGoals.join('；')}</p> : null}
+                {delegation.data?.intent?.constraints.length ? <p><strong>约束：</strong>{delegation.data.intent.constraints.join('；')}</p> : null}
+              </div>
+            )}
+          </div>
           <div className="ea-delegation-plan-head"><Badge tone={data.status === 'approved' ? 'ok' : data.status === 'pending' ? 'warn' : 'muted'}>{data.status === 'pending' ? '待审核' : data.status === 'approved' ? '已批准' : data.status === 'rejected' ? '已退回' : data.status}</Badge></div>
           <p className="ea-delegation-plan-understanding">{data.understanding}</p>
           {data.steps.length > 0 ? <div><strong>步骤</strong><ol>{data.steps.map((step, index) => <li key={index}>{step}</li>)}</ol></div> : null}

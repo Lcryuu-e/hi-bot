@@ -18,6 +18,7 @@ import {
   ProjectPatchSchema,
   TaskCreateSchema,
   TaskInterruptSchema,
+  DelegationIntentSchema,
   TaskPatchSchema,
   TaskPlanReviewSchema,
   TaskReviseSchema,
@@ -762,6 +763,12 @@ async function route(
       const item = deps.delegations.list({ delegationId: segments[2] })[0]
       if (item === undefined) throw new HttpError(404, 'DELEGATION_NOT_FOUND', 'Delegation not found')
       sendJson(res, 200, { ...item, botName: deps.store.getBot(item.botId)?.name ?? item.botId })
+      return
+    }
+    if (segments.length === 4 && segments[3] === 'intent' && method === 'PATCH') {
+      const patch = DelegationIntentSchema.partial().parse(await readBody(req))
+      const updated = deps.delegations.updateIntent(segments[2]!, patch)
+      sendJson(res, 200, { ...updated, botName: deps.store.getBot(updated.botId)?.name ?? updated.botId })
       return
     }
     if (segments.length === 4 && segments[3] === 'plan' && method === 'GET') {

@@ -1756,6 +1756,7 @@ export function registerEaTools(deps: ToolDeps): void {
       delegationId: sv('分派 ID'),
       question: sv('需要用户决定的一个问题'),
       context: sv('问题上下文，简述冲突和影响'),
+      applyTo: sv('用户答案写回字段：none / intent.goal / intent.deliverable / intent.scope / intent.nonGoals / intent.assumptions / intent.constraints'),
       options: {
         type: 'array',
         description: '2–4 个选项，带影响说明',
@@ -1785,8 +1786,10 @@ export function registerEaTools(deps: ToolDeps): void {
       if (waterfall === undefined) throw new EaToolError('E_NO_QUESTIONS', 'user-questions answerer is unavailable.')
       const at = nowIso()
       const id = makeId('ddecision')
+      const applyTo = (args.applyTo === undefined ? 'none' : String(args.applyTo)) as
+        'none' | 'intent.goal' | 'intent.deliverable' | 'intent.scope' | 'intent.nonGoals' | 'intent.assumptions' | 'intent.constraints'
       const base = {
-        id, delegationId: delegation.id, question: String(args.question), context: detail, options, status: 'pending' as const,
+        id, delegationId: delegation.id, question: String(args.question), context: detail, options, applyTo, status: 'pending' as const,
         selected: [], createdAt: at, updatedAt: at,
       }
       store.setDelegationDecision(DelegationDecisionSchema.parse(base))
@@ -1816,7 +1819,21 @@ export function registerEaTools(deps: ToolDeps): void {
         answeredAt: nowIso(),
         updatedAt: nowIso(),
       }))
-      return ok(decision)
+      let applied: { field: string; value: string } | undefined
+      let applyError: string | undefined
+      const value = item?.selected.length === 1 ? item.selected[0] : item?.custom
+      if (applyTo !== 'none' && value !== undefined && value !== '') {
+        const patch: Record<string, unknown> = applyTo.endsWith('nonGoals') || applyTo.endsWith('assumptions') || applyTo.endsWith('constraints')
+          ? { [applyTo.slice('intent.'.length)]: [value] }
+          : { [applyTo.slice('intent.'.length)]: value }
+        try {
+          deps.delegations.updateIntent(delegation.id, patch as never)
+          applied = { field: applyTo, value }
+        } catch (error) {
+          applyError = error instanceof Error ? error.message : String(error)
+        }
+      }
+      return ok({ ...decision, ...(applied === undefined ? {} : { applied }), ...(applyError === undefined ? {} : { applyError }) })
     },
   )
 

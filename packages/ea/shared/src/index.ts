@@ -1688,6 +1688,7 @@ export const DelegationDecisionSchema = z.object({
   question: z.string().min(1),
   context: z.string().default(''),
   options: z.array(z.object({ label: z.string(), description: z.string().optional() })).default([]),
+  applyTo: z.enum(['none', 'intent.goal', 'intent.deliverable', 'intent.scope', 'intent.nonGoals', 'intent.assumptions', 'intent.constraints']).default('none'),
   status: z.enum(['pending', 'answered', 'cancelled']).default('pending'),
   selected: z.array(z.string()).default([]),
   custom: z.string().optional(),

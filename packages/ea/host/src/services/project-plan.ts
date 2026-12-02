@@ -15,6 +15,7 @@ import {
   type Task,
 } from '@ea/shared'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
+import { writeProjectPlanDocument } from './project-plan-document.ts'
 
 function stageStatus(plan: ProjectExecutionPlan, stage: ProjectPlanStage, tasks: readonly Task[]): ProjectPlanStage['status'] {
   if (stage.acceptedAt !== undefined) return 'accepted'
@@ -116,6 +117,8 @@ export function approveProjectPlan(store: EnterpriseStore, projectId: string): P
     updatedAt: at,
     approvedBy: 'user',
   })
+  const project = store.getProject(projectId)
+  if (project !== undefined) writeProjectPlanDocument(project, approved, store.listTasks(projectId))
   return refreshProjectPlan(store, projectId) ?? approved
 }
 
@@ -137,6 +140,8 @@ export function acceptProjectStage(store: EnterpriseStore, projectId: string, st
       : item),
     updatedAt: at,
   })
+  const project = store.getProject(projectId)
+  if (project !== undefined) writeProjectPlanDocument(project, next, tasks)
   return refreshProjectPlan(store, projectId) ?? next
 }
 

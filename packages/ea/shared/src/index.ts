@@ -1219,6 +1219,7 @@ export const LEAD_DENIED_TOOLS = [
 export const LEAD_ROUTER_TOOLS = [
   'project_propose',
   'project_create',
+  'project_start_plan',
   'project_list',
   'project_get',
   'project_update',
@@ -1232,6 +1233,7 @@ export const LEAD_ROUTER_TOOLS = [
   'calendar_answer_node',
   'calendar_confirm_node',
   'plan_get',
+  'plan_document',
   'plan_set_stage_date',
   'plan_accept_stage',
   'task_create',
@@ -1427,6 +1429,7 @@ export type OntologyInstanceImportResult = z.infer<typeof OntologyInstanceImport
 
 /** Public tool names owned by @ea/host. Keep in sync with the host registry. */
 export const EA_TOOL_NAMES = [
+  'project_start_plan',
   'flow_list',
   'calendar_list',
   'calendar_create',
@@ -1437,6 +1440,7 @@ export const EA_TOOL_NAMES = [
   'calendar_answer_node',
   'calendar_confirm_node',
   'plan_get',
+  'plan_document',
   'plan_set_stage_date',
   'plan_accept_stage',
   'project_propose',

@@ -58,4 +58,12 @@ export const projectStyles = String.raw`
 .ea-plan-task { display: flex; justify-content: space-between; gap: 10px; padding: 5px 8px; border-radius: 7px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); font-size: 11px; }
 .ea-plan-task small { color: var(--dsw-alias-label-tertiary, #7c8590); white-space: nowrap; }
 .ea-plan-accept { margin-top: 10px; }
+
+.ea-plan-form { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.ea-plan-form label, .ea-plan-date-form label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-plan-form textarea, .ea-plan-form input, .ea-plan-date-form input, .ea-plan-date-form select { width: 100%; box-sizing: border-box; border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); border-radius: 7px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); color: var(--dsw-alias-label-primary, #20242a); padding: 6px 8px; font: inherit; font-size: 11.5px; }
+.ea-plan-form textarea { resize: vertical; }
+.ea-plan-date-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 9px; }
+.ea-plan-date-form .ea-plan-check { flex-direction: row; align-items: center; gap: 5px; align-self: end; padding-bottom: 5px; }
+.ea-plan-date-form .ea-plan-check input { width: auto; }
 `

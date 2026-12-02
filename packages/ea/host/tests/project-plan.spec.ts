@@ -1,10 +1,11 @@
 /** Flow plans gate task assignment and release stages only after acceptance. */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BusinessFlowSchema, ProjectSchema, TaskSchema } from '@ea/shared'
 import { acceptProjectStage, approveProjectPlan, buildFlowPlan, refreshProjectPlan, taskAssignmentBlocker } from '../src/services/project-plan.ts'
+import { projectPlanPath, writeProjectPlanDocument } from '../src/services/project-plan-document.ts'
 import { createStore } from '../src/store.ts'
 
 const roots: string[] = []
@@ -46,6 +47,17 @@ describe('project execution plan', () => {
     expect(taskAssignmentBlocker(store, project.id, first.id)).toContain('没有')
     approveProjectPlan(store, project.id)
     expect(taskAssignmentBlocker(store, project.id, first.id)).toBeUndefined()
+  })
+
+  it('writes a durable Markdown plan into the project workspace', () => {
+    const { store, project, plan, first } = setup()
+    approveProjectPlan(store, project.id)
+    const path = writeProjectPlanDocument(project, plan, [first])
+    expect(path).toBe(projectPlanPath(project))
+    const document = readFileSync(path, 'utf8')
+    expect(document).toContain('## 需求基线')
+    expect(document).toContain('PRD')
+    expect(document).toContain('原型')
   })
 
   it('requires stage acceptance before the next stage', () => {

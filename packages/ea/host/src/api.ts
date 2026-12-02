@@ -3,7 +3,7 @@
  * the loopback listener; remote auth is a later milestone.
  */
 import { readFileSync, statSync } from 'node:fs'
-import { basename, extname, isAbsolute, resolve } from 'node:path'
+import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import {
   ApprovalDecisionSchema,
   BotCreateSchema,
@@ -46,6 +46,7 @@ import type { DelegationsService } from './services/delegations.ts'
 import type { CalendarService } from './services/calendar.ts'
 import { BOT_IMPORT_TEMPLATE, BotImportError, importBotMarkdown, parseBotMarkdown } from './services/bot-import.ts'
 import { acceptProjectStage, approveProjectPlan, refreshProjectPlan } from './services/project-plan.ts'
+import { writeProjectPlanDocument } from './services/project-plan-document.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
@@ -896,6 +897,16 @@ async function route(
     if (segments.length >= 3 && segments[2]) {
       const project = findProject(deps, segments[2])
 
+      if (segments.length === 5 && segments[3] === 'plan' && segments[4] === 'document' && method === 'GET') {
+        const plan = refreshProjectPlan(deps.store, project.id)
+        if (plan === undefined) throw new HttpError(404, 'PLAN_NOT_FOUND', 'Project plan not found')
+        writeProjectPlanDocument(project, plan, deps.store.listTasks(project.id))
+        res.statusCode = 200
+        res.setHeader('content-type', 'text/markdown; charset=utf-8')
+        res.setHeader('cache-control', 'no-store')
+        res.end(readFileSync(join(project.workspacePath, 'PLAN.md'), 'utf8'))
+        return
+      }
       if (segments.length === 4 && segments[3] === 'plan' && method === 'GET') {
         const plan = refreshProjectPlan(deps.store, project.id)
         sendJson(res, 200, plan ?? null)
@@ -923,7 +934,9 @@ async function route(
           version: current.version + 1,
           updatedAt: nowIso(),
         })
-        sendJson(res, 200, refreshProjectPlan(deps.store, project.id) ?? next)
+        const refreshed = refreshProjectPlan(deps.store, project.id) ?? next
+        writeProjectPlanDocument(project, refreshed, deps.store.listTasks(project.id))
+        sendJson(res, 200, refreshed)
         return
       }
       if (segments.length === 5 && segments[3] === 'plan' && segments[4] === 'approve' && method === 'POST') {

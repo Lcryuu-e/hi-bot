@@ -30,6 +30,7 @@ import type { TaskService } from './services/tasks.ts'
 import type { DelegationsService } from './services/delegations.ts'
 import type { CalendarService } from './services/calendar.ts'
 import { acceptProjectStage, refreshProjectPlan } from './services/project-plan.ts'
+import { projectPlanPath, writeProjectPlanDocument } from './services/project-plan-document.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import { ProjectProposalError, type ProjectProposalService } from './services/project-proposals.ts'
@@ -387,6 +388,18 @@ export function registerEaTools(deps: ToolDeps): void {
     },
   )
 
+  register(
+    'project_start_plan',
+    '用户已经描述具体需求后，按项目已配置的业务流生成任务和执行计划草稿。项目刚创建时不要调用；用户未说需求前不要调用。',
+    obj({ ...projectArgs }),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      requireLead(scope, project)
+      return ok(await deps.projects.startPlan(project))
+    },
+  )
+
   register('project_list', '列出当前企业工作台的全部项目。', obj({}), async (_args, exec) => {
     const scope = resolveScope(exec, _args)
     if (scope.link?.kind === 'personal' && scope.bot?.kind === 'worker') {
@@ -451,6 +464,21 @@ export function registerEaTools(deps: ToolDeps): void {
   )
 
   register(
+    'plan_document',
+    '读取项目执行计划的 Markdown 文档全文；上下文压缩或需要核对日期/验收标准时调用。',
+    obj({ ...projectArgs }),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      const plan = refreshProjectPlan(store, project.id)
+      if (plan === undefined) throw new EaToolError('E_PLAN_NOT_FOUND', '项目还没有执行计划。')
+      const path = projectPlanPath(project)
+      if (!existsSync(path)) writeProjectPlanDocument(project, plan, store.listTasks(project.id))
+      return ok({ path, content: readFileSync(path, 'utf8') })
+    },
+  )
+
+  register(
     'plan_set_stage_date',
     '设置项目计划的阶段验收日期、最早启动日期或等待截止日；不会自动放行阶段。',
     obj({
@@ -479,7 +507,9 @@ export function registerEaTools(deps: ToolDeps): void {
           ...(args.holdUntil === undefined ? {} : { holdUntil: String(args.holdUntil) }),
         }),
       })
-      return ok(refreshProjectPlan(store, project.id) ?? next)
+      const refreshed = refreshProjectPlan(store, project.id) ?? next
+      writeProjectPlanDocument(project, refreshed, store.listTasks(project.id))
+      return ok(refreshed)
     },
   )
 

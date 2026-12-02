@@ -3,9 +3,9 @@ import { join } from 'node:path'
 import {
   ProjectSchema,
   type Bot,
-  type BusinessFlow,
   type Project,
   type ProjectCreate,
+  type ProjectExecutionPlan,
   type ProjectFlowSnapshot,
   type ProjectPatch,
 } from '@ea/shared'
@@ -17,6 +17,7 @@ import type { AuditService, ProjectMemoryService } from './memory.ts'
 import type { DefaultsService } from './defaults.ts'
 import type { WorkspaceService } from './workspaces.ts'
 import { buildFlowPlan, refreshProjectPlan } from './project-plan.ts'
+import { writeProjectPlanDocument } from './project-plan-document.ts'
 
 export interface ProjectServiceOptions {
   ctx: CordisContextLike
@@ -147,7 +148,21 @@ export class ProjectService {
       })
     }
 
-    if (flow !== undefined) await this.applyFlow(this.store.getProject(project.id) ?? project, flow)
+    const waitingText = flow === undefined
+      ? '项目已创建。请先在项目对话中描述具体需求；主 Bot 收到需求后再拆解任务和生成执行计划。'
+      : '业务流「' + flow.name + '」已记录，但尚未启动。请先在项目对话中描述具体需求；主 Bot 收到需求后再生成执行计划和任务。'
+    {
+      const at = nowIso()
+      this.store.appendMessage({
+        id: makeId('msg'),
+        projectId: project.id,
+        authorType: 'system',
+        content: waitingText,
+        createdAt: at,
+        updatedAt: at,
+      })
+    }
+    await this.orchestrator.notifyLead(project, waitingText + ' 不要自动拆解或派任务，等用户先描述需求。', { wake: false, source: 'ea-project' })
 
     this.audit.append({
       actorType: actor === 'user' ? 'user' : 'bot',
@@ -161,51 +176,39 @@ export class ProjectService {
   }
 
   /**
-   * Turn a flow into tasks and let the lead Bot drive the first step.
-   * @param project - already-created project.
-   * @param flow - flow selected at creation.
+   * Start the selected business flow only after the user has described the
+   * requirement. The lead Bot calls this explicitly; project creation alone
+   * never instantiates tasks or wakes the Bot.
+   * @param project - project whose configured flow should be started.
+   * @returns the pending execution plan.
    */
-  private async applyFlow(project: Project, flow: BusinessFlow): Promise<void> {
-    const tasks = this.getTasks?.()
-    if (tasks === undefined) {
-      this.log('flow skipped: task service is unavailable', project.id)
-      return
-    }
-    try {
-      const created = tasks.instantiateFlow(project, flow)
-      buildFlowPlan(this.store, project, flow, created)
-      refreshProjectPlan(this.store, project.id)
-      const workCount = created.filter(task => task.kind !== 'gate').length
-      const now = nowIso()
-      this.store.appendMessage({
-        id: makeId('msg'),
-        projectId: project.id,
-        authorType: 'system',
-        content: [
-          `项目已套用业务流「${flow.name}」（${workCount} 个节点任务 + 终态 Gate）：`,
-          ...flow.graph.nodes.map((node, index) => `- ${index + 1}. ${node.title}${node.outputs.length > 0 ? `（文档：${node.outputs.map(item => item.title).join('、')}）` : ''}`),
-        ].join('\n'),
-        createdAt: now,
-        updatedAt: now,
-      })
-      await this.orchestrator.wakeLeadWithInstruction(project, [
-        `项目已按业务流「${flow.name}」创建，共 ${workCount} 个节点，并生成终态 Gate。`,
-        '项目已生成执行计划草稿。必须先请用户在项目「执行计划」中确认计划，确认前不要 task_assign。',
-        '计划确认后再按节点顺序派活：每个节点交付前必须产出指定文档并满足验收标准；缺文档或标准不满足就退回返工。执行者由你根据 Bot 能力选择。',
-        ...flow.graph.nodes.map((node, index) => `${index + 1}. ${node.title}${node.outputs.length > 0 ? ` — 必须交付：${node.outputs.map(item => item.title).join('、')}` : ''}`),
-      ].join('\n'))
-    } catch (error) {
-      this.log('flow instantiation failed', project.id, error)
-      const now = nowIso()
-      this.store.appendMessage({
-        id: makeId('msg'),
-        projectId: project.id,
-        authorType: 'system',
-        content: `业务流「${flow.name}」套用失败：${error instanceof Error ? error.message : String(error)}。任务可稍后手动创建。`,
-        createdAt: now,
-        updatedAt: now,
-      })
-    }
+  async startPlan(project: Project): Promise<ProjectExecutionPlan> {
+    const existing = this.store.getProjectPlan(project.id)
+    if (existing !== undefined) return existing
+    const flowId = project.flowId
+    if (flowId === undefined) throw new Error('项目没有配置业务流。')
+    const flow = this.store.getFlow(flowId)
+    if (flow === undefined) throw new Error('业务流不存在。')
+    const taskService = this.getTasks?.()
+    if (taskService === undefined) throw new Error('任务服务不可用。')
+    if (taskService.list(project).length > 0) throw new Error('项目已有任务，不能再按业务流生成计划。')
+    const created = taskService.instantiateFlow(project, flow)
+    const plan = buildFlowPlan(this.store, project, flow, created)
+    const refreshed = refreshProjectPlan(this.store, project.id) ?? plan
+    writeProjectPlanDocument(project, refreshed, created)
+    const at = nowIso()
+    this.store.appendMessage({
+      id: makeId('msg'),
+      projectId: project.id,
+      authorType: 'system',
+      content: [
+        '已根据用户需求启动业务流「' + flow.name + '」，生成执行计划草稿和 ' + created.length + ' 个任务。',
+        '请在项目「执行计划」中补齐需求基线、阶段验收日期与验收人，再请用户确认执行计划。',
+      ].join('\n'),
+      createdAt: at,
+      updatedAt: at,
+    })
+    return refreshed
   }
 
   async update(project: Project, patch: ProjectPatch): Promise<Project> {
@@ -221,12 +224,16 @@ export class ProjectService {
       })),
       edges: flow.graph.edges.map(edge => ({ from: edge.from, to: edge.to })),
     }
+    if (flow !== undefined && project.flowId !== flow.id) {
+      if (this.store.getProjectPlan(project.id) !== undefined || (this.getTasks?.()?.list(project).length ?? 0) > 0) {
+        throw new Error('项目已有执行计划或任务，不能直接更换业务流。')
+      }
+    }
     const next = this.store.updateProject(project.id, {
       ...patch,
       ...(flow === undefined ? {} : { flowId: flow.id, flow: snapshot, ontologyDomain: flow.ontologyDomain }),
     })
     if (!next) throw new Error('Project not found')
-    if (flow !== undefined && project.flowId !== flow.id) await this.applyFlow(next, flow)
     if (patch.status === 'archived' && this.workspaceService !== undefined) {
       for (const task of this.getTasks?.()?.list(next) ?? []) {
         if (task.workspacePath === undefined) continue

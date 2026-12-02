@@ -49,6 +49,7 @@ import type { CalendarService } from './services/calendar.ts'
 import { BOT_IMPORT_TEMPLATE, BotImportError, importBotMarkdown, parseBotMarkdown } from './services/bot-import.ts'
 import { acceptProjectStage, approveProjectPlan, refreshProjectPlan } from './services/project-plan.ts'
 import { writeProjectPlanDocument } from './services/project-plan-document.ts'
+import { syncPlanCalendar } from './services/project-plan-calendar.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
@@ -962,6 +963,7 @@ async function route(
         })
         const refreshed = refreshProjectPlan(deps.store, project.id) ?? next
         writeProjectPlanDocument(project, refreshed, deps.store.listTasks(project.id))
+        syncPlanCalendar(deps.store, project, refreshed)
         sendJson(res, 200, refreshed)
         return
       }

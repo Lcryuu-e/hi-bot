@@ -568,6 +568,9 @@ export const CalendarEventSchema = z.object({
   taskId: Id.optional(),
   nodeKey: z.string().min(1).max(160).optional(),
   note: z.string().max(1000).optional(),
+  planId: Id.optional(),
+  stageId: Id.optional(),
+  role: z.enum(['stage_acceptance', 'stage_start', 'review_hold']).optional(),
   createdByType: z.enum(['bot', 'user']).default('bot'),
   createdByBotId: Id.optional(),
   createdBySessionId: z.string().min(1).optional(),
@@ -590,6 +593,9 @@ export const CalendarEventCreateSchema = z.object({
   taskId: Id.optional(),
   nodeKey: z.string().min(1).max(160).optional(),
   note: z.string().max(1000).optional(),
+  planId: Id.optional(),
+  stageId: Id.optional(),
+  role: z.enum(['stage_acceptance', 'stage_start', 'review_hold']).optional(),
   idempotencyKey: z.string().min(1).max(160).optional(),
 })
 export type CalendarEventCreate = z.infer<typeof CalendarEventCreateSchema>

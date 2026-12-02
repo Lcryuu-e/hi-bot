@@ -18,6 +18,7 @@ import type { DefaultsService } from './defaults.ts'
 import type { WorkspaceService } from './workspaces.ts'
 import { buildFlowPlan, refreshProjectPlan } from './project-plan.ts'
 import { writeProjectPlanDocument } from './project-plan-document.ts'
+import { syncPlanCalendar } from './project-plan-calendar.ts'
 
 export interface ProjectServiceOptions {
   ctx: CordisContextLike
@@ -196,6 +197,7 @@ export class ProjectService {
     const plan = buildFlowPlan(this.store, project, flow, created)
     const refreshed = refreshProjectPlan(this.store, project.id) ?? plan
     writeProjectPlanDocument(project, refreshed, created)
+    syncPlanCalendar(this.store, project, refreshed)
     const at = nowIso()
     this.store.appendMessage({
       id: makeId('msg'),

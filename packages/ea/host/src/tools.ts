@@ -35,6 +35,7 @@ import type { DelegationsService } from './services/delegations.ts'
 import type { CalendarService } from './services/calendar.ts'
 import { acceptProjectStage, approveProjectPlan, refreshProjectPlan } from './services/project-plan.ts'
 import { projectPlanPath, writeProjectPlanDocument } from './services/project-plan-document.ts'
+import { syncPlanCalendar } from './services/project-plan-calendar.ts'
 import type { AttentionService } from './services/attention.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import { ProjectProposalError, type ProjectProposalService } from './services/project-proposals.ts'
@@ -564,6 +565,7 @@ export function registerEaTools(deps: ToolDeps): void {
       })
       const refreshed = refreshProjectPlan(store, project.id) ?? next
       writeProjectPlanDocument(project, refreshed, store.listTasks(project.id))
+      syncPlanCalendar(store, project, refreshed)
       return ok(refreshed)
     },
   )

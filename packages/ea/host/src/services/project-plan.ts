@@ -16,6 +16,7 @@ import {
 } from '@ea/shared'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
 import { writeProjectPlanDocument } from './project-plan-document.ts'
+import { syncPlanCalendar } from './project-plan-calendar.ts'
 
 function stageStatus(plan: ProjectExecutionPlan, stage: ProjectPlanStage, tasks: readonly Task[]): ProjectPlanStage['status'] {
   if (stage.acceptedAt !== undefined) return 'accepted'
@@ -38,7 +39,23 @@ export function refreshProjectPlan(store: EnterpriseStore, projectId: string): P
   }))
   const changed = nextStages.some((stage, index) => stage.status !== plan.stages[index]?.status)
   if (!changed) return plan
-  return store.setProjectPlan({ ...plan, stages: nextStages, updatedAt: nowIso() })
+  const saved = store.setProjectPlan({ ...plan, stages: nextStages, updatedAt: nowIso() })
+  for (const [index, stage] of saved.stages.entries()) {
+    const previous = plan.stages[index]
+    if (stage.reportRequired && stage.status === 'awaiting_acceptance' && previous?.status !== 'awaiting_acceptance') {
+      const own = stage.taskIds.map(id => tasks.find(task => task.id === id)).filter((task): task is Task => task !== undefined)
+      const lines = own.map(task => '- ' + task.title + '：' + (task.result?.summary ?? '已完成') + (task.result?.artifacts?.length ? '（产物：' + task.result.artifacts.join('、') + '）' : ''))
+      store.appendMessage({
+        id: makeId('msg'),
+        projectId,
+        authorType: 'system',
+        content: ['阶段「' + stage.title + '」已完成，等待验收。', ...lines].join('\n'),
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+      })
+    }
+  }
+  return saved
 }
 
 /** Build the initial plan from a flow and its instantiated tasks. */
@@ -119,7 +136,9 @@ export function approveProjectPlan(store: EnterpriseStore, projectId: string): P
   })
   const project = store.getProject(projectId)
   if (project !== undefined) writeProjectPlanDocument(project, approved, store.listTasks(projectId))
-  return refreshProjectPlan(store, projectId) ?? approved
+  const refreshed = refreshProjectPlan(store, projectId) ?? approved
+  if (project !== undefined) syncPlanCalendar(store, project, refreshed)
+  return refreshed
 }
 
 /** Accept one completed stage and release its dependants. */
@@ -142,7 +161,9 @@ export function acceptProjectStage(store: EnterpriseStore, projectId: string, st
   })
   const project = store.getProject(projectId)
   if (project !== undefined) writeProjectPlanDocument(project, next, tasks)
-  return refreshProjectPlan(store, projectId) ?? next
+  const refreshed = refreshProjectPlan(store, projectId) ?? next
+  if (project !== undefined) syncPlanCalendar(store, project, refreshed)
+  return refreshed
 }
 
 /** Find the stage containing one task. */

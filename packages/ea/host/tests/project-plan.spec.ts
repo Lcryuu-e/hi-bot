@@ -49,6 +49,15 @@ describe('project execution plan', () => {
     expect(taskAssignmentBlocker(store, project.id, first.id)).toBeUndefined()
   })
 
+  it('projects a dated stage into the project calendar', () => {
+    const { store, project, plan, first } = setup()
+    store.setProjectPlan({ ...plan, stages: plan.stages.map(stage => stage.id === plan.stages[0]!.id ? { ...stage, acceptanceDate: '2026-04-01' } : stage) })
+    approveProjectPlan(store, project.id)
+    const events = store.listCalendarEvents({ projectId: project.id })
+    expect(events.some(event => event.planId === plan.id && event.stageId === plan.stages[0]!.id && event.role === 'stage_acceptance' && event.date === '2026-04-01')).toBe(true)
+    expect(first.id).toBe(plan.stages[0]!.taskIds[0])
+  })
+
   it('writes a durable Markdown plan into the project workspace', () => {
     const { store, project, plan, first } = setup()
     approveProjectPlan(store, project.id)

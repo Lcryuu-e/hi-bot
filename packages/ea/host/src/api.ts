@@ -765,6 +765,10 @@ async function route(
       sendJson(res, 200, { ...item, botName: deps.store.getBot(item.botId)?.name ?? item.botId })
       return
     }
+    if (segments.length === 4 && segments[3] === 'decisions' && method === 'GET') {
+      sendJson(res, 200, { items: deps.store.listDelegationDecisions(segments[2]!) })
+      return
+    }
     if (segments.length === 4 && segments[3] === 'intent' && method === 'PATCH') {
       const patch = DelegationIntentSchema.partial().parse(await readBody(req))
       const updated = deps.delegations.updateIntent(segments[2]!, patch)

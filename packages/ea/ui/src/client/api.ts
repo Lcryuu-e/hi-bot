@@ -32,6 +32,7 @@ import type {
   Attention,
   CalendarEvent,
   Delegation,
+  DelegationDecision,
   DelegationIntent,
   DelegationPlan,
   ResultEnvelope,
@@ -460,6 +461,8 @@ export const delegationsApi = {
     post<DelegationPlan>(`/api/delegations/${enc(id)}/plan-review`, input),
   updateIntent: (id: string, input: Partial<DelegationIntent>) =>
     patch<Delegation>(`/api/delegations/${enc(id)}/intent`, input),
+  decisions: async (id: string) =>
+    normalizeList(await get<{ items: DelegationDecision[] }>(`/api/delegations/${enc(id)}/decisions`)),
 }
 
 /** Preview returned before importing a GitHub skill directory. */

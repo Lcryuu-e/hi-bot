@@ -1,6 +1,6 @@
 /** Conversation View for live task state, not a result inbox. */
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Delegation, DelegationIntent, DelegationPlan, ResultEnvelope } from '@ea/shared'
+import type { Delegation, DelegationDecision, DelegationIntent, DelegationPlan, ResultEnvelope } from '@ea/shared'
 import { delegationsApi, resultsApi } from '../api.ts'
 import { invalidate, useApiData } from '../data.tsx'
 import { Badge, Drawer, EmptyState, Field, Page, PageHeader, TextArea } from '../components.ts'
@@ -142,6 +142,11 @@ function DelegationPlanDrawer({ delegationId, onClose }: { delegationId: string 
     () => (delegationId === null ? Promise.resolve(null) : delegationsApi.get(delegationId)),
     { enabled: delegationId !== null, cacheMs: 0 },
   )
+  const decisions = useApiData<DelegationDecision[]>(
+    delegationId === null ? 'ea:delegation-decisions:none' : `ea:delegation-decisions:${delegationId}`,
+    () => (delegationId === null ? Promise.resolve([]) : delegationsApi.decisions(delegationId)),
+    { enabled: delegationId !== null, cacheMs: 0 },
+  )
   useEffect(() => {
     const intent = delegation.data?.intent
     if (intent === undefined) return
@@ -202,6 +207,17 @@ function DelegationPlanDrawer({ delegationId, onClose }: { delegationId: string 
           {data.steps.length > 0 ? <div><strong>步骤</strong><ol>{data.steps.map((step, index) => <li key={index}>{step}</li>)}</ol></div> : null}
           {data.driftFlags.length > 0 ? <div className="ea-task-plan-drift"><strong>需求偏移</strong>{data.driftFlags.map((item, index) => <p key={index}>{item}</p>)}</div> : null}
           {data.questions.length > 0 ? <div className="ea-task-plan-drift"><strong>待澄清</strong>{data.questions.map((item, index) => <p key={index}>{item}</p>)}</div> : null}
+          {(decisions.data ?? []).length > 0 ? (
+            <div className="ea-delegation-decisions">
+              <strong>决策记录</strong>
+              {decisions.data!.map(decision => (
+                <div className="ea-delegation-decision" key={decision.id}>
+                  <div>{decision.question}</div>
+                  <small>{decision.status === 'answered' ? (decision.selected.join('、') || decision.custom || '已回答') : decision.status === 'cancelled' ? '已取消' : '待回答'}{decision.applyTo === 'none' ? '' : ' · 写回 ' + decision.applyTo}</small>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {error === undefined ? null : <p className="ea-error">{error}</p>}
           {data.status === 'pending' ? (
             <>

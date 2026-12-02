@@ -1353,6 +1353,13 @@ export class EnterpriseStore {
     return parsed
   }
 
+  listDelegationDecisions(delegationId: string): DelegationDecision[] {
+    this.init()
+    return [...this.delegationDecisions.values()]
+      .filter(item => item.delegationId === delegationId)
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+  }
+
   /* ------------------------------------------------------------------ */
   /* task events                                                         */
   /* ------------------------------------------------------------------ */

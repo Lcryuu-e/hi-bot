@@ -1560,4 +1560,8 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-delegation-intent { margin-bottom: 10px; padding: 9px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); }
 .ea-delegation-intent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
 .ea-delegation-intent-body p { margin: 5px 0 0; font-size: 11px; color: var(--dsw-alias-label-secondary, #5b6470); }
+
+.ea-delegation-decisions { margin: 8px 0; display: flex; flex-direction: column; gap: 5px; font-size: 11px; }
+.ea-delegation-decision { padding: 6px 8px; border-radius: 7px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); color: var(--dsw-alias-label-secondary, #5b6470); }
+.ea-delegation-decision small { display: block; margin-top: 3px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 `

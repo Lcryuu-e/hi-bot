@@ -266,6 +266,31 @@ export class DelegationsService {
     return updated
   }
 
+  /**
+   * Merge delegation, plan and decision milestones for one parent Session.
+   * @param parentSessionId - parent conversation whose delegations are shown.
+   * @returns entries sorted oldest first.
+   */
+  timeline(parentSessionId: string): Array<{ at: string; delegationId: string; title: string; kind: string; label: string }> {
+    const entries: Array<{ at: string; delegationId: string; title: string; kind: string; label: string }> = []
+    for (const delegation of this.store.listDelegations({ parentSessionId })) {
+      entries.push({ at: delegation.createdAt, delegationId: delegation.id, title: delegation.title, kind: 'dispatch', label: '已派出' })
+      const plan = this.store.getDelegationPlan(delegation.id)
+      if (plan !== undefined) {
+        entries.push({ at: plan.createdAt, delegationId: delegation.id, title: delegation.title, kind: 'plan', label: '提交任务计划' })
+        if (plan.approvedAt !== undefined) entries.push({ at: plan.approvedAt, delegationId: delegation.id, title: delegation.title, kind: 'approved', label: '计划已批准' })
+      }
+      for (const decision of this.store.listDelegationDecisions(delegation.id)) {
+        if (decision.status !== 'answered' || decision.answeredAt === undefined) continue
+        entries.push({ at: decision.answeredAt, delegationId: delegation.id, title: delegation.title, kind: 'decision', label: '用户裁决：' + (decision.selected.join('、') || decision.custom || '已回答') })
+      }
+      if (delegation.status === 'done') entries.push({ at: delegation.updatedAt, delegationId: delegation.id, title: delegation.title, kind: 'done', label: '已交付' })
+      if (delegation.status === 'review') entries.push({ at: delegation.updatedAt, delegationId: delegation.id, title: delegation.title, kind: 'review', label: '待验收' })
+      if (delegation.status === 'failed') entries.push({ at: delegation.updatedAt, delegationId: delegation.id, title: delegation.title, kind: 'failed', label: '失败' })
+    }
+    return entries.sort((left, right) => left.at.localeCompare(right.at))
+  }
+
   /** Latest plan for a delegation, if the child has submitted one. */
   plan(delegationId: string) {
     return this.store.getDelegationPlan(delegationId)

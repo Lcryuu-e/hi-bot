@@ -759,6 +759,11 @@ async function route(
       })
       return
     }
+    if (segments.length === 3 && segments[2] === 'timeline' && method === 'GET') {
+      const parentSessionId = query.get('parentSessionId') ?? ''
+      sendJson(res, 200, { items: deps.delegations.timeline(parentSessionId) })
+      return
+    }
     if (segments.length === 3 && method === 'GET') {
       const item = deps.delegations.list({ delegationId: segments[2] })[0]
       if (item === undefined) throw new HttpError(404, 'DELEGATION_NOT_FOUND', 'Delegation not found')

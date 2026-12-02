@@ -463,6 +463,8 @@ export const delegationsApi = {
     patch<Delegation>(`/api/delegations/${enc(id)}/intent`, input),
   decisions: async (id: string) =>
     normalizeList(await get<{ items: DelegationDecision[] }>(`/api/delegations/${enc(id)}/decisions`)),
+  timeline: async (parentSessionId: string) =>
+    normalizeList(await get<{ items: Array<{ at: string; delegationId: string; title: string; kind: string; label: string }> }>('/api/delegations/timeline', { query: { parentSessionId } })),
 }
 
 /** Preview returned before importing a GitHub skill directory. */

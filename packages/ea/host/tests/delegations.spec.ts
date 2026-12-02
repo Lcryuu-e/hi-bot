@@ -151,6 +151,19 @@ describe('delegation service', () => {
     expect(() => service.updateIntent(delegationId, { scope: '改范围' })).toThrow('不能再改 Intent')
   })
 
+  it('merges dispatch and plan milestones into a timeline', async () => {
+    const store = tempStore()
+    const { orchestrator } = recorder()
+    const service = new DelegationsService({ store, orchestrator })
+    const parentSessionId = parent(store)
+    const { delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '查资料', brief: '查 X' })
+    await approvePlan(service, delegationId)
+    const entries = service.timeline(parentSessionId)
+    expect(entries.some(entry => entry.label === '已派出')).toBe(true)
+    expect(entries.some(entry => entry.label === '提交任务计划')).toBe(true)
+    expect(entries.some(entry => entry.label === '计划已批准')).toBe(true)
+  })
+
   it('delivers a completion report and notifies the parent', async () => {
     const store = tempStore()
     const { orchestrator, rec } = recorder()

@@ -55,6 +55,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
   const [reviewId, setReviewId] = useState<string | null>(null)
   const results = useApiData<ResultEnvelope[]>('ea:task-view', () => resultsApi.list(), { cacheMs: 2_000, pollMs: 5_000 })
   const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list({ parentSessionId: mainSessionId }), { cacheMs: 2_000, pollMs: 3_000 })
+  const timeline = useApiData<Array<{ at: string; delegationId: string; title: string; kind: string; label: string }>>('ea:delegation-timeline', () => delegationsApi.timeline(mainSessionId), { cacheMs: 1_000, pollMs: 5_000 })
   const liveRows = live.data ?? []
   const parallel = {
     planning: liveRows.filter(item => item.status === 'planning').length,
@@ -106,6 +107,17 @@ export function TaskView({ mainSessionId, onOpenChild }: {
             {parallel.failed > 0 ? <button type="button" className="is-danger" onClick={() => setFilter('failed')}>失败 <strong>{parallel.failed}</strong></button> : null}
           </div>
           {artifacts.length > 0 ? <div className="ea-parallel-artifacts"><span>产物</span>{artifacts.map((artifact, index) => <button type="button" key={index} className="ea-parallel-artifact" title={(artifact.path ?? artifact.name) + (artifact.sizeLabel === undefined ? '' : ' · ' + artifact.sizeLabel) + ' · ' + new Date(artifact.delegation.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} onClick={() => onOpenChild(artifact.delegation.childSessionId, artifact.delegation.title + '任务会话', mainSessionId)}>{artifact.name}{artifact.sizeLabel === undefined ? '' : ' · ' + artifact.sizeLabel}</button>)}</div> : null}
+        </section>
+      ) : null}
+      {(timeline.data ?? []).length > 0 ? (
+        <section className="ea-parallel-timeline">
+          <div className="ea-parallel-summary-head"><strong>并行时间线</strong><span>最近 {Math.min(timeline.data!.length, 8)} 条</span></div>
+          {timeline.data!.slice(-8).reverse().map((entry, index) => (
+            <div className="ea-parallel-timeline-row" key={index}>
+              <span className="ea-parallel-timeline-label"><strong>{entry.title}</strong> · {entry.label}</span>
+              <small>{new Date(entry.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
+            </div>
+          ))}
         </section>
       ) : null}
       <div className="ea-task-filters" role="tablist" aria-label="任务筛选">

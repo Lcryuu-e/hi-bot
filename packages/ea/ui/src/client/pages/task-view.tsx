@@ -6,11 +6,14 @@ import { invalidate, useApiData } from '../data.tsx'
 import { Badge, Drawer, EmptyState, Field, Page, PageHeader, TextArea } from '../components.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
 
-type Filter = 'active' | 'attention' | 'done' | 'all'
+type Filter = 'active' | 'planning' | 'review' | 'attention' | 'done' | 'failed' | 'all'
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'active', label: '进行中' },
+  { id: 'planning', label: '待计划' },
+  { id: 'review', label: '待验收' },
   { id: 'attention', label: '待处理' },
+  { id: 'failed', label: '失败' },
   { id: 'done', label: '已完成' },
   { id: 'all', label: '全部' },
 ]
@@ -33,7 +36,10 @@ function statusTone(status: ResultEnvelope['status']): 'ok' | 'warn' | 'muted' |
 }
 
 function matches(item: ResultEnvelope, filter: Filter): boolean {
-  if (filter === 'active') return item.status === 'running'
+  if (filter === 'planning') return item.stage === '等待任务计划审核'
+  if (filter === 'active') return item.status === 'running' && item.stage !== '等待任务计划审核'
+  if (filter === 'review') return item.status === 'review'
+  if (filter === 'failed') return item.status === 'failed'
   if (filter === 'attention') return item.status === 'review' || item.status === 'failed'
   if (filter === 'done') return item.status === 'done'
   return true
@@ -56,7 +62,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
     done: liveRows.filter(item => item.status === 'done').length,
     failed: liveRows.filter(item => item.status === 'failed').length,
   }
-  const artifacts = liveRows.flatMap(item => item.artifacts).slice(0, 6)
+  const artifacts = liveRows.flatMap(item => item.artifacts.map(artifact => ({ ...artifact, delegation: item }))).slice(0, 6)
   const completed = new Map((results.data ?? []).map(item => [item.sourceId, item]))
   const active: ResultEnvelope[] = (live.data ?? [])
     .filter(item => item.audience !== 'internal' && (item.status === 'planning' || item.status === 'running') && !completed.has(item.id))
@@ -92,13 +98,13 @@ export function TaskView({ mainSessionId, onOpenChild }: {
         <section className="ea-parallel-summary">
           <div className="ea-parallel-summary-head"><strong>并行任务</strong><span>{liveRows.length} 个委派</span></div>
           <div className="ea-parallel-summary-counts">
-            <span>待计划 <strong>{parallel.planning}</strong></span>
-            <span>执行中 <strong>{parallel.running}</strong></span>
-            <span>待验收 <strong>{parallel.review}</strong></span>
-            <span>已完成 <strong>{parallel.done}</strong></span>
-            {parallel.failed > 0 ? <span className="is-danger">失败 <strong>{parallel.failed}</strong></span> : null}
+            <button type="button" onClick={() => setFilter('planning')}>待计划 <strong>{parallel.planning}</strong></button>
+            <button type="button" onClick={() => setFilter('active')}>执行中 <strong>{parallel.running}</strong></button>
+            <button type="button" onClick={() => setFilter('review')}>待验收 <strong>{parallel.review}</strong></button>
+            <button type="button" onClick={() => setFilter('done')}>已完成 <strong>{parallel.done}</strong></button>
+            {parallel.failed > 0 ? <button type="button" className="is-danger" onClick={() => setFilter('failed')}>失败 <strong>{parallel.failed}</strong></button> : null}
           </div>
-          {artifacts.length > 0 ? <div className="ea-parallel-artifacts"><span>产物</span>{artifacts.map((artifact, index) => <span key={index} className="ea-parallel-artifact" title={artifact.path ?? artifact.name}>{artifact.name}</span>)}</div> : null}
+          {artifacts.length > 0 ? <div className="ea-parallel-artifacts"><span>产物</span>{artifacts.map((artifact, index) => <button type="button" key={index} className="ea-parallel-artifact" title={artifact.path ?? artifact.name} onClick={() => onOpenChild(artifact.delegation.childSessionId, artifact.delegation.title + '任务会话', mainSessionId)}>{artifact.name}</button>)}</div> : null}
         </section>
       ) : null}
       <div className="ea-task-filters" role="tablist" aria-label="任务筛选">

@@ -1578,4 +1578,8 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-delegation-timeline { margin: 8px 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
 .ea-delegation-timeline-row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--dsw-alias-border-l2, #e3e6ea); color: var(--dsw-alias-label-secondary, #5b6470); }
 .ea-delegation-timeline-row small { color: var(--dsw-alias-label-tertiary, #7c8590); white-space: nowrap; }
+
+.ea-parallel-summary-counts button { appearance: none; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.ea-parallel-summary-counts button:hover { color: var(--dsw-alias-label-primary, #20242a); }
+.ea-parallel-artifact { font: inherit; cursor: pointer; }
 `

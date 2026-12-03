@@ -62,6 +62,7 @@ export function refreshProjectPlan(store: EnterpriseStore, projectId: string): P
 export interface ManualPlanStage {
   title: string
   brief: string
+  requiredCapabilities: string[]
   deliverables: string[]
   acceptance: string[]
   dependsOn: number[]
@@ -83,6 +84,7 @@ export function buildManualPlan(
     order: index,
     taskIds: tasks[index] === undefined ? [] : [tasks[index].id],
     dependsOn: stage.dependsOn.map(item => stageIds[item]).filter((value): value is string => value !== undefined),
+    requiredCapabilities: [...stage.requiredCapabilities],
     deliverables: [...stage.deliverables],
     acceptance: [...stage.acceptance],
     acceptanceBy: 'user',

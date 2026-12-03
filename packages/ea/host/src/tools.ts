@@ -415,6 +415,7 @@ export function registerEaTools(deps: ToolDeps): void {
         items: obj({
           title: sv('阶段/任务标题'),
           brief: sv('任务说明：背景、做什么、交付什么、验收口径'),
+          requiredCapabilities: arr('职能要求，如内容运营/方案撰写'),
           deliverables: arr('交付物'),
           acceptance: arr('验收标准'),
           dependsOn: { type: 'array', description: '前置阶段下标，从 0 开始', items: { type: 'number' } },
@@ -431,6 +432,7 @@ export function registerEaTools(deps: ToolDeps): void {
         return {
           title: String(value.title ?? ''),
           brief: String(value.brief ?? ''),
+          requiredCapabilities: Array.isArray(value.requiredCapabilities) ? value.requiredCapabilities.map(String) : [],
           deliverables: Array.isArray(value.deliverables) ? value.deliverables.map(String) : [],
           acceptance: Array.isArray(value.acceptance) ? value.acceptance.map(String) : [],
           dependsOn: Array.isArray(value.dependsOn) ? value.dependsOn.map(Number) : [],

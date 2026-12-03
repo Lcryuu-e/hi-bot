@@ -1,5 +1,5 @@
 /** Task plans gate execution and can be approved or rejected by the lead. */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -38,6 +38,25 @@ describe('task plans', () => {
     expect(approved.status).toBe('approved')
     expect(tasks.get(project, task.id)?.status).toBe('running')
     expect(store.getTaskPlan(task.id)?.status).toBe('approved')
+  })
+
+  it('rejects artifacts outside the project workspace', async () => {
+    const { store, project, task, tasks } = setup()
+    store.setProjectPlan(ProjectExecutionPlanSchema.parse({
+      id: 'plan', projectId: project.id, status: 'approved',
+      baseline: { goal: '验证' }, stages: [{ id: 'stage', title: 'PRD', order: 0, taskIds: [task.id] }],
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    }))
+    await tasks.submitTaskPlan(project, task, { understanding: '写 PRD', inputs: [], outputs: ['PRD'], steps: ['写'], assumptions: [], risks: [], outOfScope: [], acceptanceMapping: ['覆盖'], driftFlags: [], questions: [] }, 'bot_worker')
+    await tasks.reviewTaskPlan(project, tasks.get(project, task.id)!, { decision: 'approved' }, 'bot_lead')
+    mkdirSync(project.workspacePath, { recursive: true })
+    const outside = join(tmpdir(), 'outside-' + Date.now() + '.txt')
+    writeFileSync(outside, 'x')
+    try {
+      await expect(tasks.complete(project, task.id, { summary: 'done', output: '', evidence: [], artifacts: [outside], status: 'completed' }, 'bot_worker')).rejects.toThrow('project workspace')
+    } finally {
+      rmSync(outside, { force: true })
+    }
   })
 
   it('blocks completion until the task plan is approved', async () => {

@@ -1557,6 +1557,7 @@ export const ProjectPlanStageSchema = z.object({
   flowNodeId: Id.optional(),
   taskIds: z.array(Id).default([]),
   dependsOn: z.array(Id).default([]),
+  requiredCapabilities: z.array(z.string()).default([]),
   deliverables: z.array(z.string()).default([]),
   acceptance: z.array(z.string()).default([]),
   acceptanceBy: z.enum(['user', 'lead']).default('user'),

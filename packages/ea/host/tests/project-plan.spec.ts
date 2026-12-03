@@ -57,8 +57,8 @@ describe('project execution plan', () => {
     const first = store.createTask(project.id, TaskSchema.parse({ id: 'manual_1', projectId: project.id, title: '需求', brief: '拆分需求', status: 'ready', dependsOn: [], artifacts: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }))
     const second = store.createTask(project.id, TaskSchema.parse({ id: 'manual_2', projectId: project.id, title: '实现', brief: '实现需求', status: 'todo', dependsOn: [first.id], artifacts: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }))
     const plan = buildManualPlan(store, project, [
-      { title: '需求', brief: '拆分需求', deliverables: ['需求文档'], acceptance: ['完整'], dependsOn: [] },
-      { title: '实现', brief: '实现需求', deliverables: ['代码'], acceptance: ['可运行'], dependsOn: [0] },
+      { title: '需求', brief: '拆分需求', requiredCapabilities: ['产品'], deliverables: ['需求文档'], acceptance: ['完整'], dependsOn: [] },
+      { title: '实现', brief: '实现需求', requiredCapabilities: ['工程'], deliverables: ['代码'], acceptance: ['可运行'], dependsOn: [0] },
     ], [first, second])
     expect(plan.stages).toHaveLength(2)
     expect(plan.stages[1]!.dependsOn).toEqual([plan.stages[0]!.id])

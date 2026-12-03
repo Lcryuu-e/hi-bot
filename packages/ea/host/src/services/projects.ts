@@ -216,7 +216,7 @@ export class ProjectService {
       }
       created = stages.map(stage => taskService.create(project, {
         title: stage.title,
-        brief: stage.brief + (stage.deliverables.length === 0 ? '' : '\n\n## 交付物\n' + stage.deliverables.map(item => '- ' + item).join('\n')),
+        brief: stage.brief + (stage.requiredCapabilities.length === 0 ? '' : '\n\n## 职能要求\n' + stage.requiredCapabilities.map(item => '- ' + item).join('\n')) + (stage.deliverables.length === 0 ? '' : '\n\n## 交付物\n' + stage.deliverables.map(item => '- ' + item).join('\n')),
         acceptance: stage.acceptance,
         createdBy: 'lead',
       }, 'lead'))

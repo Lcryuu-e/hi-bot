@@ -22,7 +22,7 @@ import {
   type TaskPlanReview,
 } from '@ea/shared'
 import { existsSync, statSync } from 'node:fs'
-import { basename, extname, isAbsolute, resolve } from 'node:path'
+import { basename, extname, isAbsolute, resolve, sep } from 'node:path'
 import { makeId, nowIso, type EnterpriseStore, type TaskEvent } from '../store.ts'
 import type { AgentOrchestrator } from './agents.ts'
 import type { FeedbackService } from './feedback.ts'
@@ -852,6 +852,21 @@ export class TaskService {
     return saved
   }
 
+  /** Require every recorded artifact to exist inside the project workspace. */
+  private normalizeArtifacts(project: Project, task: Task, artifacts: readonly string[] | undefined): string[] {
+    const root = resolve(project.workspacePath)
+    return (artifacts ?? []).map(raw => {
+      const path = resolve(isAbsolute(raw) ? raw : (task.workspacePath ?? project.workspacePath), raw)
+      if (path !== root && !path.startsWith(root + sep)) {
+        throw new Error('Artifacts must stay inside the project workspace: ' + raw)
+      }
+      if (!existsSync(path) || !statSync(path).isFile()) {
+        throw new Error('Artifact does not exist: ' + raw)
+      }
+      return path
+    })
+  }
+
   async complete(
     project: Project,
     taskId: string,
@@ -866,10 +881,11 @@ export class TaskService {
     if (botId && task.assigneeBotId && task.assigneeBotId !== botId) {
       throw new Error('Only the assigned worker can complete this task')
     }
+    const artifacts = this.normalizeArtifacts(project, task, result.artifacts)
     const next = this.store.updateTask(project.id, taskId, {
       status: result.status === 'failed' ? 'failed' : 'review',
       ...(result.status === 'failed' ? {} : { reviewState: 'pending' }),
-      result: { ...result, completedAt: nowIso() },
+      result: { ...result, artifacts, completedAt: nowIso() },
     })
     if (!next) throw new Error('Task completion failed')
     this.event(project, next, 'task.complete', botId ? 'worker' : 'lead', {
@@ -893,7 +909,7 @@ export class TaskService {
         status: result.status === 'failed' ? 'failed' : 'done',
         taskId,
         childSessionId: task.sessionId,
-        artifacts: (result.artifacts ?? []).map(artifactPath => ({
+        artifacts: artifacts.map(artifactPath => ({
           name: artifactPath.split('/').pop() ?? artifactPath,
           path: artifactPath,
         })),

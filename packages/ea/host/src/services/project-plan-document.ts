@@ -58,12 +58,12 @@ export function renderProjectPlanMarkdown(project: Project, plan: ProjectExecuti
       `- 交付物：${stage.deliverables.length > 0 ? stage.deliverables.join('、') : '未定义'}`,
       `- 验收标准：${stage.acceptance.length > 0 ? stage.acceptance.join('；') : '未定义'}`,
       '',
-      '| 任务 | 状态 | 负责人 |',
+      '| 任务 | 状态 | 职能要求 |',
       '| --- | --- | --- |',
     )
     for (const taskId of stage.taskIds) {
       const task = taskById.get(taskId)
-      lines.push(`| ${task?.title ?? taskId} | ${task === undefined ? '未知' : statusLabel(task.status)} | ${task?.assigneeBotId === undefined ? '未指派' : '已指派'} |`)
+      lines.push(`| ${task?.title ?? taskId} | ${task === undefined ? '未知' : statusLabel(task.status)} | ${stage.requiredCapabilities.length === 0 ? '未指定' : stage.requiredCapabilities.join('、')} |`)
     }
     lines.push('')
   }

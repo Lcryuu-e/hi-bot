@@ -11,6 +11,10 @@
   disabled: true
 - id: ui-trajectory
   disabled: true
+- id: ui-settings-account
+  disabled: true
+- id: ui-account-notifications
+  disabled: true
 
 - insert:
     - id: ea-preset-lead

@@ -56,6 +56,12 @@ export function AttentionInboxPanel(): ReactNode {
               </Field>
               <div className="ea-control-actions">
                 <button className="ea-btn ea-btn-primary" disabled={pending === `attention-${item.id}` || !(answer[item.id]?.trim())} onClick={() => submit(item)}>提交回复</button>
+                <button className="ea-btn" disabled={pending === `attention-${item.id}`} onClick={() => {
+                  void run(`attention-${item.id}`, () => attentionApi.cancel(item.id), {
+                    onSuccess: () => { attention.refresh(); toast.push('ok', '已忽略该事项') },
+                    onError: message => toast.push('err', message),
+                  })
+                }}>忽略</button>
               </div>
             </section>
           ))}

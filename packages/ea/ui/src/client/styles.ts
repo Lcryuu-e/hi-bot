@@ -1462,6 +1462,7 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-b7-timeline-grid i { border-left: 1px solid rgba(255,255,255,.05); }
 .ea-b7-lanes { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; padding-bottom: 10px; }
 .ea-b7-lane { position: relative; flex: 1; min-height: 52px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.ea-b7-lane-name { position: absolute; top: 4px; left: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: #aeb8c2; }
 .ea-b7-lane:last-child { border-bottom: none; }
 .ea-b7-timeline-bar { position: absolute; top: 50%; transform: translateY(-50%); height: 26px; display: flex; align-items: center; justify-content: flex-end; min-width: 30px; padding: 0 9px; border-radius: 7px; color: #17191b; font-size: 10px; font-weight: 720; cursor: default; box-sizing: border-box; }
 .ea-b7-tooltip { position: fixed; z-index: 10000; min-width: 150px; padding: 8px 10px; border-radius: 9px; background: #e8edf2; color: #16191b; box-shadow: 0 8px 22px rgba(0,0,0,.3); pointer-events: none; }
@@ -1602,4 +1603,6 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-task-decision-history { margin: 10px 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
 .ea-task-decision-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 7px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); color: var(--dsw-alias-label-secondary, #5b6470); }
 .ea-task-decision-row small { color: var(--dsw-alias-label-tertiary, #7c8590); white-space: nowrap; }
+/* Enterprise desktop has no cloud account; the shell's account menu is not part of the product. */
+button[aria-label="账号菜单"] { display: none !important; }
 `

@@ -198,6 +198,7 @@ function TimelineBlock({ projects }: { readonly projects: BoardOverview['timelin
         <div className="ea-b7-lanes">
           {projects.map((project, index) => (
             <div className="ea-b7-lane" key={project.id}>
+              <span className="ea-b7-lane-name" title={project.name}>{project.name}</span>
               <div className="ea-b7-timeline-bar" style={{ left: `${(Math.max(0, dayDiff(start, project.startDate)) / span) * 100}%`, width: `${barWidth(project)}%`, background: COLORS[index % COLORS.length] }}
                 onMouseEnter={(event) => setHover({ project, x: event.clientX, y: event.clientY })}
                 onMouseMove={(event) => setHover({ project, x: event.clientX, y: event.clientY })}

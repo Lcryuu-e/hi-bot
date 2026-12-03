@@ -66,4 +66,5 @@ export const projectStyles = String.raw`
 .ea-plan-date-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 9px; }
 .ea-plan-date-form .ea-plan-check { flex-direction: row; align-items: center; gap: 5px; align-self: end; padding-bottom: 5px; }
 .ea-plan-date-form .ea-plan-check input { width: auto; }
+.ea-plan-native-hint { font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 `

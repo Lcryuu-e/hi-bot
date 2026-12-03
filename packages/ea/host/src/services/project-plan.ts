@@ -58,6 +58,57 @@ export function refreshProjectPlan(store: EnterpriseStore, projectId: string): P
   return saved
 }
 
+/** One manually planned stage supplied by the lead when no flow is used. */
+export interface ManualPlanStage {
+  title: string
+  brief: string
+  deliverables: string[]
+  acceptance: string[]
+  dependsOn: number[]
+}
+
+/** Build a plan and stage skeleton from the lead's own requirement breakdown. */
+export function buildManualPlan(
+  store: EnterpriseStore,
+  project: Project,
+  stages: readonly ManualPlanStage[],
+  tasks: readonly Task[],
+): ProjectExecutionPlan {
+  const existing = store.getProjectPlan(project.id)
+  if (existing !== undefined) return existing
+  const stageIds = stages.map((_stage, index) => `ps_manual_${index + 1}`)
+  const planStages: ProjectPlanStage[] = stages.map((stage, index) => ProjectPlanStageSchema.parse({
+    id: stageIds[index],
+    title: stage.title,
+    order: index,
+    taskIds: tasks[index] === undefined ? [] : [tasks[index].id],
+    dependsOn: stage.dependsOn.map(item => stageIds[item]).filter((value): value is string => value !== undefined),
+    deliverables: [...stage.deliverables],
+    acceptance: [...stage.acceptance],
+    acceptanceBy: 'user',
+    reportRequired: true,
+    status: 'planned',
+  }))
+  const at = nowIso()
+  return store.setProjectPlan(ProjectExecutionPlanSchema.parse({
+    id: makeId('plan'),
+    projectId: project.id,
+    version: 1,
+    status: 'pending',
+    baseline: {
+      goal: project.goal,
+      scope: project.scope,
+      nonGoals: [],
+      successCriteria: [...project.successCriteria],
+      assumptions: ['由主 Bot 根据用户需求拆分，需确认阶段、验收与日期。'],
+    },
+    stages: planStages,
+    createdAt: at,
+    updatedAt: at,
+    plannedByBotId: project.leadBotId,
+  }))
+}
+
 /** Build the initial plan from a flow and its instantiated tasks. */
 export function buildFlowPlan(store: EnterpriseStore, project: Project, flow: BusinessFlow, tasks: readonly Task[]): ProjectExecutionPlan {
   const existing = store.getProjectPlan(project.id)

@@ -8,6 +8,7 @@ import {
   type ProjectExecutionPlan,
   type ProjectFlowSnapshot,
   type ProjectPatch,
+  type Task,
 } from '@ea/shared'
 import type { CordisContextLike, WorkspaceRegistryLike } from '../dsh.ts'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
@@ -16,7 +17,7 @@ import type { TaskService } from './tasks.ts'
 import type { AuditService, ProjectMemoryService } from './memory.ts'
 import type { DefaultsService } from './defaults.ts'
 import type { WorkspaceService } from './workspaces.ts'
-import { buildFlowPlan, refreshProjectPlan } from './project-plan.ts'
+import { buildFlowPlan, buildManualPlan, refreshProjectPlan, type ManualPlanStage } from './project-plan.ts'
 import { writeProjectPlanDocument } from './project-plan-document.ts'
 import { syncPlanCalendar } from './project-plan-calendar.ts'
 
@@ -183,18 +184,50 @@ export class ProjectService {
    * @param project - project whose configured flow should be started.
    * @returns the pending execution plan.
    */
-  async startPlan(project: Project): Promise<ProjectExecutionPlan> {
+  async startPlan(project: Project, manualStages?: readonly ManualPlanStage[]): Promise<ProjectExecutionPlan> {
     const existing = this.store.getProjectPlan(project.id)
     if (existing !== undefined) return existing
-    const flowId = project.flowId
-    if (flowId === undefined) throw new Error('项目没有配置业务流。')
-    const flow = this.store.getFlow(flowId)
-    if (flow === undefined) throw new Error('业务流不存在。')
     const taskService = this.getTasks?.()
     if (taskService === undefined) throw new Error('任务服务不可用。')
-    if (taskService.list(project).length > 0) throw new Error('项目已有任务，不能再按业务流生成计划。')
-    const created = taskService.instantiateFlow(project, flow)
-    const plan = buildFlowPlan(this.store, project, flow, created)
+    if (taskService.list(project).length > 0) throw new Error('项目已有任务，不能重复生成执行计划。')
+    const flowId = project.flowId
+    const flow = flowId === undefined ? undefined : this.store.getFlow(flowId)
+    if (flowId !== undefined && flow === undefined) throw new Error('业务流不存在。')
+    if (flow !== undefined && manualStages !== undefined && manualStages.length > 0) {
+      throw new Error('项目已配置业务流，不能同时提交手工阶段；请只使用其中一种。')
+    }
+    if (flow === undefined && (manualStages === undefined || manualStages.length === 0)) {
+      throw new Error('项目没有业务流，主 Bot 必须先按用户需求拆分阶段和任务，再调用 project_start_plan。')
+    }
+
+    let created: Task[]
+    let plan: ProjectExecutionPlan
+    if (flow !== undefined) {
+      created = taskService.instantiateFlow(project, flow)
+      plan = buildFlowPlan(this.store, project, flow, created)
+    } else {
+      const stages = manualStages ?? []
+      for (const [index, stage] of stages.entries()) {
+        for (const dependency of stage.dependsOn) {
+          if (!Number.isInteger(dependency) || dependency < 0 || dependency >= index) {
+            throw new Error('手工阶段依赖只能指向前面已定义的阶段。')
+          }
+        }
+      }
+      created = stages.map(stage => taskService.create(project, {
+        title: stage.title,
+        brief: stage.brief + (stage.deliverables.length === 0 ? '' : '\n\n## 交付物\n' + stage.deliverables.map(item => '- ' + item).join('\n')),
+        acceptance: stage.acceptance,
+        createdBy: 'lead',
+      }, 'lead'))
+      for (const [index, stage] of stages.entries()) {
+        if (stage.dependsOn.length === 0) continue
+        await taskService.update(project, created[index]!.id, {
+          dependsOn: stage.dependsOn.map(item => created[item]!.id),
+        }, 'lead')
+      }
+      plan = buildManualPlan(this.store, project, stages, created)
+    }
     const refreshed = refreshProjectPlan(this.store, project.id) ?? plan
     writeProjectPlanDocument(project, refreshed, created)
     syncPlanCalendar(this.store, project, refreshed)
@@ -204,7 +237,9 @@ export class ProjectService {
       projectId: project.id,
       authorType: 'system',
       content: [
-        '已根据用户需求启动业务流「' + flow.name + '」，生成执行计划草稿和 ' + created.length + ' 个任务。',
+        flow === undefined
+          ? '已根据用户需求和主 Bot 拆解生成执行计划草稿，共 ' + created.length + ' 个阶段任务。'
+          : '已根据用户需求启动业务流「' + flow.name + '」，生成执行计划草稿和 ' + created.length + ' 个任务。',
         '请在项目「执行计划」中补齐需求基线、阶段验收日期与验收人，再请用户确认执行计划。',
       ].join('\n'),
       createdAt: at,

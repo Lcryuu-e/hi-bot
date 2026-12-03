@@ -148,8 +148,8 @@ export function TaskView({ mainSessionId, onOpenChild }: {
         <div className="ea-task-list">
           {items.map(item => (
             <button type="button" className="ea-task-row" key={item.id} onClick={() => {
-              if (item.stage === '等待任务计划审核') { setPlanId(item.id); return }
-              if (item.status === 'review') { setReviewId(item.id); return }
+              if (item.source === 'delegation' && item.stage === '等待任务计划审核') { setPlanId(item.id); return }
+              if (item.source === 'delegation' && item.status === 'review') { setReviewId(item.id); return }
               if (item.executionSessionId === undefined) return
               onOpenChild(item.executionSessionId, `${item.botName ?? item.botId}任务会话`, mainSessionId)
             }}>

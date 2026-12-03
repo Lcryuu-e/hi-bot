@@ -119,7 +119,7 @@ export function ProjectPlanPanel({ projectId, tasks }: { readonly projectId: str
               <button type="button" className="ea-btn ea-btn-sm" onClick={() => window.open(`/enterprise/api/projects/${encodeURIComponent(projectId)}/plan/document`, '_blank')}>计划文档</button>
               <button type="button" className="ea-btn ea-btn-sm" onClick={() => setEdit(true)}>编辑计划</button>
               {data.status !== 'approved'
-                ? <button type="button" className="ea-btn ea-btn-primary ea-btn-sm" disabled={busy} onClick={() => act(() => projectsApi.approvePlan(projectId))}>{busy ? '确认中…' : '确认执行计划'}</button>
+                ? <span className="ea-plan-native-hint">由主 Bot 通过原生 Plan Review 确认</span>
                 : <Badge tone="ok">已确认</Badge>}
             </>
           )}

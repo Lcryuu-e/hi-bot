@@ -20,13 +20,18 @@ export function projectPlanPath(project: Pick<Project, 'workspacePath'>): string
 /** Render the plan as the Markdown document the lead Bot reads. */
 export function renderProjectPlanMarkdown(project: Project, plan: ProjectExecutionPlan, tasks: readonly Task[]): string {
   const taskById = new Map(tasks.map(task => [task.id, task]))
+  const stageLabel = (id: string): string => plan.stages.find(stage => stage.id === id)?.title ?? '未知阶段'
+  const statusLabel = (status: string): string => ({
+    planned: '未开始', ready: '可以开始', running: '进行中', awaiting_acceptance: '待验收',
+    accepted: '已通过', blocked: '阻塞', todo: '待办', planning: '制定计划',
+    waiting_input: '等待输入', review: '待验收', done: '已完成', failed: '失败', cancelled: '已取消',
+  } as Record<string, string>)[status] ?? status
   const lines = [
     `# 项目执行计划：${project.name}`,
     '',
-    `- 项目 ID：${project.id}`,
     `- 计划版本：v${plan.version}`,
-    `- 计划状态：${plan.status === 'approved' ? '已确认' : plan.status === 'pending' ? '待确认' : plan.status}`,
-    `- 更新时间：${plan.updatedAt}`,
+    `- 计划状态：${plan.status === 'approved' ? '已确认' : plan.status === 'pending' ? '待确认' : statusLabel(plan.status)}`,
+    `- 更新时间：${new Date(plan.updatedAt).toLocaleString('zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
     '',
     '## 需求基线',
     '',
@@ -43,13 +48,13 @@ export function renderProjectPlanMarkdown(project: Project, plan: ProjectExecuti
     lines.push(
       `### ${stage.order + 1}. ${stage.title}`,
       '',
-      `- 状态：${stage.status}`,
+      `- 状态：${statusLabel(stage.status)}`,
       `- 验收人：${stage.acceptanceBy === 'user' ? '用户' : '主 Bot'}`,
       `- 验收日期：${stage.acceptanceDate ?? '未设置'}`,
       `- 最早启动：${stage.earliestStartDate ?? '未设置'}`,
       `- 等待截止：${stage.holdUntil ?? '未设置'}`,
       `- 完成需汇报：${stage.reportRequired ? '是' : '否'}`,
-      `- 依赖阶段：${stage.dependsOn.length > 0 ? stage.dependsOn.join('、') : '无'}`,
+      `- 依赖阶段：${stage.dependsOn.length > 0 ? stage.dependsOn.map(stageLabel).join('、') : '无'}`,
       `- 交付物：${stage.deliverables.length > 0 ? stage.deliverables.join('、') : '未定义'}`,
       `- 验收标准：${stage.acceptance.length > 0 ? stage.acceptance.join('；') : '未定义'}`,
       '',
@@ -58,7 +63,7 @@ export function renderProjectPlanMarkdown(project: Project, plan: ProjectExecuti
     )
     for (const taskId of stage.taskIds) {
       const task = taskById.get(taskId)
-      lines.push(`| ${task?.title ?? taskId} | ${task?.status ?? 'unknown'} | ${task?.assigneeBotId ?? '未指派'} |`)
+      lines.push(`| ${task?.title ?? taskId} | ${task === undefined ? '未知' : statusLabel(task.status)} | ${task?.assigneeBotId === undefined ? '未指派' : '已指派'} |`)
     }
     lines.push('')
   }

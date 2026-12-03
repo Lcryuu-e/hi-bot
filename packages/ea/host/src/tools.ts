@@ -396,13 +396,37 @@ export function registerEaTools(deps: ToolDeps): void {
 
   register(
     'project_start_plan',
-    '用户已经描述具体需求后，按项目已配置的业务流生成任务和执行计划草稿。项目刚创建时不要调用；用户未说需求前不要调用。',
-    obj({ ...projectArgs }),
+    '用户已经描述具体需求后启动项目计划。有业务流时按业务流生成；无业务流时必须由主 Bot 按需求传 stages（阶段+任务骨架）。项目刚创建时不要调用；用户未说需求前不要调用。',
+    obj({
+      ...projectArgs,
+      stages: {
+        type: 'array',
+        description: '无业务流时必填：按用户需求拆出的阶段与任务',
+        items: obj({
+          title: sv('阶段/任务标题'),
+          brief: sv('任务说明：背景、做什么、交付什么、验收口径'),
+          deliverables: arr('交付物'),
+          acceptance: arr('验收标准'),
+          dependsOn: { type: 'array', description: '前置阶段下标，从 0 开始', items: { type: 'number' } },
+        }, ['title', 'brief']),
+      },
+    }),
     async (args, exec) => {
       const scope = resolveScope(exec, args)
       const project = requireProject(scope)
       requireLead(scope, project)
-      return ok(await deps.projects.startPlan(project))
+      const raw = Array.isArray(args.stages) ? args.stages : undefined
+      const stages = raw?.map(item => {
+        const value = item as Record<string, unknown>
+        return {
+          title: String(value.title ?? ''),
+          brief: String(value.brief ?? ''),
+          deliverables: Array.isArray(value.deliverables) ? value.deliverables.map(String) : [],
+          acceptance: Array.isArray(value.acceptance) ? value.acceptance.map(String) : [],
+          dependsOn: Array.isArray(value.dependsOn) ? value.dependsOn.map(Number) : [],
+        }
+      })
+      return ok(await deps.projects.startPlan(project, stages))
     },
   )
 
@@ -522,6 +546,10 @@ export function registerEaTools(deps: ToolDeps): void {
         }, () => Promise.reject(new Error('no user-questions answerer accepted the request'))) as typeof answer
       } catch (error) {
         if (error instanceof Error && (error as Error & { code?: string }).code === 'ASK_CANCELLED') {
+          // Native Plan Review's “discuss” dismisses the question and returns
+          // control to the composer. End this turn so the next user message is
+          // the revision instruction, not a model guess.
+          ;(exec as unknown as { concludeTurn?: () => void }).concludeTurn?.()
           return ok({ approved: false, cancelled: true, plan })
         }
         throw error

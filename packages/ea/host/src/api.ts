@@ -974,7 +974,12 @@ async function route(
         return
       }
       if (segments.length === 7 && segments[3] === 'plan' && segments[4] === 'stages' && segments[5] && segments[6] === 'accept' && method === 'POST') {
-        sendJson(res, 200, acceptProjectStage(deps.store, project.id, segments[5]))
+        const accepted = acceptProjectStage(deps.store, project.id, segments[5])
+        const stage = accepted.stages.find(item => item.id === segments[5])
+        sendJson(res, 200, accepted)
+        if (stage !== undefined) {
+          await deps.orchestrator.notifyLead(project, '[阶段验收通过] 阶段「' + stage.title + '」已通过，请继续派发下一阶段任务；日期到点不会自动派发。', { wake: true, source: 'ea-stage-accepted' })
+        }
         return
       }
       if (segments.length === 3 && method === 'GET') {

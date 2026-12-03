@@ -539,7 +539,8 @@ export function registerEaTools(deps: ToolDeps): void {
       const APPROVE = '确认执行计划'
       const REVISE = '继续修改'
       const controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), 10 * 60_000)
+      let timedOut = false
+      const timeout = setTimeout(() => { timedOut = true; controller.abort() }, 10 * 60_000)
       const signal = exec.signal === undefined ? controller.signal : AbortSignal.any([exec.signal, controller.signal])
       let answer: { answers: Array<{ id: string; selected: readonly string[]; custom?: string }> }
       try {
@@ -560,7 +561,7 @@ export function registerEaTools(deps: ToolDeps): void {
           wait: { callId: String(exec.callId) },
         }, () => Promise.reject(new Error('no user-questions answerer accepted the request'))) as typeof answer
       } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
+        if (timedOut || (error instanceof Error && error.name === 'AbortError')) {
           ;(exec as unknown as { concludeTurn?: () => void }).concludeTurn?.()
           return ok({ approved: false, timedOut: true, plan })
         }
@@ -604,7 +605,6 @@ export function registerEaTools(deps: ToolDeps): void {
       if (stage === undefined) throw new EaToolError('E_STAGE_NOT_FOUND', '未知阶段。')
       const next = store.setProjectPlan({
         ...current,
-        version: current.version + 1,
         status: current.status === 'approved' ? 'pending' : current.status,
         ...(current.status === 'approved' ? { approvedAt: undefined, approvedBy: undefined } : {}),
         updatedAt: nowIso(),
@@ -634,7 +634,9 @@ export function registerEaTools(deps: ToolDeps): void {
       const stage = plan?.stages.find(item => item.id === String(args.stageId))
       if (stage === undefined) throw new EaToolError('E_STAGE_NOT_FOUND', '未知阶段。')
       if (stage.acceptanceBy !== 'lead') throw new EaToolError('E_USER_ACCEPTANCE', '该阶段需要用户在项目执行计划中验收。')
-      return ok(acceptProjectStage(store, project.id, stage.id, scope.bot?.id ?? 'lead'))
+      const accepted = acceptProjectStage(store, project.id, stage.id, scope.bot?.id ?? 'lead')
+      await deps.orchestrator.notifyLead(project, '[阶段验收通过] 阶段「' + stage.title + '」已通过，请继续派发下一阶段任务；日期到点不会自动派发。', { wake: true, source: 'ea-stage-accepted' })
+      return ok(accepted)
     },
   )
 

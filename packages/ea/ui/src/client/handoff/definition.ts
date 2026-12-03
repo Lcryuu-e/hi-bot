@@ -57,7 +57,10 @@ export const eaHandoffDefinition: ConversationNodeDefinition<HandoffState> = {
     if ((event.type as string) !== HANDOFF_EVENT_TYPE) return null
     const payload = readPayload(event.data)
     if (payload === null) return null
-    return { id: payload.id, role: payload.kind === 'dispatch' ? 'start' : 'update' }
+    const id = payload.kind === 'dispatch'
+      ? payload.id
+      : payload.delegationId === undefined ? payload.id : payload.delegationId + '-dispatch'
+    return { id, role: payload.kind === 'dispatch' ? 'start' : 'update' }
   },
   start: (_context, match) => {
     const payload = readPayload(match.event.data)

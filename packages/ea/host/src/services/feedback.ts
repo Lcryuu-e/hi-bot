@@ -94,7 +94,7 @@ export class FeedbackService {
     // A delivery feedback is also the worker's inline transcript card. The task
     // service may already have committed the same id; the Chat definition folds
     // duplicate ids into one card.
-    if ((feedback.kind === 'delivery' || feedback.kind === 'progress' || feedback.kind === 'blocker') && task !== undefined && authorBotId !== undefined) {
+    if ((feedback.kind === 'delivery' || feedback.kind === 'progress' || feedback.kind === 'blocker') && task !== undefined && authorBotId !== undefined && task.status === 'running') {
       await this.orchestrator.recordHandoff(project, {
         id: `handoff-${task.id}`,
         kind: feedback.kind === 'delivery' ? 'delivered' : 'progress',

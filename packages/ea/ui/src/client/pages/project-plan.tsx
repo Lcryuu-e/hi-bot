@@ -183,7 +183,7 @@ export function ProjectPlanPanel({ projectId, tasks }: { readonly projectId: str
                   </div>
                 ))}
               </div>
-              {canAccept && !edit ? <button type="button" className="ea-btn ea-btn-sm ea-plan-accept" disabled={busy} onClick={() => act(() => projectsApi.acceptStage(projectId, stage.id))}>阶段验收通过</button> : null}
+              {canAccept && !edit ? <button type="button" className="ea-btn ea-btn-sm ea-plan-accept" disabled={busy} onClick={() => { if (!window.confirm('确认这一阶段已通过验收？通过后会通知主 Bot 派发下一阶段。')) return; act(() => projectsApi.acceptStage(projectId, stage.id)) }}>阶段验收通过</button> : null}
             </article>
           )
         })}

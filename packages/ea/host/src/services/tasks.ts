@@ -685,7 +685,7 @@ export class TaskService {
           stages: plan.stages.map(item => item.id === stage.id ? { ...item, reportSentAt: at } : item),
           updatedAt: at,
         })
-        await this.orchestrator.notifyLead(project, '[阶段汇报] ' + stage.title + ' 已完成，请结合任务结果向用户做一次阶段汇报，并说明当前验收状态。', { wake: true, source: 'ea-stage-report' })
+        await this.orchestrator.notifyLead(project, '[阶段汇报] ' + stage.title + ' 已完成，请结合任务结果向用户做一次阶段汇报，并说明当前验收状态。', { wake: false, source: 'ea-stage-report' })
       }
       return next
     }
@@ -1038,6 +1038,8 @@ export class TaskService {
 
   async onWorkerIdle(project: Project, task: Task): Promise<void> {
     if (task.status === 'planning') {
+      const currentPlan = this.store.getTaskPlan(task.id)
+      if (currentPlan?.status === 'pending') return
       const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined
       if (bot) {
         try {

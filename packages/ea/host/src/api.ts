@@ -1086,6 +1086,10 @@ async function route(
     }
     if (segments.length === 4) {
       const action = segments[3]
+      if (action === 'decisions' && method === 'GET') {
+        sendJson(res, 200, { items: deps.store.listTaskDecisions(task.id) })
+        return
+      }
       if (action === 'plan' && method === 'GET') {
         sendJson(res, 200, deps.tasks.taskPlan(task.id) ?? null)
         return

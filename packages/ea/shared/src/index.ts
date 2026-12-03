@@ -1237,6 +1237,7 @@ export const LEAD_DENIED_TOOLS = [
  * execute file, shell or ontology writes itself.
  */
 export const LEAD_ROUTER_TOOLS = [
+  'task_decision_ask',
   'project_propose',
   'project_create',
   'project_start_plan',
@@ -1456,6 +1457,7 @@ export type OntologyInstanceImportResult = z.infer<typeof OntologyInstanceImport
 
 /** Public tool names owned by @ea/host. Keep in sync with the host registry. */
 export const EA_TOOL_NAMES = [
+  'task_decision_ask',
   'project_start_plan',
   'task_plan_submit',
   'delegation_plan_submit',
@@ -1716,3 +1718,22 @@ export const StageReminderSchema = z.object({
   sentAt: IsoDate,
 })
 export type StageReminder = z.infer<typeof StageReminderSchema>
+
+/* ------------------------------------------------------------------ */
+/* project task decisions                                              */
+/* ------------------------------------------------------------------ */
+
+export const TaskDecisionSchema = z.object({
+  id: Id,
+  projectId: Id,
+  taskId: Id,
+  question: z.string().min(1),
+  context: z.string().default(''),
+  options: z.array(z.object({ label: z.string(), description: z.string().optional() })).default([]),
+  status: z.enum(['pending', 'answered', 'cancelled']).default('pending'),
+  selected: z.array(z.string()).default([]),
+  custom: z.string().optional(),
+  createdAt: IsoDate,
+  answeredAt: IsoDate.optional(),
+})
+export type TaskDecision = z.infer<typeof TaskDecisionSchema>

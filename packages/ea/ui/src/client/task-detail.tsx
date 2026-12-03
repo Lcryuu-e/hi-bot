@@ -1,6 +1,6 @@
 /** Task detail body shared by the project task drawer and the bots page task drawer. */
 import { useMemo, useState, type ReactNode } from 'react'
-import type { Feedback, Project, Task, TaskExecutionPlan, TaskReviewDecision } from '@ea/shared'
+import type { Feedback, Project, Task, TaskDecision, TaskExecutionPlan, TaskReviewDecision } from '@ea/shared'
 import { projectsApi, tasksApi } from './api.ts'
 import { errorText } from './api.ts'
 import { invalidate, relativeTime, shortId, useApiData, useMutate } from './data.ts'
@@ -73,6 +73,7 @@ export function TaskDetailContent({
   const [reviewChecks, setReviewChecks] = useState<boolean[]>(() => task.acceptance.map(() => true))
   const [planFeedback, setPlanFeedback] = useState('')
   const planRes = useApiData<TaskExecutionPlan | null>(`ea:task-plan:${task.id}`, () => tasksApi.plan(task.id), { cacheMs: 0, pollMs: 15_000 })
+  const decisions = useApiData<TaskDecision[]>(`ea:task-decisions:${task.id}`, () => tasksApi.decisions(task.id), { cacheMs: 0, pollMs: 15_000 })
 
   const taskFeedback = useMemo(() => feedbacks.filter(item => item.taskId === task.id), [feedbacks, task.id])
   const statusOptions = task.status === 'done' ? STATUS_OPTIONS : STATUS_OPTIONS.filter(option => option.value !== 'done')
@@ -188,6 +189,18 @@ export function TaskDetailContent({
           <span className="ea-mono">{shortId(task.id)}</span>
         </div>
       </div>
+
+      {(decisions.data ?? []).length > 0 ? (
+        <section className="ea-task-decision-history">
+          <div className="ea-task-section-title">决策记录</div>
+          {decisions.data!.map(item => (
+            <div key={item.id} className="ea-task-decision-row">
+              <span>{item.question}</span>
+              <small>{item.status === 'answered' ? (item.selected.join('、') || item.custom || '已回答') : item.status === 'cancelled' ? '已取消' : '待回答'}</small>
+            </div>
+          ))}
+        </section>
+      ) : null}
 
       {planRes.data === null ? (
         <section className="ea-task-plan-section">

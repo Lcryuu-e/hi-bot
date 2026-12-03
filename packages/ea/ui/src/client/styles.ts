@@ -1598,4 +1598,8 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 
 .ea-parallel-timeline-row { width: 100%; border: 0; background: transparent; text-align: left; font: inherit; cursor: pointer; }
 .ea-parallel-timeline-row:hover { color: var(--dsw-alias-label-primary, #20242a); }
+
+.ea-task-decision-history { margin: 10px 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+.ea-task-decision-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 7px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); color: var(--dsw-alias-label-secondary, #5b6470); }
+.ea-task-decision-row small { color: var(--dsw-alias-label-tertiary, #7c8590); white-space: nowrap; }
 `

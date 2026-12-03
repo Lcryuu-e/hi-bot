@@ -33,8 +33,10 @@ import {
   DelegationPlanSchema,
   DelegationDecisionSchema,
   StageReminderSchema,
+  TaskDecisionSchema,
   type DelegationDecision,
   type StageReminder,
+  type TaskDecision,
   type DelegationPlan,
   type ProjectExecutionPlan,
   type TaskExecutionPlan,
@@ -94,6 +96,7 @@ export interface EnterprisePaths {
   delegationPlans: string
   delegationDecisions: string
   stageReminders: string
+  taskDecisions: string
   tokenUsage: string
 }
 
@@ -175,6 +178,7 @@ export function enterprisePaths(root: string): EnterprisePaths {
     delegationPlans: join(root, 'delegation-plans.jsonl'),
     delegationDecisions: join(root, 'delegation-decisions.jsonl'),
     stageReminders: join(root, 'stage-reminders.jsonl'),
+    taskDecisions: join(root, 'task-decisions.jsonl'),
     tokenUsage: join(root, 'token-usage.jsonl'),
   }
 }
@@ -375,6 +379,7 @@ export class EnterpriseStore {
   private delegationPlans = new Map<string, DelegationPlan>()
   private delegationDecisions = new Map<string, DelegationDecision>()
   private stageReminders = new Map<string, StageReminder>()
+  private taskDecisions = new Map<string, TaskDecision>()
   private tokenUsage: TokenUsageRecord[] = []
   private tokenUsageKeys = new Set<string>()
   private initialized = false
@@ -492,6 +497,10 @@ export class EnterpriseStore {
     for (const reminder of readJsonl<StageReminder>(this.paths.stageReminders)) {
       const parsed = StageReminderSchema.parse(reminder)
       this.stageReminders.set(parsed.key, parsed)
+    }
+    for (const decision of readJsonl<TaskDecision>(this.paths.taskDecisions)) {
+      const parsed = TaskDecisionSchema.parse(decision)
+      this.taskDecisions.set(parsed.id, parsed)
     }
     for (const usage of readJsonl<TokenUsageRecord>(this.paths.tokenUsage)) {
       const parsed = TokenUsageRecordSchema.parse(usage)
@@ -1360,6 +1369,18 @@ export class EnterpriseStore {
     this.delegationDecisions.set(parsed.id, parsed)
     appendJsonl(this.paths.delegationDecisions, parsed)
     return parsed
+  }
+
+  setTaskDecision(decision: TaskDecision): TaskDecision {
+    const parsed = TaskDecisionSchema.parse(decision)
+    this.taskDecisions.set(parsed.id, parsed)
+    appendJsonl(this.paths.taskDecisions, parsed)
+    return parsed
+  }
+
+  listTaskDecisions(taskId: string): TaskDecision[] {
+    this.init()
+    return [...this.taskDecisions.values()].filter(item => item.taskId === taskId)
   }
 
   listStageReminders(projectId?: string): StageReminder[] {

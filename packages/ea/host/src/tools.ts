@@ -11,6 +11,7 @@ import {
   TaskPriority,
   DelegationDecisionSchema,
   DelegationIntentSchema,
+  TaskDecisionSchema,
   TaskPlanReviewSchema,
   TaskPlanSubmitSchema,
   TaskResultSchema,
@@ -898,6 +899,54 @@ export function registerEaTools(deps: ToolDeps): void {
       const task = requireTask(scope, project)
       const review = TaskPlanReviewSchema.parse({ decision: String(args.decision), feedback: args.feedback === undefined ? '' : String(args.feedback) })
       return ok(await deps.tasks.reviewTaskPlan(project, task, review, scope.bot?.id ?? 'lead'))
+    },
+  )
+
+  register(
+    'task_decision_ask',
+    '项目任务计划出现范围/验收歧义时，用原生问题只问一个决策点；自动带当前任务计划上下文，答案写入任务决策记录。',
+    obj({
+      ...projectArgs,
+      taskId: sv('任务 ID'),
+      question: sv('需要用户决定的一个问题'),
+      context: sv('问题上下文，简述冲突和影响'),
+      options: { type: 'array', description: '2–4 个选项', items: obj({ label: sv('选项'), description: sv('影响说明') }, ['label']) },
+    }, ['taskId', 'question']),
+    async (args, exec) => {
+      const scope = resolveScope(exec, args)
+      const project = requireProject(scope)
+      requireLead(scope, project)
+      if (exec.agent === undefined || exec.callId === undefined) throw new EaToolError('E_NO_AGENT', '需要活跃的主 Bot 会话。')
+      const task = requireTask(scope, project)
+      const plan = store.getTaskPlan(task.id)
+      const planLines = plan === undefined ? ['（尚未提交任务计划）'] : ['理解：' + plan.understanding, ...(plan.steps.length === 0 ? [] : ['步骤：' + plan.steps.join('；')]), ...(plan.driftFlags.length === 0 ? [] : ['偏移：' + plan.driftFlags.join('；')])]
+      const detail = [String(args.context ?? ''), '', '## 任务计划', ...planLines].join('\n').trim()
+      const options = Array.isArray(args.options) ? args.options.map(option => {
+        const item = option as { label?: unknown; description?: unknown }
+        return { label: String(item.label ?? ''), ...(item.description === undefined ? {} : { description: String(item.description) }) }
+      }).filter(option => option.label !== '') : []
+      const waterfall = ctx.waterfall
+      if (waterfall === undefined) throw new EaToolError('E_NO_QUESTIONS', 'user-questions answerer is unavailable.')
+      const at = nowIso()
+      const id = makeId('tdecision')
+      const base = { id, projectId: project.id, taskId: task.id, question: String(args.question), context: detail, options, status: 'pending' as const, selected: [], createdAt: at }
+      store.setTaskDecision(TaskDecisionSchema.parse(base))
+      let answer: { answers: Array<{ id: string; selected: readonly string[]; custom?: string }> }
+      try {
+        answer = await waterfall.call(ctx, scopeTarget(exec.agent, exec.agent), 'user-questions/request', {
+          questions: [{ id: 'task-decision', header: '任务决策', question: String(args.question), detail, ...(options.length === 0 ? {} : { options }) }],
+          agent: exec.agent,
+          ...(exec.signal === undefined ? {} : { signal: exec.signal }),
+          wait: { callId: String(exec.callId) },
+        }, () => Promise.reject(new Error('no user-questions answerer accepted the request'))) as typeof answer
+      } catch (error) {
+        if (error instanceof Error && (error as Error & { code?: string }).code === 'ASK_CANCELLED') {
+          return ok(store.setTaskDecision(TaskDecisionSchema.parse({ ...base, status: 'cancelled' })))
+        }
+        throw error
+      }
+      const item = answer.answers.find(entry => entry.id === 'task-decision')
+      return ok(store.setTaskDecision(TaskDecisionSchema.parse({ ...base, status: 'answered', selected: item?.selected ?? [], ...(item?.custom === undefined ? {} : { custom: item.custom }), answeredAt: nowIso() })))
     },
   )
 

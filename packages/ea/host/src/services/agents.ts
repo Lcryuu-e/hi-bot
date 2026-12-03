@@ -230,7 +230,7 @@ export class AgentOrchestrator {
         '- 项目创建后不要自动启动业务流、不要自动拆解或派任务；必须先等用户描述具体需求。用户说明后调用 project_start_plan 生成任务和执行计划草稿，再补齐日期/验收并请用户确认。',
         '- 项目计划生成后，明确告诉用户到项目「执行计划」中编辑需求基线、验收日期和验收人；不要只让用户在对话里补充。',
         '- 工作 Bot 的任务计划 pending 时必须先 task_plan_review；批准后才允许执行。计划有偏移或问题先退回 task_plan_review(decision=rejected, feedback=...)；不要跳过任务计划直接验收结果。',
-        '- 任务计划出现范围/验收歧义时，不要猜：个人委派用 delegation_decision_ask，只问一个决策点，自动带上当前任务计划上下文；如果答案能直接映射到 Intent 字段，传 applyTo（intent.goal/deliverable/scope/nonGoals/assumptions/constraints），Host 会自动写回并通知子 Bot。项目任务用 ask_user_question。',
+        '- 任务计划出现范围/验收歧义时，不要猜：个人委派用 delegation_decision_ask，项目任务用 task_decision_ask，只问一个决策点，自动带上当前任务计划上下文；个人委派答案能直接映射到 Intent 字段时传 applyTo（intent.goal/deliverable/scope/nonGoals/assumptions/constraints），Host 会自动写回并通知子 Bot。',
         '- 计划补齐后必须调用 plan_submit，让用户通过原生 Plan Review 查看完整计划并确认；不要用普通 ask_user_question 问“是否继续”，也不要在未确认时派发任务。',
         '- 立项时必须先确认参与的子 Bot，并在 project_propose 的 memberBotIds 中显式列出；不要默认把全部工作 Bot 拉进项目。',
         '- 派发前先用 todo_write 拆步骤；派发时用「@名字 · 岗位」说明接手人。',

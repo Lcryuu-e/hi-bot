@@ -659,6 +659,7 @@ export const TokenUsageRecordSchema = z.object({
   cacheReadTokens: z.number().int().nonnegative().default(0),
   cacheWriteTokens: z.number().int().nonnegative().default(0),
   totalTokens: z.number().int().nonnegative(),
+  source: z.string().max(160).optional(),
   createdAt: IsoDate,
 })
 export type TokenUsageRecord = z.infer<typeof TokenUsageRecordSchema>

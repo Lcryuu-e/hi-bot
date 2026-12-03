@@ -98,11 +98,6 @@ export class ProjectMemoryService {
       .filter(entry => entry.kind === 'fact' || entry.kind === 'decision' || entry.kind === 'handoff')
       .slice(-maxEntries)
     const lines = [
-      `## 项目：${project.name}`,
-      `目标：${project.goal}`,
-      project.scope ? `范围：${project.scope}` : '',
-      project.successCriteria.length ? `验收：${project.successCriteria.join('；')}` : '',
-      '',
       '## 项目共享记忆（只在本项目可见）',
       ...(entries.length
         ? entries.map(entry => `- [${entry.kind}] ${entry.content}${entry.evidence.length ? `（证据：${entry.evidence.join('；')}）` : ''}`)

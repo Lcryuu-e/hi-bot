@@ -71,6 +71,7 @@ export class AgentOrchestrator {
   private readonly handles = new Map<string, AgentHandleLike>()
   private readonly taskGenerations = new Map<string, number>()
   private readonly leadWakeBuffer = new Map<string, { messages: string[]; sources: Set<string>; timer: ReturnType<typeof setTimeout> }>()
+  private readonly lastUserSource = new Map<string, string>()
   private static readonly LEAD_WAKE_WINDOW_MS = 1_500
   private readonly ctx: CordisContextLike
   private readonly store: EnterpriseStore
@@ -144,6 +145,7 @@ export class AgentOrchestrator {
           cacheReadTokens,
           cacheWriteTokens,
           totalTokens,
+          ...(this.lastUserSource.get(session.id) === undefined ? {} : { source: this.lastUserSource.get(session.id) }),
           createdAt: nowIso(),
         })
       }
@@ -151,6 +153,7 @@ export class AgentOrchestrator {
     if (event?.type === 'user/message') {
       const data = event.data as { role?: string; content?: unknown; source?: { kind?: string } } | undefined
       if (data?.role !== 'user') return
+      if (data.source?.kind !== undefined) this.lastUserSource.set(session.id, data.source.kind)
       const text = textOf(data.content).trim()
       if (text !== '') {
         try {

@@ -70,6 +70,8 @@ function nowTurnId(): string {
 export class AgentOrchestrator {
   private readonly handles = new Map<string, AgentHandleLike>()
   private readonly taskGenerations = new Map<string, number>()
+  private readonly leadWakeBuffer = new Map<string, { messages: string[]; sources: Set<string>; timer: ReturnType<typeof setTimeout> }>()
+  private static readonly LEAD_WAKE_WINDOW_MS = 1_500
   private readonly ctx: CordisContextLike
   private readonly store: EnterpriseStore
   private readonly memory: ProjectMemoryService
@@ -1156,12 +1158,52 @@ export class AgentOrchestrator {
   /** Wake the lead for feedback that requests attention; otherwise park context. */
   async notifyLead(project: Project, text: string, options: { wake: boolean; source?: string } = { wake: false }): Promise<void> {
     try {
+      if (options.wake) {
+        this.enqueueLeadWake(project, text, options.source ?? 'ea-feedback')
+        return
+      }
       const { agent } = await this.ensureProjectLead(project)
-      const input = this.userMessage(text, this.source(options.source ?? 'ea-feedback', { projectId: project.id }))
-      if (options.wake) agent.followup?.(input)
-      else agent.inject?.(input)
+      agent.inject?.(this.userMessage(text, this.source(options.source ?? 'ea-feedback', { projectId: project.id })))
     } catch (error) {
       this.log('lead notification failed', error)
+    }
+  }
+
+  /**
+   * Merge rapid lead wakeups into one turn.
+   *
+   * Different project events (plan review, batch review, stage acceptance) are
+   * allowed to arrive together; replaying the full lead context once per event
+   * is the dominant token cost. The buffer only delays delivery, never drops an
+   * event.
+   */
+  private enqueueLeadWake(project: Project, text: string, source: string): void {
+    const current = this.leadWakeBuffer.get(project.id)
+    if (current !== undefined) {
+      if (!current.messages.includes(text)) current.messages.push(text)
+      current.sources.add(source)
+      return
+    }
+    const buffer = {
+      messages: [text],
+      sources: new Set([source]),
+      timer: setTimeout(() => { void this.flushLeadWake(project) }, AgentOrchestrator.LEAD_WAKE_WINDOW_MS),
+    }
+    buffer.timer.unref?.()
+    this.leadWakeBuffer.set(project.id, buffer)
+  }
+
+  private async flushLeadWake(project: Project): Promise<void> {
+    const buffer = this.leadWakeBuffer.get(project.id)
+    if (buffer === undefined) return
+    this.leadWakeBuffer.delete(project.id)
+    try {
+      const { agent } = await this.ensureProjectLead(project)
+      const sources = [...buffer.sources].join('+')
+      const text = buffer.messages.join('\n\n')
+      agent.followup?.(this.userMessage(text, this.source('ea-coalesced:' + sources, { projectId: project.id })))
+    } catch (error) {
+      this.log('lead coalesced wake failed', error)
     }
   }
 

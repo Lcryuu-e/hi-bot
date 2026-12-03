@@ -152,6 +152,7 @@ export function HandoffCard({ node, openSession, openArtifact }: HandoffCardProp
               key={`${artifact.name}:${artifact.path ?? ''}`}
               type="button"
               className="ea-handoff-file"
+              title={artifact.path}
               onClick={() => { if (artifact.path !== undefined) openArtifact(artifact.path, artifact.name) }}
               disabled={artifact.path === undefined}
             >

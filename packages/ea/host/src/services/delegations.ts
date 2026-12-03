@@ -7,8 +7,8 @@
  * transcript keeps only the outcome instead of the child's tool trace.
  * @module @deepseek-ai/dsh-ea-host/delegations
  */
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { isAbsolute, join, resolve } from 'node:path'
 import { DelegationPlanSchema, TaskPlanSubmitSchema, type Bot, type Delegation, type DelegationArtifact, type DelegationIntent, type TaskPlanReview, type TaskPlanSubmit, type TaskReview } from '@ea/shared'
 import type { AttentionService } from './attention.ts'
 import type { WorkspaceService } from './workspaces.ts'
@@ -213,6 +213,17 @@ export class DelegationsService {
    * @param completion - summary, artifacts, and terminal status.
    * @returns the updated delegation, or undefined when the Session is not delegated.
    */
+  private artifactMetadata(delegation: Delegation, artifacts: readonly DelegationArtifact[] | undefined): DelegationArtifact[] {
+    return (artifacts ?? []).map(artifact => {
+      if (artifact.path === undefined) return artifact
+      const path = isAbsolute(artifact.path) ? artifact.path : resolve(delegation.workspacePath ?? process.cwd(), artifact.path)
+      if (!existsSync(path)) return { ...artifact, path }
+      const size = statSync(path).size
+      const sizeLabel = size < 1024 ? size + ' B' : size < 1024 * 1024 ? (size / 1024).toFixed(1) + ' KB' : (size / 1024 / 1024).toFixed(1) + ' MB'
+      return { ...artifact, path, sizeLabel }
+    })
+  }
+
   async complete(childSessionId: string, completion: DelegationCompletion): Promise<Delegation | undefined> {
     const planning = this.store.findDelegation(item => item.childSessionId === childSessionId && item.status === 'planning')
     if (planning !== undefined) throw new DelegationError('E_PLAN_REQUIRED', '任务计划尚未获主 Bot 批准，不能提交完成。')
@@ -220,18 +231,19 @@ export class DelegationsService {
     if (delegation === undefined) return undefined
     const status = completion.status ?? 'done'
     const needsReview = status === 'done' && (delegation.acceptance?.length ?? 0) > 0
+    const artifacts = this.artifactMetadata(delegation, completion.artifacts)
     const updated = this.store.updateDelegation(delegation.id, {
       status: needsReview ? 'review' : status,
       ...(needsReview ? { reviewState: 'pending' as const } : {}),
       ...(completion.summary === '' ? {} : { summary: completion.summary }),
-      artifacts: [...(completion.artifacts ?? [])],
+      artifacts,
       ...(completion.error === undefined ? {} : { error: completion.error }),
       ...(completion.selfCheck === undefined ? {} : { selfCheck: completion.selfCheck }),
       ...(completion.confidence === undefined ? {} : { confidence: completion.confidence }),
       ...(completion.limitations === undefined ? {} : { limitations: [...completion.limitations] }),
     })
     this.bump(delegation.id)
-    await this.publishResult(updated ?? delegation, status === 'done' ? 'done' : 'failed', completion.summary, completion.artifacts)
+    await this.publishResult(updated ?? delegation, status === 'done' ? 'done' : 'failed', completion.summary, artifacts)
     if (updated !== undefined && this.imDelivery !== undefined) {
       void this.imDelivery.deliverDelegation(updated).then(result => {
         if (result.delivered) this.store.markResultReported(`deleg:${updated.id}`, 'im')

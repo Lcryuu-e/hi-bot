@@ -1,7 +1,7 @@
 /** Conversation View for live task state, not a result inbox. */
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Delegation, DelegationDecision, DelegationIntent, DelegationPlan, ResultEnvelope } from '@ea/shared'
-import { artifactUrl, delegationsApi, resultsApi } from '../api.ts'
+import { artifactUrl, botsApi, delegationsApi, resultsApi } from '../api.ts'
 import { invalidate, useApiData } from '../data.tsx'
 import { Badge, Drawer, EmptyState, Field, Page, PageHeader, TextArea } from '../components.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
@@ -53,6 +53,8 @@ export function TaskView({ mainSessionId, onOpenChild }: {
   const [filter, setFilter] = useState<Filter>('active')
   const [planId, setPlanId] = useState<string | null>(null)
   const [reviewId, setReviewId] = useState<string | null>(null)
+  const links = useApiData('ea:task-view:session-link', botsApi.sessionLinks, { cacheMs: 10_000, pollMs: 30_000 })
+  const projectId = links.data?.find(link => link.sessionId === mainSessionId)?.projectId ?? undefined
   const results = useApiData<ResultEnvelope[]>('ea:task-view', () => resultsApi.list(), { cacheMs: 2_000, pollMs: 5_000 })
   const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list({ parentSessionId: mainSessionId }), { cacheMs: 2_000, pollMs: 3_000 })
   const timeline = useApiData<Array<{ at: string; delegationId: string; title: string; kind: string; label: string }>>('ea:delegation-timeline', () => delegationsApi.timeline(mainSessionId), { cacheMs: 1_000, pollMs: 5_000 })
@@ -65,7 +67,10 @@ export function TaskView({ mainSessionId, onOpenChild }: {
     failed: liveRows.filter(item => item.status === 'failed').length,
   }
   const artifacts = liveRows.flatMap(item => item.artifacts.map(artifact => ({ ...artifact, delegation: item }))).slice(0, 6)
-  const completed = new Map((results.data ?? []).map(item => [item.sourceId, item]))
+  const visibleResults = (results.data ?? []).filter(item => projectId === undefined
+    ? item.projectId === undefined && item.parentSessionId === mainSessionId
+    : item.projectId === projectId)
+  const completed = new Map(visibleResults.map(item => [item.sourceId, item]))
   const active: ResultEnvelope[] = (live.data ?? [])
     .filter(item => item.audience !== 'internal' && (item.status === 'planning' || item.status === 'running') && !completed.has(item.id))
     .map(item => ({
@@ -87,7 +92,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     }))
-  const items = [...active, ...(results.data ?? [])]
+  const items = [...active, ...visibleResults]
     .filter(item => item.audience !== 'internal' && !item.title.startsWith('验证：'))
     .filter(item => matches(item, filter))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))

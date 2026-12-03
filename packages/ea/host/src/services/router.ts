@@ -48,6 +48,7 @@ const NOTICE_COOLDOWN_MS = 10 * 60 * 1000
 export class RouterService {
   private timer?: ReturnType<typeof setInterval>
   private readonly lastNotice = new Map<string, number>()
+  private readonly lastNoticeSignature = new Map<string, string>()
   private readonly lastGateNotice = new Map<string, number>()
   private readonly options: RouterServiceOptions
   private readonly intervalMs: number
@@ -218,9 +219,11 @@ export class RouterService {
     const actionable = this.options.tasks.list(project).filter(task =>
       task.status === 'ready' && task.assigneeBotId !== undefined && task.sessionId === undefined)
     if (actionable.length > 0) {
+      const signature = actionable.map(task => task.id).sort().join('|')
       const last = this.lastNotice.get(project.id) ?? 0
-      if (Date.now() - last >= NOTICE_COOLDOWN_MS) {
+      if (this.lastNoticeSignature.get(project.id) !== signature && Date.now() - last >= NOTICE_COOLDOWN_MS) {
         this.lastNotice.set(project.id, Date.now())
+        this.lastNoticeSignature.set(project.id, signature)
         const names = actionable.slice(0, 6).map(task => `「${task.title}」`).join('、')
         await this.options.orchestrator.notifyLead(project, [
           '[Router tick] 有可派发的任务',
@@ -229,6 +232,8 @@ export class RouterService {
         ].join('\n'), { wake: true, source: 'ea-router-tick' })
         notified = true
       }
+    } else {
+      this.lastNoticeSignature.delete(project.id)
     }
     const gates = this.options.tasks.list(project).filter(task =>
       task.kind === 'gate'

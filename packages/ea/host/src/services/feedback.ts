@@ -49,6 +49,13 @@ export class FeedbackService {
     const task = input.taskId ? this.store.getTask(project.id, input.taskId) : undefined
     if (input.taskId && !task) throw new Error(`Unknown task: ${input.taskId}`)
     if (task && task.projectId !== project.id) throw new Error('Task does not belong to this project')
+    if (task !== undefined && (input.kind === 'delivery' || input.kind === 'review_request')) {
+      const duplicate = this.list(project.id).find(item => item.taskId === task.id
+        && item.kind === input.kind
+        && item.content === input.content
+        && Date.now() - Date.parse(item.createdAt) < 5 * 60_000)
+      if (duplicate !== undefined) return duplicate
+    }
     const now = nowIso()
     const feedback = FeedbackSchema.parse({
       id: makeId('fb'),

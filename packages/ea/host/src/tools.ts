@@ -526,6 +526,9 @@ export function registerEaTools(deps: ToolDeps): void {
       if (waterfall === undefined) throw new EaToolError('E_NO_QUESTIONS', 'user-questions answerer is unavailable.')
       const APPROVE = '确认执行计划'
       const REVISE = '继续修改'
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 10 * 60_000)
+      const signal = exec.signal === undefined ? controller.signal : AbortSignal.any([exec.signal, controller.signal])
       let answer: { answers: Array<{ id: string; selected: readonly string[]; custom?: string }> }
       try {
         answer = await waterfall.call(ctx, scopeTarget(exec.agent, exec.agent), 'user-questions/request', {
@@ -541,10 +544,14 @@ export function registerEaTools(deps: ToolDeps): void {
             intent: { kind: 'plan-review', approve: APPROVE },
           }],
           agent: exec.agent,
-          ...(exec.signal === undefined ? {} : { signal: exec.signal }),
+          signal,
           wait: { callId: String(exec.callId) },
         }, () => Promise.reject(new Error('no user-questions answerer accepted the request'))) as typeof answer
       } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') {
+          ;(exec as unknown as { concludeTurn?: () => void }).concludeTurn?.()
+          return ok({ approved: false, timedOut: true, plan })
+        }
         if (error instanceof Error && (error as Error & { code?: string }).code === 'ASK_CANCELLED') {
           // Native Plan Review's “discuss” dismisses the question and returns
           // control to the composer. End this turn so the next user message is
@@ -553,6 +560,8 @@ export function registerEaTools(deps: ToolDeps): void {
           return ok({ approved: false, cancelled: true, plan })
         }
         throw error
+      } finally {
+        clearTimeout(timeout)
       }
       const item = answer.answers.find(entry => entry.id === 'project-plan-review')
       if (item?.selected.length !== 1 || item.selected[0] !== APPROVE || item.custom !== undefined) {

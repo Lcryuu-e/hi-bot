@@ -1567,6 +1567,7 @@ export const ProjectPlanStageSchema = z.object({
   status: ProjectPlanStageStatus.default('planned'),
   acceptedAt: IsoDate.optional(),
   acceptedBy: z.string().optional(),
+  reportSentAt: IsoDate.optional(),
   calendarEventId: Id.optional(),
 })
 export type ProjectPlanStage = z.infer<typeof ProjectPlanStageSchema>

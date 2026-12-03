@@ -676,6 +676,17 @@ export class TaskService {
       })
       await this.promoteDependentGates(project)
       refreshProjectPlan(this.store, project.id)
+      const plan = this.store.getProjectPlan(project.id)
+      const stage = plan?.stages.find(item => item.taskIds.includes(taskId))
+      if (plan !== undefined && stage?.status === 'awaiting_acceptance' && stage.reportRequired && stage.reportSentAt === undefined) {
+        const at = nowIso()
+        this.store.setProjectPlan({
+          ...plan,
+          stages: plan.stages.map(item => item.id === stage.id ? { ...item, reportSentAt: at } : item),
+          updatedAt: at,
+        })
+        await this.orchestrator.notifyLead(project, '[阶段汇报] ' + stage.title + ' 已完成，请结合任务结果向用户做一次阶段汇报，并说明当前验收状态。', { wake: true, source: 'ea-stage-report' })
+      }
       return next
     }
     if (input.decision === 'escalated') {

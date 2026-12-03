@@ -933,7 +933,9 @@ export function registerEaTools(deps: ToolDeps): void {
         driftFlags: Array.isArray(args.driftFlags) ? args.driftFlags.map(String) : [],
         questions: Array.isArray(args.questions) ? args.questions.map(String) : [],
       })
-      return ok(await deps.tasks.submitTaskPlan(project, task, input, bot.id))
+      const plan = await deps.tasks.submitTaskPlan(project, task, input, bot.id)
+      ;(exec as unknown as { concludeTurn?: () => void }).concludeTurn?.()
+      return ok(plan)
     },
   )
 
@@ -1803,7 +1805,11 @@ export function registerEaTools(deps: ToolDeps): void {
         driftFlags: Array.isArray(args.driftFlags) ? args.driftFlags.map(String) : [],
         questions: Array.isArray(args.questions) ? args.questions.map(String) : [],
       })
-      return ok(await deps.delegations.submitPlan(delegation.id, input, scope.bot.id))
+      const plan = await deps.delegations.submitPlan(delegation.id, input, scope.bot.id)
+      // The approval arrives as a new turn. Ending this turn prevents the worker
+      // from calling wait_agent after the approval message was already queued.
+      ;(exec as unknown as { concludeTurn?: () => void }).concludeTurn?.()
+      return ok(plan)
     },
   )
 

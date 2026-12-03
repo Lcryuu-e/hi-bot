@@ -48,7 +48,7 @@ describe('task plans', () => {
       createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
     }))
     await tasks.submitTaskPlan(project, task, { understanding: '写 PRD', inputs: [], outputs: ['PRD'], steps: ['写'], assumptions: [], risks: [], outOfScope: [], acceptanceMapping: ['覆盖'], driftFlags: [], questions: [] }, 'bot_worker')
-    await tasks.reviewTaskPlan(project, tasks.get(project, task.id)!, { decision: 'approved' }, 'bot_lead')
+    await tasks.reviewTaskPlan(project, tasks.get(project, task.id)!, { decision: 'approved', feedback: '按此执行' }, 'bot_lead')
     mkdirSync(project.workspacePath, { recursive: true })
     const outside = join(tmpdir(), 'outside-' + Date.now() + '.txt')
     writeFileSync(outside, 'x')

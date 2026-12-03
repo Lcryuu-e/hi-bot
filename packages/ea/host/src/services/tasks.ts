@@ -21,8 +21,8 @@ import {
   type TaskPlanSubmit,
   type TaskPlanReview,
 } from '@ea/shared'
-import { existsSync, statSync } from 'node:fs'
-import { basename, extname, isAbsolute, resolve, sep } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs'
+import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { makeId, nowIso, type EnterpriseStore, type TaskEvent } from '../store.ts'
 import type { AgentOrchestrator } from './agents.ts'
 import type { FeedbackService } from './feedback.ts'
@@ -855,6 +855,8 @@ export class TaskService {
   /** Require every recorded artifact to exist inside the project workspace. */
   private normalizeArtifacts(project: Project, task: Task, artifacts: readonly string[] | undefined): string[] {
     const root = resolve(project.workspacePath)
+    const artifactsRoot = join(root, 'artifacts')
+    mkdirSync(artifactsRoot, { recursive: true })
     return (artifacts ?? []).map(raw => {
       const path = resolve(isAbsolute(raw) ? raw : (task.workspacePath ?? project.workspacePath), raw)
       if (path !== root && !path.startsWith(root + sep)) {
@@ -863,7 +865,10 @@ export class TaskService {
       if (!existsSync(path) || !statSync(path).isFile()) {
         throw new Error('Artifact does not exist: ' + raw)
       }
-      return path
+      if (path.startsWith(artifactsRoot + sep)) return path
+      const target = join(artifactsRoot, basename(path))
+      copyFileSync(path, target)
+      return target
     })
   }
 
@@ -909,10 +914,14 @@ export class TaskService {
         status: result.status === 'failed' ? 'failed' : 'done',
         taskId,
         childSessionId: task.sessionId,
-        artifacts: artifacts.map(artifactPath => ({
-          name: artifactPath.split('/').pop() ?? artifactPath,
-          path: artifactPath,
-        })),
+        artifacts: artifacts.map(artifactPath => {
+          const size = statSync(artifactPath).size
+          return {
+            name: artifactPath.split('/').pop() ?? artifactPath,
+            path: artifactPath,
+            sizeLabel: size < 1024 ? size + ' B' : size < 1024 * 1024 ? (size / 1024).toFixed(1) + ' KB' : (size / 1024 / 1024).toFixed(1) + ' MB',
+          }
+        }),
       })
     }
     if (bot) {

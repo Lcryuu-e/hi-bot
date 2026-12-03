@@ -7,9 +7,9 @@
  * @module @deepseek-ai/dsh-ea-ui/client/project/NewProjectDialog
  */
 import { useState, type ReactNode } from 'react'
-import type { Bot, Project } from '@ea/shared'
-import { botsApi, projectsApi } from '../api.ts'
-import { Checkbox, Field, Modal, TextInput } from '../components.tsx'
+import type { Bot, BusinessFlow, Project } from '@ea/shared'
+import { botsApi, flowsApi, projectsApi } from '../api.ts'
+import { Checkbox, Field, Modal, Select, TextInput } from '../components.tsx'
 import { invalidate, useApiData } from '../data.ts'
 
 /** Props of the create-project dialog. */
@@ -29,6 +29,8 @@ export interface NewProjectDialogProps {
  */
 export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogProps): ReactNode {
   const botsRes = useApiData<Bot[]>('ea:project-create-bots', botsApi.list, { cacheMs: 10_000 })
+  const flowsRes = useApiData<BusinessFlow[]>('ea:project-create-flows', flowsApi.list, { cacheMs: 10_000 })
+  const [flowId, setFlowId] = useState('')
   const [memberIds, setMemberIds] = useState<string[]>([])
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -36,6 +38,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
 
   const reset = (): void => {
     setName('')
+    setFlowId('')
     setMemberIds([])
     setError(undefined)
   }
@@ -62,6 +65,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
       // The config page owns the real goal; keep the schema valid until then.
       goal: `${trimmedName}（待配置）`,
       memberBotIds: memberIds,
+      ...(flowId === '' ? {} : { flowId }),
     }).then((project) => {
       invalidate('ea:projects')
       invalidate(/^project:/)
@@ -76,7 +80,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
     <Modal
       open={open}
       title="新建项目"
-      subtitle="先建项目并邀请子 Bot；目标、范围、验收和流程稍后在项目配置里完成"
+      subtitle="选择业务流或留空使用手工计划；目标、范围、验收可稍后在项目配置里补齐"
       onClose={close}
       footer={(
         <>
@@ -89,6 +93,9 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
     >
       <Field label="项目名称" required>
         <TextInput value={name} onChange={setName} placeholder="例如：Nova 上市筹备" onEnter={submit} />
+      </Field>
+      <Field label="业务流" hint="选择后按流程生成阶段任务；留空则使用手工计划">
+        <Select value={flowId} onChange={setFlowId} options={[{ value: '', label: '不使用业务流（手工计划）' }, ...(flowsRes.data ?? []).filter(flow => flow.enabled).map(flow => ({ value: flow.id, label: `${flow.name}（${flow.graph.nodes.length} 节点）` }))]} />
       </Field>
       <Field label="邀请子 Bot" required hint="手动勾选参与项目的子 Bot，不限制数量">
         <div className="ea-project-members-picker">

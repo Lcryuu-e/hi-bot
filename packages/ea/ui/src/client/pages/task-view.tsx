@@ -58,7 +58,7 @@ export function TaskView({ mainSessionId, onOpenChild }: {
   const results = useApiData<ResultEnvelope[]>('ea:task-view', () => resultsApi.list(), { cacheMs: 2_000, pollMs: 5_000 })
   const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list({ parentSessionId: mainSessionId }), { cacheMs: 2_000, pollMs: 3_000 })
   const timeline = useApiData<Array<{ at: string; delegationId: string; title: string; kind: string; label: string }>>('ea:delegation-timeline', () => delegationsApi.timeline(mainSessionId), { cacheMs: 1_000, pollMs: 5_000 })
-  const liveRows = live.data ?? []
+  const liveRows = (live.data ?? []).filter(item => item.audience !== 'internal' && !item.title.startsWith('验证：'))
   const parallel = {
     planning: liveRows.filter(item => item.status === 'planning').length,
     running: liveRows.filter(item => item.status === 'running').length,

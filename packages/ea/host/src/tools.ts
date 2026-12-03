@@ -549,7 +549,7 @@ export function registerEaTools(deps: ToolDeps): void {
             id: 'project-plan-review',
             header: '项目执行计划',
             question: '确认这份项目执行计划并开始执行吗？',
-            detail: markdown,
+            detail: '> 提交时快照：批准后的实时状态以项目「执行计划」页为准。\n\n' + markdown,
             options: [
               { label: APPROVE, description: '确认计划；随后才允许派发阶段任务。' },
               { label: REVISE, description: '返回修改计划，不启动任务。' },

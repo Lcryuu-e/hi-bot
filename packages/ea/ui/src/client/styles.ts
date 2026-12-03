@@ -1605,4 +1605,5 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-task-decision-row small { color: var(--dsw-alias-label-tertiary, #7c8590); white-space: nowrap; }
 /* Enterprise desktop has no cloud account; the shell's account menu is not part of the product. */
 button[aria-label="账号菜单"] { display: none !important; }
+[data-ea-personal-workspace="hidden"] { display: none !important; }
 `

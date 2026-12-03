@@ -565,6 +565,24 @@ function installSettings(ctx: ClientContext): void {
     if (timer === undefined) timer = setInterval(hide, 250)
     return () => { if (timer !== undefined) clearInterval(timer) }
   }, 'ea-ui: hide duplicate IM settings')
+  // The native workspace tree also contains each Bot's personal space. EA's
+  // product tree is project-only: keep personal sessions reachable from their
+  // Bot, but do not render those groups in the project workspace list.
+  ctx.effect(() => {
+    const hidePersonal = (): void => {
+      for (const row of document.querySelectorAll<HTMLElement>('[class*="projectRow"]')) {
+        const title = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
+        if (!title.endsWith('的个人空间')) continue
+        const section = row.closest<HTMLElement>('[class*="groupSection"]')
+        if (section !== null) section.dataset.eaPersonalWorkspace = 'hidden'
+      }
+    }
+    hidePersonal()
+    const observer = new MutationObserver(hidePersonal)
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+    const timer = window.setInterval(hidePersonal, 1_000)
+    return () => { observer.disconnect(); window.clearInterval(timer) }
+  }, 'ea-ui: project-only workspace tree')
   ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
     name: 'conversation.view',
     id: 'ea-tasks',

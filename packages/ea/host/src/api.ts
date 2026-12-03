@@ -959,6 +959,8 @@ async function route(
             }
           }),
           version: current.version + 1,
+          status: current.status === 'approved' ? 'pending' : current.status,
+          ...(current.status === 'approved' ? { approvedAt: undefined, approvedBy: undefined } : {}),
           updatedAt: nowIso(),
         })
         const refreshed = refreshProjectPlan(deps.store, project.id) ?? next

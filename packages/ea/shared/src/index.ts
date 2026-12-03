@@ -1702,3 +1702,17 @@ export const DelegationDecisionSchema = z.object({
   answeredAt: IsoDate.optional(),
 })
 export type DelegationDecision = z.infer<typeof DelegationDecisionSchema>
+
+/* ------------------------------------------------------------------ */
+/* stage reminders                                                     */
+/* ------------------------------------------------------------------ */
+
+export const StageReminderSchema = z.object({
+  key: z.string().min(1),
+  projectId: Id,
+  stageId: Id,
+  acceptanceDate: CalendarDateSchema,
+  daysBefore: z.number().int().nonnegative(),
+  sentAt: IsoDate,
+})
+export type StageReminder = z.infer<typeof StageReminderSchema>

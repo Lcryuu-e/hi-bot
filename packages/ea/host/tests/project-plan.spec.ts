@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { BusinessFlowSchema, ProjectSchema, TaskSchema } from '@ea/shared'
 import { acceptProjectStage, approveProjectPlan, buildFlowPlan, refreshProjectPlan, taskAssignmentBlocker } from '../src/services/project-plan.ts'
 import { projectPlanPath, writeProjectPlanDocument } from '../src/services/project-plan-document.ts'
+import { StageReminderService } from '../src/services/stage-reminders.ts'
 import { createStore } from '../src/store.ts'
 
 const roots: string[] = []
@@ -56,6 +57,28 @@ describe('project execution plan', () => {
     const events = store.listCalendarEvents({ projectId: project.id })
     expect(events.some(event => event.planId === plan.id && event.stageId === plan.stages[0]!.id && event.role === 'stage_acceptance' && event.date === '2026-04-01')).toBe(true)
     expect(first.id).toBe(plan.stages[0]!.taskIds[0])
+  })
+
+  it('sends one reminder before a stage acceptance date', async () => {
+    const { store, project, plan } = setup()
+    const date = new Date()
+    date.setDate(date.getDate() + 3)
+    const acceptanceDate = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
+    const dated = store.setProjectPlan({
+      ...plan,
+      status: 'approved',
+      stages: plan.stages.map(stage => stage.id === plan.stages[0]!.id ? { ...stage, acceptanceDate } : stage),
+    })
+    const sent: string[] = []
+    const reminders = new StageReminderService({
+      store,
+      orchestrator: { notifyLead: async (_project: unknown, text: string) => { sent.push(text) } } as never,
+      imDelivery: { deliverRoutine: async () => true },
+    })
+    await reminders.check()
+    await reminders.check()
+    expect(sent).toHaveLength(1)
+    expect(store.listStageReminders().some(item => item.projectId === project.id && item.stageId === dated.stages[0]!.id)).toBe(true)
   })
 
   it('writes a durable Markdown plan into the project workspace', () => {

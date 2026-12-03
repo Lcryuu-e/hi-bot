@@ -14,6 +14,7 @@ import { getLogger, type CordisContextLike, type Disposer } from './dsh.ts'
 import { createStore, defaultDataDir, makeId, nowIso } from './store.ts'
 import { registerEaTools } from './tools.ts'
 import { ImDeliveryService } from './services/im-delivery.ts'
+import { StageReminderService } from './services/stage-reminders.ts'
 import { installEnterpriseApi } from './api.ts'
 import { AgentOrchestrator } from './services/agents.ts'
 import { ApprovalService } from './services/approvals.ts'
@@ -166,6 +167,18 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     store,
     log: (...args) => logger.warn(...args),
   })
+  const stageReminders = new StageReminderService({
+    store,
+    orchestrator,
+    imDelivery,
+    log: (...args) => logger.warn(...args),
+  })
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => {
+      stageReminders.start()
+      return () => stageReminders.stop()
+    }, 'ea-stage-reminders')
+  }
   const delegations = new DelegationsService({
     store,
     orchestrator,

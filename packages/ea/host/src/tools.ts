@@ -555,6 +555,8 @@ export function registerEaTools(deps: ToolDeps): void {
       const next = store.setProjectPlan({
         ...current,
         version: current.version + 1,
+        status: current.status === 'approved' ? 'pending' : current.status,
+        ...(current.status === 'approved' ? { approvedAt: undefined, approvedBy: undefined } : {}),
         updatedAt: nowIso(),
         stages: current.stages.map(item => item.id !== stage.id ? item : {
           ...item,

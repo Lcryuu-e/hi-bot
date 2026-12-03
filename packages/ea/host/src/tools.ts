@@ -227,6 +227,16 @@ export function registerEaTools(deps: ToolDeps): void {
         }
       }).filter(item => item.id !== '' && item.question !== '')
       if (questions.length === 0) throw new EaToolError('E_QUESTIONS', 'ask_user_question requires at least one question.')
+      const scope = resolveScope(exec, args)
+      const projectId = String(args.projectId ?? scope.link?.projectId ?? '')
+      if (projectId !== '' && store.getProjectPlan(projectId) !== undefined) {
+        const pretendsToConfirmPlan = questions.some(question => question.id === 'plan_confirm'
+          || question.question.includes('确认执行计划')
+          || (question.options ?? []).some(option => option.label.includes('确认计划') || option.label.includes('同意执行')))
+        if (pretendsToConfirmPlan) {
+          throw new EaToolError('E_PLAN_REVIEW', '项目计划确认必须调用 plan_submit，不能使用 ask_user_question 伪装成确认。')
+        }
+      }
       const waterfall = ctx.waterfall
       if (waterfall === undefined) throw new EaToolError('E_NO_QUESTIONS', 'user-questions answerer is unavailable.')
       return await waterfall.call(ctx, scopeTarget(exec.agent, exec.agent), 'user-questions/request', {

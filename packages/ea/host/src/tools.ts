@@ -530,7 +530,7 @@ export function registerEaTools(deps: ToolDeps): void {
       requireLead(scope, project)
       const plan = refreshProjectPlan(store, project.id)
       if (plan === undefined) throw new EaToolError('E_PLAN_NOT_FOUND', '项目还没有执行计划。')
-      if (plan.status === 'approved') return ok({ approved: true, alreadyApproved: true, plan })
+      if (plan.status === 'approved') return ok({ approved: true, alreadyApproved: true, planId: plan.id, version: plan.version, status: plan.status })
       if (exec.agent === undefined || exec.callId === undefined) throw new EaToolError('E_NO_AGENT', 'plan_submit 需要活跃的主 Bot 会话。')
       const path = writeProjectPlanDocument(project, plan, store.listTasks(project.id))
       const markdown = readFileSync(path, 'utf8')
@@ -563,14 +563,14 @@ export function registerEaTools(deps: ToolDeps): void {
       } catch (error) {
         if (timedOut || (error instanceof Error && error.name === 'AbortError')) {
           ;(exec as unknown as { concludeTurn?: () => void }).concludeTurn?.()
-          return ok({ approved: false, timedOut: true, plan })
+          return ok({ approved: false, timedOut: true, planId: plan.id, version: plan.version, status: plan.status })
         }
         if (error instanceof Error && (error as Error & { code?: string }).code === 'ASK_CANCELLED') {
           // Native Plan Review's “discuss” dismisses the question and returns
           // control to the composer. End this turn so the next user message is
           // the revision instruction, not a model guess.
           ;(exec as unknown as { concludeTurn?: () => void }).concludeTurn?.()
-          return ok({ approved: false, cancelled: true, plan })
+          return ok({ approved: false, cancelled: true, planId: plan.id, version: plan.version, status: plan.status })
         }
         throw error
       } finally {
@@ -578,10 +578,10 @@ export function registerEaTools(deps: ToolDeps): void {
       }
       const item = answer.answers.find(entry => entry.id === 'project-plan-review')
       if (item?.selected.length !== 1 || item.selected[0] !== APPROVE || item.custom !== undefined) {
-        return ok({ approved: false, feedback: item?.custom ?? '', plan })
+        return ok({ approved: false, feedback: item?.custom ?? '', planId: plan.id, version: plan.version, status: plan.status })
       }
       const approved = approveProjectPlan(store, project.id)
-      return ok({ approved: true, plan: approved })
+      return ok({ approved: true, planId: approved.id, version: approved.version, status: approved.status })
     },
   )
 
@@ -937,7 +937,7 @@ export function registerEaTools(deps: ToolDeps): void {
       })
       const plan = await deps.tasks.submitTaskPlan(project, task, input, bot.id)
       ;(exec as unknown as { concludeTurn?: () => void }).concludeTurn?.()
-      return ok(plan)
+      return ok({ id: plan.id, taskId: plan.taskId, status: plan.status })
     },
   )
 
@@ -1811,7 +1811,7 @@ export function registerEaTools(deps: ToolDeps): void {
       // The approval arrives as a new turn. Ending this turn prevents the worker
       // from calling wait_agent after the approval message was already queued.
       ;(exec as unknown as { concludeTurn?: () => void }).concludeTurn?.()
-      return ok(plan)
+      return ok({ id: plan.id, delegationId: plan.delegationId, status: plan.status })
     },
   )
 

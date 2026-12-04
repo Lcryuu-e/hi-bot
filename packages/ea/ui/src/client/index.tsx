@@ -565,6 +565,19 @@ function installSettings(ctx: ClientContext): void {
     if (timer === undefined) timer = setInterval(hide, 250)
     return () => { if (timer !== undefined) clearInterval(timer) }
   }, 'ea-ui: hide duplicate IM settings')
+  // Publish the shell's resolved color scheme for product surfaces that are
+  // not yet expressed with --dsw-* tokens (the board's dark editorial palette).
+  ctx.effect(() => {
+    const apply = (): void => {
+      const scheme = getComputedStyle(document.documentElement).colorScheme || ''
+      document.body.dataset.eaTheme = scheme.includes('light') ? 'light' : 'dark'
+    }
+    apply()
+    const observer = new MutationObserver(apply)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-ds-theme-source'] })
+    const timer = window.setInterval(apply, 1_000)
+    return () => { observer.disconnect(); window.clearInterval(timer) }
+  }, 'ea-ui: resolved color scheme')
   // The native workspace tree also contains each Bot's personal space. EA's
   // product tree is project-only: keep personal sessions reachable from their
   // Bot, but do not render those groups in the project workspace list.
@@ -574,7 +587,19 @@ function installSettings(ctx: ClientContext): void {
         const title = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
         if (!title.endsWith('的个人空间')) continue
         const section = row.closest<HTMLElement>('[class*="groupSection"]')
-        if (section !== null) section.dataset.eaPersonalWorkspace = 'hidden'
+        if (section !== null) {
+          section.dataset.eaPersonalWorkspace = 'hidden'
+          continue
+        }
+      }
+      for (const row of document.querySelectorAll<HTMLElement>('[class*="projectRow"]')) {
+        const title = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
+        const section = row.closest<HTMLElement>('[class*="groupSection"]')
+        if (title === '' || section === null) continue
+        for (const session of section.querySelectorAll<HTMLElement>('[class*="sessionRow"]')) {
+          const sessionTitle = session.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
+          if (sessionTitle === title) session.dataset.eaDuplicateProjectSession = 'hidden'
+        }
       }
     }
     hidePersonal()

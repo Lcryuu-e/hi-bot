@@ -67,13 +67,16 @@ export class StageReminderService {
           if (this.options.store.getStageReminder(key) !== undefined) continue
           const tasks = this.options.store.listTasks(project.id).filter(task => stage.taskIds.includes(task.id))
           const done = tasks.filter(task => task.status === 'done').length
+          const awaiting = tasks.filter(task => task.status === 'review').length
+          const unfinished = tasks.filter(task => task.status !== 'done' && task.status !== 'review').length
           const message = [
             '[阶段验收提醒]',
             '项目：' + project.name,
             '阶段：' + this.stageLabel(stage, done, tasks.length),
             '验收日期：' + stage.acceptanceDate,
             days === 0 ? '今天需要验收。' : '距离验收还有 ' + days + ' 天。',
-            tasks.length > 0 && done < tasks.length ? '该阶段还有任务未完成；到期不会自动放行。' : '',
+            awaiting > 0 ? '该阶段已有 ' + awaiting + ' 个任务交付，等待验收。' : '',
+            unfinished > 0 ? '该阶段还有 ' + unfinished + ' 个任务未完成；到期不会自动放行。' : '',
           ].filter(Boolean).join('\n')
           this.options.store.appendMessage({
             id: 'msg_' + Math.random().toString(36).slice(2, 18),

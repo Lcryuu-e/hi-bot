@@ -300,7 +300,15 @@ export class DelegationsService {
       if (delegation.status === 'review') entries.push({ at: delegation.updatedAt, delegationId: delegation.id, title: delegation.title, kind: 'review', label: '待验收' })
       if (delegation.status === 'failed') entries.push({ at: delegation.updatedAt, delegationId: delegation.id, title: delegation.title, kind: 'failed', label: '失败' })
     }
-    return entries.sort((left, right) => left.at.localeCompare(right.at))
+    const seen = new Set<string>()
+    return entries
+      .sort((left, right) => left.at.localeCompare(right.at))
+      .filter(entry => {
+        const key = entry.delegationId + '|' + entry.kind + '|' + entry.label + '|' + entry.at
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
   }
 
   /** Latest plan for a delegation, if the child has submitted one. */

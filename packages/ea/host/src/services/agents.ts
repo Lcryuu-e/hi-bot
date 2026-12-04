@@ -72,7 +72,7 @@ export class AgentOrchestrator {
   private readonly taskGenerations = new Map<string, number>()
   private readonly leadWakeBuffer = new Map<string, { messages: string[]; sources: Set<string>; timer: ReturnType<typeof setTimeout> }>()
   private readonly lastUserSource = new Map<string, string>()
-  private static readonly LEAD_WAKE_WINDOW_MS = 1_500
+  private static readonly LEAD_WAKE_WINDOW_MS = 3_000
   private readonly ctx: CordisContextLike
   private readonly store: EnterpriseStore
   private readonly memory: ProjectMemoryService

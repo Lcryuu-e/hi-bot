@@ -164,8 +164,9 @@ export class ProjectService {
         updatedAt: at,
       })
     }
-    await this.orchestrator.notifyLead(project, waitingText + ' 不要自动拆解或派任务，等用户先描述需求。', { wake: false, source: 'ea-project' })
-
+    // Creation is a UI/state action. Injecting the waiting text here starts a
+    // model request before the user has said anything; the project conversation
+    // already renders the same guidance as a static empty state.
     this.audit.append({
       actorType: actor === 'user' ? 'user' : 'bot',
       actorId: actor === 'user' ? undefined : lead.id,

@@ -1033,6 +1033,10 @@ export class AgentOrchestrator {
     if (!bot) throw new Error('Task has no assignable bot')
     const { sessionId, agent } = await this.ensureWorkerSession(project, task, bot)
     const upstream = task.kind === 'integration' ? this.upstreamArtifacts(project, task) : []
+    // A flow or lead-written brief may contain the project's absolute artifacts
+    // path. Workers run with the task workspace as sandbox root, so translate it
+    // to the task-relative path the sandbox can write.
+    const brief = task.brief.replaceAll(join(project.workspacePath, 'artifacts') + '/', 'artifacts/')
     const prompt = [
       `[项目任务] ${task.title}`,
       '',
@@ -1041,7 +1045,7 @@ export class AgentOrchestrator {
       `负责人：${bot.name}`,
       '',
       '## 任务书',
-      task.brief,
+      brief,
       '',
       '## 验收标准',
       ...(task.acceptance.length ? task.acceptance.map(item => `- ${item}`) : ['- （未提供，按任务书交付）']),

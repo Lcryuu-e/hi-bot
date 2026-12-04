@@ -62,7 +62,7 @@ import { GeneralDefaults } from './settings/GeneralDefaults.tsx'
 import { DshProvider, invalidate, useApiData } from './data.tsx'
 import { ToastProvider } from './toast.tsx'
 import { ErrorBoundary } from './components.tsx'
-import { approvalsApi, attentionApi, botsApi, projectsApi, settingsApi } from './api.ts'
+import { approvalsApi, artifactUrl, attentionApi, botsApi, projectsApi, settingsApi } from './api.ts'
 import { BotCreateDialog } from './bots/BotCreateDialog.tsx'
 import { BotImportDialog } from './bots/BotImportDialog.tsx'
 import { openSession } from './dsh-client.ts'
@@ -706,7 +706,15 @@ export function apply(ctx: ClientContext): void {
     ((props: never) => HandoffCard({
       ...(props as unknown as Parameters<typeof HandoffCard>[0]),
       openSession: (sessionId: string) => { openSession(ctx, sessionId) },
-      openArtifact: (path: string) => { void ctx.sidebarRight.openResource('dsh-resource://file/' + path.replace(/^\//, '')) },
+      openArtifact: (path: string) => {
+        const url = artifactUrl(path)
+        void fetch(url).then((response) => {
+          if (!response.ok) throw new Error(response.status === 404 ? '产物文件不存在' : '产物不可访问')
+          window.open(url, '_blank', 'noopener,noreferrer')
+        }).catch((error: unknown) => {
+          window.alert(error instanceof Error ? error.message : String(error))
+        })
+      },
     })) as never,
   )), 'ea-ui: handoff renderer')
 

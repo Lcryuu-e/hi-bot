@@ -58,6 +58,15 @@ export class AttentionService {
       && (input.routineId === undefined ? item.routineId === undefined : item.routineId === input.routineId),
     )
     if (existing !== undefined) return existing
+    const dismissed = this.store.listAttention({ status: 'cancelled' }).find(item =>
+      item.kind === input.kind
+      && (input.projectId === undefined ? item.projectId === undefined : item.projectId === input.projectId)
+      && (input.taskId === undefined ? item.taskId === undefined : item.taskId === input.taskId)
+      && (input.delegationId === undefined ? item.delegationId === undefined : item.delegationId === input.delegationId)
+      && (input.parentSessionId === undefined ? item.parentSessionId === undefined : item.parentSessionId === input.parentSessionId)
+      && Date.now() - Date.parse(item.updatedAt) < 24 * 60 * 60_000,
+    )
+    if (dismissed !== undefined) return dismissed
     const now = nowIso()
     return this.store.setAttention(AttentionSchema.parse({
       id: makeId('attn'),

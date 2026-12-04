@@ -52,7 +52,7 @@ export class FeedbackService {
     if (task !== undefined && (input.kind === 'delivery' || input.kind === 'review_request')) {
       const duplicate = this.list(project.id).find(item => item.taskId === task.id
         && item.kind === input.kind
-        && item.content === input.content
+        && (item.content === input.content || Date.now() - Date.parse(item.createdAt) < 60_000)
         && Date.now() - Date.parse(item.createdAt) < 5 * 60_000)
       if (duplicate !== undefined) return duplicate
     }

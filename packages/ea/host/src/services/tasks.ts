@@ -295,6 +295,9 @@ export class TaskService {
       : this.store.updateTask(project.id, original.id, { workspacePath }) ?? original
     const bot = this.store.getBot(botId)
     if (!bot || bot.kind !== 'worker' || !bot.enabled) throw new Error(`Unknown or disabled worker bot: ${botId}`)
+    if (project.memberBotIds.length > 0 && !project.memberBotIds.includes(botId)) {
+      throw new Error(`Worker ${bot.name} is not a member of this project; invite it before assignment`)
+    }
     const blocking = task.dependsOn.filter(dependency => this.store.getTask(project.id, dependency)?.status !== 'done')
     if (blocking.length > 0) throw new Error(`Task is blocked by: ${blocking.join(', ')}`)
     if (task.sessionId && task.assigneeBotId !== botId) {

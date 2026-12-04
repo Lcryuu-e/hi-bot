@@ -95,7 +95,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
         <TextInput value={name} onChange={setName} placeholder="例如：Nova 上市筹备" onEnter={submit} />
       </Field>
       <Field label="业务流" hint="选择后按流程生成阶段任务；留空则使用手工计划">
-        <Select value={flowId} onChange={setFlowId} options={[{ value: '', label: '不使用业务流（手工计划）' }, ...(flowsRes.data ?? []).filter(flow => flow.enabled).map(flow => ({ value: flow.id, label: `${flow.name}（${flow.graph.nodes.length} 节点）` }))]} />
+        <Select value={flowId} onChange={setFlowId} options={[{ value: '', label: '不使用业务流（手工计划）' }, ...(flowsRes.data ?? []).filter(flow => flow.enabled).map(flow => ({ value: flow.id, label: flow.name }))]} />
       </Field>
       <Field label="邀请子 Bot" required hint="手动勾选参与项目的子 Bot，不限制数量">
         <div className="ea-project-members-picker">

@@ -721,7 +721,7 @@ async function route(
     }))
     const taskResults = deps.store.listProjects().flatMap(project => deps.store.listTasks(project.id)
       .filter(task => botId === undefined || task.assigneeBotId === botId)
-      .filter(task => task.result !== undefined)
+      .filter(task => task.status !== 'cancelled')
       .map(task => ({
         id: `task:${task.id}`,
         source: 'task' as const,

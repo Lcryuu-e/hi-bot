@@ -668,7 +668,7 @@ async function route(
         }
       }
     }
-    if (!allowed) throw new HttpError(403, 'ARTIFACT_FORBIDDEN', 'Only recorded task or delegation artifacts can be opened')
+    if (!allowed) throw new HttpError(404, 'ARTIFACT_NOT_FOUND', 'Artifact is not registered or no longer exists')
     let size = 0
     try { size = statSync(requested).size } catch { throw new HttpError(404, 'ARTIFACT_NOT_FOUND', 'Artifact not found') }
     if (size > 20 * 1024 * 1024) throw new HttpError(413, 'ARTIFACT_TOO_LARGE', 'Artifact exceeds 20 MB')
@@ -995,6 +995,10 @@ async function route(
             await deps.orchestrator.notifyLead(project, '[阶段验收通过] 阶段「' + stage.title + '」已通过，请继续派发下一阶段任务；日期到点不会自动派发。', { wake: true, source: 'ea-stage-accepted' })
           })()
         }
+        return
+      }
+      if (segments.length === 4 && segments[3] === 'attention' && method === 'GET') {
+        sendJson(res, 200, { items: deps.attention.list({ projectId: project.id }) })
         return
       }
       if (segments.length === 3 && method === 'GET') {

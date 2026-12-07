@@ -1653,4 +1653,5 @@ body[data-ea-theme="light"] .ea-b7-event-popover > header button { background: #
 .ea-project-question-head { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: #8a6a1d; }
 .ea-project-question p { margin: 0; font-size: 13px; line-height: 1.6; color: #20242a; }
 .ea-project-question-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.ea-host-offline { position: fixed; z-index: 9999; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(680px, calc(100vw - 32px)); padding: 10px 14px; border: 1px solid #c94a4a; border-radius: 10px; background: #2b1414; color: #ffd9d9; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.28); }
 `

@@ -685,6 +685,32 @@ export function apply(ctx: ClientContext): void {
     openSession: navigation.openSession,
   })
 
+  // A dead Host looks like an empty product unless the shell says so.
+  ctx.effect(() => {
+    let timer: number | undefined
+    let banner: HTMLDivElement | undefined
+    const check = async (): Promise<void> => {
+      try {
+        const response = await fetch('/enterprise/api/health', { cache: 'no-store' })
+        if (!response.ok) throw new Error(String(response.status))
+        banner?.remove()
+        banner = undefined
+      } catch {
+        if (banner !== undefined) return
+        banner = document.createElement('div')
+        banner.className = 'ea-host-offline'
+        banner.textContent = '后台已断开，请重启 Host 后刷新页面；当前数据可能不完整。'
+        document.body.appendChild(banner)
+      }
+    }
+    void check()
+    timer = window.setInterval(() => { void check() }, 5_000)
+    return () => {
+      if (timer !== undefined) window.clearInterval(timer)
+      banner?.remove()
+    }
+  }, 'ea-ui: host offline banner')
+
   // Bot handoff cards inside the native Chat flow.
   ctx.effect(() => {
     const dispose = ctx.uiConversation.events.register(eaHandoffDefinition)

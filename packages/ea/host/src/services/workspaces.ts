@@ -40,7 +40,10 @@ export class WorkspaceService {
     const parent = join(base, '.ea', git ? 'worktrees' : 'tasks')
     const target = join(parent, id)
     this.assertInside(base, target)
-    if (existsSync(target)) return { path: target, mode: git ? 'worktree' : 'directory' }
+    if (existsSync(target)) {
+      mkdirSync(join(target, 'artifacts'), { recursive: true })
+      return { path: target, mode: git ? 'worktree' : 'directory' }
+    }
     mkdirSync(parent, { recursive: true })
     if (git) {
       try {
@@ -48,9 +51,11 @@ export class WorkspaceService {
       } catch (error) {
         throw new Error(`git worktree preparation failed: ${error instanceof Error ? error.message : String(error)}`)
       }
+      mkdirSync(join(target, 'artifacts'), { recursive: true })
       return { path: target, mode: 'worktree' }
     }
     mkdirSync(target, { recursive: true })
+    mkdirSync(join(target, 'artifacts'), { recursive: true })
     for (const file of ['PROJECT.md', 'MEMORY.md']) {
       const source = join(base, file)
       if (existsSync(source)) {

@@ -281,7 +281,7 @@ export class AgentOrchestrator {
         project.successCriteria.length ? `验收标准：${project.successCriteria.join('；')}` : '',
         '',
         '## 项目记忆摘要',
-        this.memory.contextSummary(project, task ? `${task.title}\n${task.brief}` : undefined),
+        this.memory.contextSummary(project, undefined, task ? 5 : 8),
       )
       if (bot.kind === 'lead' && kind === 'lead') {
         lines.push(
@@ -1078,6 +1078,8 @@ export class AgentOrchestrator {
       '4. 长期共享的事实/决策用 project_memory_write 写入，并带证据。',
       '5. 完成时**必须**调用 task_complete，提交 summary/output/evidence/artifacts；不要只在回复里说完成。',
       '6. 需要外部写操作时先 approval_request；不要伪造执行结果。',
+      '7. 独立工具调用尽量合并；写完产物后不要重复读取全文，Host 会在 task_complete 校验并复制。',
+      '8. 同一错误或沙箱拒绝连续出现两次时停止重试，写 requiresAttention 反馈，不要无限提权。',
     ].join('\n')
     const generation = (this.taskGenerations.get(task.id) ?? 0) + 1
     this.taskGenerations.set(task.id, generation)

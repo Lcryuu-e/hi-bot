@@ -24,7 +24,8 @@ function stageStatus(plan: ProjectExecutionPlan, stage: ProjectPlanStage, tasks:
   if (own.length > 0 && own.every(task => task.status === 'done')) return 'awaiting_acceptance'
   const gate = own.find(task => task.kind === 'gate')
   const work = own.filter(task => task.kind !== 'gate')
-  if (stage.acceptanceBy === 'user' && gate?.status === 'ready' && work.every(task => task.status === 'done')) {
+  const dependenciesAccepted = stage.dependsOn.every(id => plan.stages.find(item => item.id === id)?.status === 'accepted')
+  if (stage.acceptanceBy === 'user' && gate?.status === 'ready' && work.every(task => task.status === 'done') && dependenciesAccepted) {
     return 'awaiting_acceptance'
   }
   if (own.some(task => task.status === 'running' || task.status === 'waiting_input')) return 'running'

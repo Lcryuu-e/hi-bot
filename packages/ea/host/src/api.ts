@@ -976,6 +976,16 @@ async function route(
         return
       }
       if (segments.length === 7 && segments[3] === 'plan' && segments[4] === 'stages' && segments[5] && segments[6] === 'accept' && method === 'POST') {
+        const before = deps.store.getProjectPlan(project.id)
+        const pendingStage = before?.stages.find(item => item.id === segments[5])
+        if (pendingStage?.acceptanceBy === 'user') {
+          const own = pendingStage.taskIds.map(id => deps.store.getTask(project.id, id)).filter((task): task is NonNullable<typeof task> => task !== undefined)
+          const gate = own.find(task => task.kind === 'gate' && task.status === 'ready')
+          const workDone = own.filter(task => task.kind !== 'gate').every(task => task.status === 'done')
+          if (gate !== undefined && workDone) {
+            await deps.tasks.review(project, gate.id, { decision: 'accepted', summary: '用户阶段验收通过', reviewer: 'user' })
+          }
+        }
         const accepted = acceptProjectStage(deps.store, project.id, segments[5])
         const stage = accepted.stages.find(item => item.id === segments[5])
         sendJson(res, 200, accepted)

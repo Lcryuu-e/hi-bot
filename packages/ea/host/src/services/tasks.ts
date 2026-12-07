@@ -523,6 +523,11 @@ export class TaskService {
     input: { decision: TaskReviewDecision; summary?: string; criteria?: readonly { index: number; met: boolean; note?: string }[]; reviewer?: 'user' | 'lead' },
   ): Promise<Task> {
     if (task.status !== 'ready' && task.status !== 'review') throw new Error('Gate 尚未满足输入，不能验收')
+    const plan = this.store.getProjectPlan(project.id)
+    const planStage = plan?.stages.find(stage => stage.taskIds.includes(task.id))
+    if (planStage?.acceptanceBy === 'user' && planStage.acceptedAt === undefined && (input.reviewer ?? 'lead') !== 'user') {
+      throw new Error('该阶段需要用户验收；主 Bot 不能提前完成 Gate。')
+    }
     const upstream = task.dependsOn.map(id => this.store.getTask(project.id, id)).filter((item): item is Task => item !== undefined)
     const blocked = upstream.filter(item => item.status !== 'done')
     if (blocked.length > 0) throw new Error(`Gate 上游未完成：${blocked.map(item => item.title).join('、')}`)

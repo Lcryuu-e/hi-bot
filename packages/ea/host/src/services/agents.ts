@@ -1322,6 +1322,9 @@ export class AgentOrchestrator {
     }
     const agentCtx = (agent as unknown as { ctx?: { compaction?: unknown; get?: (name: string) => unknown } }).ctx
     const rootCtx = this.ctx as unknown as { compaction?: unknown; get?: (name: string) => unknown }
+    // Compaction crashes observed in R5 killed the host process. Keep the
+    // durable summary always, but make automatic in-process compaction opt-in.
+    if (process.env.EA_ENABLE_STAGE_COMPACTION !== '1') return false
     const compaction = (agentCtx?.compaction ?? agentCtx?.get?.('compaction') ?? rootCtx.compaction ?? rootCtx.get?.('compaction')) as {
       compactNow?: (agent: unknown, signal: AbortSignal) => Promise<unknown>
     } | undefined

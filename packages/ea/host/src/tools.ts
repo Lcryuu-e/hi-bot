@@ -634,7 +634,9 @@ export function registerEaTools(deps: ToolDeps): void {
       const stage = plan?.stages.find(item => item.id === String(args.stageId))
       if (stage === undefined) throw new EaToolError('E_STAGE_NOT_FOUND', '未知阶段。')
       if (stage.acceptanceBy !== 'lead') throw new EaToolError('E_USER_ACCEPTANCE', '该阶段需要用户在项目执行计划中验收。')
-      const accepted = acceptProjectStage(store, project.id, stage.id, scope.bot?.id ?? 'lead')
+      const accepted = acceptProjectStage(store, project.id, stage.id, 'lead')
+      const acceptedStage = accepted.stages.find(item => item.id === stage.id) ?? stage
+      await deps.orchestrator.foldCompletedStage(project, acceptedStage, accepted)
       await deps.orchestrator.notifyLead(project, '[阶段验收通过] 阶段「' + stage.title + '」已通过，请继续派发下一阶段任务；日期到点不会自动派发。', { wake: true, source: 'ea-stage-accepted' })
       return ok(accepted)
     },

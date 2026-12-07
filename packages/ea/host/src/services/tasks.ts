@@ -653,7 +653,11 @@ export class TaskService {
     },
   ): Promise<Task> {
     const task = this.require(project, taskId)
-    if (task.kind === 'gate') return this.reviewGate(project, task, input)
+    if (task.kind === 'gate') {
+      const next = await this.reviewGate(project, task, input)
+      refreshProjectPlan(this.store, project.id)
+      return next
+    }
     if (task.status !== 'review') throw new Error('Only a task in review can be reviewed')
     const now = nowIso()
     const review: TaskReview = {

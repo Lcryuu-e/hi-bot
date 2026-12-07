@@ -50,6 +50,7 @@ import {
 import { ApprovalsPanel } from './pages/approvals.tsx'
 import { AttentionInboxPanel } from './pages/attention-inbox.tsx'
 import { TaskView } from './pages/task-view.tsx'
+import { ProjectPlanView } from './pages/project-plan-view.tsx'
 import { SessionTabs, sessionTabs } from './session-tabs.tsx'
 import { ChildArtifactStrip } from './child-artifacts.tsx'
 import { ActiveTaskBar } from './active-tasks.tsx'
@@ -588,6 +589,30 @@ function installSettings(ctx: ClientContext): void {
       }}
     />
   )) as never)), 'ea-ui: task view')
+
+  ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
+    name: 'conversation.view',
+    id: 'ea-project-plan',
+    order: 25,
+    label: () => '执行计划',
+  }, ((props: { sessionId?: string }) => <ProjectPlanView sessionId={props.sessionId ?? ''} />) as never)), 'ea-ui: project plan view')
+  // The plan tab belongs to project Sessions only; the slot registry is global, so
+  // hide its header button when the shell is not in project mode.
+  ctx.effect(() => {
+    const hide = (): void => {
+      const project = document.body.dataset.eaMode === 'projects'
+      for (const button of document.querySelectorAll<HTMLElement>('button, [role="tab"]')) {
+        if (button.textContent?.trim() === '执行计划') {
+          if (project) button.style.removeProperty('display')
+          else button.style.display = 'none'
+        }
+      }
+    }
+    hide()
+    const observer = new MutationObserver(hide)
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ea-mode'] })
+    return () => observer.disconnect()
+  }, 'ea-ui: project-only plan tab')
 
   ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
     { name: 'conversation.session.header.actions', id: 'ea-session-tabs', order: 60 },

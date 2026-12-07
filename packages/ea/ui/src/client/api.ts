@@ -389,6 +389,7 @@ export const tasksApi = {
   get: (id: string) => get<Task>(`/api/tasks/${enc(id)}`),
   plan: (id: string) => get<TaskExecutionPlan | null>(`/api/tasks/${enc(id)}/plan`),
   decisions: async (id: string) => normalizeList(await get<{ items: TaskDecision[] }>(`/api/tasks/${enc(id)}/decisions`)),
+  usage: (id: string) => get<{ requests: number; inputTokens: number; outputTokens: number; totalTokens: number; sources: string[] }>(`/api/tasks/${enc(id)}/usage`),
   planReview: (id: string, input: TaskPlanReview) => post<TaskExecutionPlan>(`/api/tasks/${enc(id)}/plan-review`, input),
   patch: (id: string, input: TaskPatch) => patch<Task>(`/api/tasks/${enc(id)}`, input),
   interrupt: (id: string, input: TaskInterrupt) => post<Task>(`/api/tasks/${enc(id)}/interrupt`, input),

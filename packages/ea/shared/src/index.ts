@@ -766,6 +766,13 @@ export const TaskReviewSchema = z.object({
 })
 export type TaskReview = z.infer<typeof TaskReviewSchema>
 
+export const ExpectedOutputSchema = z.object({
+  title: z.string().min(1).max(200),
+  format: z.string().max(32).default('md'),
+  required: z.boolean().default(true),
+})
+export type ExpectedOutput = z.infer<typeof ExpectedOutputSchema>
+
 export const TaskSchema = z.object({
   ...EntityMeta,
   projectId: Id,
@@ -773,6 +780,7 @@ export const TaskSchema = z.object({
   title: z.string().min(1).max(200),
   brief: z.string().min(1),
   acceptance: z.array(z.string()).default([]),
+  expectedOutputs: z.array(ExpectedOutputSchema).default([]),
   assigneeBotId: Id.optional(),
   status: TaskStatus.default('todo'),
   priority: TaskPriority.default('normal'),
@@ -802,6 +810,7 @@ export const TaskCreateSchema = z.object({
   title: z.string().min(1).max(200),
   brief: z.string().min(1),
   acceptance: z.array(z.string()).optional(),
+  expectedOutputs: z.array(ExpectedOutputSchema).optional(),
   gateRules: GateRulesSchema.optional(),
   assigneeBotId: Id.optional(),
   priority: TaskPriority.optional(),

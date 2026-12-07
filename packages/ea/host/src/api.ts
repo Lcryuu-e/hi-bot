@@ -1091,6 +1091,18 @@ async function route(
     }
     if (segments.length === 4) {
       const action = segments[3]
+      if (action === 'usage' && method === 'GET') {
+        const rows = deps.store.listTokenUsage({ projectId: project.id })
+          .filter(item => task.sessionId !== undefined && item.sessionId === task.sessionId)
+        sendJson(res, 200, {
+          requests: rows.length,
+          inputTokens: rows.reduce((sum, item) => sum + item.inputTokens, 0),
+          outputTokens: rows.reduce((sum, item) => sum + item.outputTokens, 0),
+          totalTokens: rows.reduce((sum, item) => sum + item.totalTokens, 0),
+          sources: [...new Set(rows.map(item => item.source).filter((value): value is string => value !== undefined))],
+        })
+        return
+      }
       if (action === 'decisions' && method === 'GET') {
         sendJson(res, 200, { items: deps.store.listTaskDecisions(task.id) })
         return

@@ -74,6 +74,7 @@ export function TaskDetailContent({
   const [planFeedback, setPlanFeedback] = useState('')
   const planRes = useApiData<TaskExecutionPlan | null>(`ea:task-plan:${task.id}`, () => tasksApi.plan(task.id), { cacheMs: 0, pollMs: 15_000 })
   const decisions = useApiData<TaskDecision[]>(`ea:task-decisions:${task.id}`, () => tasksApi.decisions(task.id), { cacheMs: 0, pollMs: 15_000 })
+  const usage = useApiData(`ea:task-usage:${task.id}`, () => tasksApi.usage(task.id), { cacheMs: 0, pollMs: 15_000 })
 
   const taskFeedback = useMemo(() => feedbacks.filter(item => item.taskId === task.id), [feedbacks, task.id])
   const statusOptions = task.status === 'done' ? STATUS_OPTIONS : STATUS_OPTIONS.filter(option => option.value !== 'done')
@@ -190,6 +191,9 @@ export function TaskDetailContent({
         </div>
       </div>
 
+      {usage.data === undefined ? null : (
+        <div className="ea-task-usage">执行用量：{usage.data.requests} 次请求 · {(usage.data.totalTokens / 1000).toFixed(1)}K token</div>
+      )}
       {(decisions.data ?? []).length > 0 ? (
         <section className="ea-task-decision-history">
           <div className="ea-task-section-title">决策记录</div>

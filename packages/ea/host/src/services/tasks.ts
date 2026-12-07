@@ -155,6 +155,7 @@ export class TaskService {
       title: input.title,
       brief: input.brief,
       acceptance: input.acceptance ?? [],
+      expectedOutputs: input.expectedOutputs ?? [],
       ...(input.gateRules === undefined ? {} : { gateRules: input.gateRules }),
       assigneeBotId: input.assigneeBotId,
       status: kind === 'gate'
@@ -890,6 +891,10 @@ export class TaskService {
       throw new Error('Only the assigned worker can complete this task')
     }
     const artifacts = this.normalizeArtifacts(project, task, result.artifacts)
+    const requiredOutputs = task.expectedOutputs.filter(output => output.required)
+    if (requiredOutputs.length > 0 && artifacts.length === 0) {
+      throw new Error('任务声明了必须交付的文档，但 artifacts 为空：' + requiredOutputs.map(output => output.title).join('、'))
+    }
     const next = this.store.updateTask(project.id, taskId, {
       status: result.status === 'failed' ? 'failed' : 'review',
       ...(result.status === 'failed' ? {} : { reviewState: 'pending' }),
@@ -1023,6 +1028,7 @@ export class TaskService {
         title: node.title,
         brief: buildFlowTaskBrief(flow, node),
         acceptance: node.acceptance,
+        expectedOutputs: node.outputs.map(output => ({ title: output.title, format: output.format, required: output.required })),
         dependsOn,
         flowNodeId: node.id,
         createdBy: 'lead',

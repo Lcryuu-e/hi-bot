@@ -1076,6 +1076,11 @@ export class AgentOrchestrator {
       '',
       '## 验收标准',
       ...(task.acceptance.length ? task.acceptance.map(item => `- ${item}`) : ['- （未提供，按任务书交付）']),
+      ...(task.expectedOutputs.length > 0 ? [
+        '',
+        '## 必须交付文档',
+        ...task.expectedOutputs.map(output => `- ${output.title}（${output.format}，${output.required ? '必须' : '可选'}）`),
+      ] : []),
       '',
       ...(upstream.length > 0 ? [
         '',

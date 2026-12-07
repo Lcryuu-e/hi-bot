@@ -1648,4 +1648,5 @@ body[data-ea-theme="light"] .ea-b7-event-popover { background: #fff; border-colo
 body[data-ea-theme="light"] .ea-b7-event-popover > header strong { color: #20242a; }
 body[data-ea-theme="light"] .ea-b7-event-popover > header span { color: #6b7580; }
 body[data-ea-theme="light"] .ea-b7-event-popover > header button { background: #f1f3f6; border-color: #dde2e8; color: #5b6470; }
+.ea-task-usage { margin: 8px 0; font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 `

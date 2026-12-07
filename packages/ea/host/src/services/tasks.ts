@@ -895,6 +895,15 @@ export class TaskService {
     if (requiredOutputs.length > 0 && artifacts.length === 0) {
       throw new Error('任务声明了必须交付的文档，但 artifacts 为空：' + requiredOutputs.map(output => output.title).join('、'))
     }
+    const formatAlias = (value: string): string => ({
+      markdown: 'md', text: 'txt', word: 'docx', excel: 'xlsx', powerpoint: 'pptx', image: 'png',
+    } as Record<string, string>)[value.toLowerCase()] ?? value.toLowerCase()
+    const actualFormats = new Set(artifacts.map(path => extname(path).slice(1).toLowerCase()))
+    const missingFormats = [...new Set(requiredOutputs.map(output => formatAlias(output.format || 'md')))]
+      .filter(format => format !== '' && !actualFormats.has(format))
+    if (missingFormats.length > 0) {
+      throw new Error('必须交付文档缺少格式：' + missingFormats.join('、') + '；实际产物：' + artifacts.join('、'))
+    }
     const next = this.store.updateTask(project.id, taskId, {
       status: result.status === 'failed' ? 'failed' : 'review',
       ...(result.status === 'failed' ? {} : { reviewState: 'pending' }),

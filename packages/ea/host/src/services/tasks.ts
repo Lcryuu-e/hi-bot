@@ -21,7 +21,8 @@ import {
   type TaskPlanSubmit,
   type TaskPlanReview,
 } from '@ea/shared'
-import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { makeId, nowIso, type EnterpriseStore, type TaskEvent } from '../store.ts'
 import type { AgentOrchestrator } from './agents.ts'
@@ -905,6 +906,35 @@ export class TaskService {
       .filter(format => format !== '' && !actualFormats.has(format))
     if (missingFormats.length > 0) {
       throw new Error('必须交付文档缺少格式：' + missingFormats.join('、') + '；实际产物：' + artifacts.join('、'))
+    }
+    for (const output of requiredOutputs) {
+      if (output.rules === undefined) continue
+      const format = formatAlias(output.format || 'md')
+      const candidate = artifacts.find(path => extname(path).slice(1).toLowerCase() === format) ?? artifacts[0]
+      if (candidate === undefined) continue
+      const bytes = statSync(candidate).size
+      if (output.rules.minBytes !== undefined && bytes < output.rules.minBytes) {
+        throw new Error('产物「' + output.title + '」小于最小字节数 ' + output.rules.minBytes)
+      }
+      if (output.rules.maxBytes !== undefined && bytes > output.rules.maxBytes) {
+        throw new Error('产物「' + output.title + '」超过最大字节数 ' + output.rules.maxBytes)
+      }
+      if (output.rules.minLines !== undefined || output.rules.maxLines !== undefined || output.rules.sha256 !== undefined) {
+        const content = readFileSync(candidate)
+        const lines = content.toString('utf8').split('\n').length
+        if (output.rules.minLines !== undefined && lines < output.rules.minLines) {
+          throw new Error('产物「' + output.title + '」少于最小行数 ' + output.rules.minLines)
+        }
+        if (output.rules.maxLines !== undefined && lines > output.rules.maxLines) {
+          throw new Error('产物「' + output.title + '」超过最大行数 ' + output.rules.maxLines)
+        }
+        if (output.rules.sha256 !== undefined) {
+          const digest = createHash('sha256').update(content).digest('hex')
+          if (digest.toLowerCase() !== output.rules.sha256.toLowerCase()) {
+            throw new Error('产物「' + output.title + '」SHA-256 不匹配')
+          }
+        }
+      }
     }
     const next = this.store.updateTask(project.id, taskId, {
       status: result.status === 'failed' ? 'failed' : 'review',

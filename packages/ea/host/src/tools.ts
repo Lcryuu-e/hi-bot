@@ -657,6 +657,22 @@ export function registerEaTools(deps: ToolDeps): void {
         title: sv('任务标题'),
         brief: sv('任务书：要做什么、约束、输入、期望产出'),
         acceptance: arr('验收标准，可选'),
+        expectedOutputs: {
+          type: 'array',
+          description: '必须交付的文档规则，可选',
+          items: obj({
+            title: sv('文档标题'),
+            format: sv('格式，如 md/txt/pdf'),
+            required: { type: 'boolean', description: '是否必须交付，默认 true' },
+            rules: obj({
+              minBytes: num('最小字节数'),
+              maxBytes: num('最大字节数'),
+              minLines: num('最小行数'),
+              maxLines: num('最大行数'),
+              sha256: sv('期望的 SHA-256'),
+            }),
+          }, ['title']),
+        },
         assigneeBotId: sv('负责人 Bot ID，可选'),
         priority: sv('优先级：low/normal/high/urgent，可选'),
         dependsOn: arr('依赖的任务 ID，可选'),
@@ -674,6 +690,15 @@ export function registerEaTools(deps: ToolDeps): void {
           title: String(args.title),
           brief: String(args.brief),
           acceptance: Array.isArray(args.acceptance) ? args.acceptance.map(String) : undefined,
+          expectedOutputs: Array.isArray(args.expectedOutputs) ? args.expectedOutputs.map(item => {
+            const value = item as Record<string, unknown>
+            return {
+              title: String(value.title ?? ''),
+              format: String(value.format ?? 'md'),
+              required: value.required === undefined ? true : Boolean(value.required),
+              ...(value.rules === undefined ? {} : { rules: value.rules as { minBytes?: number; maxBytes?: number; minLines?: number; maxLines?: number; sha256?: string } }),
+            }
+          }) : undefined,
           gateRules: args.gateRules === undefined ? undefined : args.gateRules as GateRules,
           assigneeBotId: args.assigneeBotId ? String(args.assigneeBotId) : undefined,
           priority: (args.priority ? String(args.priority) : undefined) as TaskPriority | undefined,

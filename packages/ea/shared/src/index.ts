@@ -770,6 +770,13 @@ export const ExpectedOutputSchema = z.object({
   title: z.string().min(1).max(200),
   format: z.string().max(32).default('md'),
   required: z.boolean().default(true),
+  rules: z.object({
+    minBytes: z.number().int().nonnegative().optional(),
+    maxBytes: z.number().int().nonnegative().optional(),
+    minLines: z.number().int().nonnegative().optional(),
+    maxLines: z.number().int().nonnegative().optional(),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
+  }).optional(),
 })
 export type ExpectedOutput = z.infer<typeof ExpectedOutputSchema>
 

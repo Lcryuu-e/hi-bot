@@ -1320,12 +1320,12 @@ export class AgentOrchestrator {
     } catch (error) {
       this.log('stage summary memory failed', error)
     }
-    const agentCtx = (agent as unknown as { ctx?: { compaction?: unknown; get?: (name: string) => unknown } }).ctx
-    const rootCtx = this.ctx as unknown as { compaction?: unknown; get?: (name: string) => unknown }
-    // Compaction crashes observed in R5 killed the host process. Keep the
-    // durable summary always, but make automatic in-process compaction opt-in.
-    if (process.env.EA_ENABLE_STAGE_COMPACTION !== '1') return false
-    const compaction = (agentCtx?.compaction ?? agentCtx?.get?.('compaction') ?? rootCtx.compaction ?? rootCtx.get?.('compaction')) as {
+    const agentCtx = (agent as unknown as { ctx?: { get?: (name: string) => unknown } }).ctx
+    const rootCtx = this.ctx as unknown as { get?: (name: string) => unknown }
+    // Cordis throws when a missing injected service is read as a property.
+    // Use get() only: an unavailable service must degrade to a visible message,
+    // never reject the stage-accept request or exit the host.
+    const compaction = (agentCtx?.get?.('compaction') ?? rootCtx.get?.('compaction')) as {
       compactNow?: (agent: unknown, signal: AbortSignal) => Promise<unknown>
     } | undefined
     if (compaction?.compactNow === undefined) {

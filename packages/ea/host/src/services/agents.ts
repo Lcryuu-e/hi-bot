@@ -12,7 +12,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import type { Bot, Delegation, Project, Task } from '@ea/shared'
+import type { Bot, Delegation, Project, ProjectExecutionPlan, ProjectPlanStage, Task } from '@ea/shared'
 import { libraryPromptSection, routinePromptSection } from './bot-context.ts'
 import type {
   AgentHandleLike,
@@ -1285,6 +1285,47 @@ export class AgentOrchestrator {
     const input = this.userMessage(text, this.source('ea-peernote', { projectId: project.id }))
     if (wake) agent.followup?.(input)
     else agent.inject?.(input)
+  }
+
+  /**
+   * Fold a completed stage into a durable project-memory summary and compact the
+   * lead's model-visible history at the stage boundary.
+   *
+   * Compaction is DSH-owned: the original Session log and PLAN.md remain the
+   * source of truth; only the next request's history is reduced.
+   * @param project - project whose lead history is folded.
+   * @param stage - accepted stage.
+   * @param plan - accepted project plan.
+   * @returns whether a compaction ran.
+   */
+  async foldCompletedStage(project: Project, stage: ProjectPlanStage, plan: ProjectExecutionPlan): Promise<boolean> {
+    const { agent } = await this.ensureProjectLead(project)
+    const tasks = plan.stages.find(item => item.id === stage.id)?.taskIds ?? []
+    const results = tasks.map(id => this.store.getTask(project.id, id)).filter((task): task is NonNullable<typeof task> => task !== undefined)
+    const summary = [
+      '已完成阶段：' + stage.title,
+      '验收日期：' + (stage.acceptanceDate ?? '未设置'),
+      ...results.flatMap(task => ['- ' + task.title + '：' + (task.result?.summary ?? '已完成'), ...(task.result?.artifacts?.length ? ['  产物：' + task.result.artifacts.join('、')] : [])]),
+      '完整计划：项目目录 PLAN.md',
+    ].join('\n')
+    try {
+      this.memory.add(project, {
+        kind: 'handoff',
+        content: summary,
+        ...(stage.taskIds[0] === undefined ? {} : { taskId: stage.taskIds[0] }),
+      }, { botId: project.leadBotId })
+    } catch (error) {
+      this.log('stage summary memory failed', error)
+    }
+    const compaction = this.ctx.get?.('compaction') as { compactNow?: (agent: unknown, signal: AbortSignal) => Promise<unknown> } | undefined
+    if (compaction?.compactNow === undefined) return false
+    try {
+      await compaction.compactNow(agent, AbortSignal.timeout(180_000))
+      return true
+    } catch (error) {
+      this.log('stage context fold failed', error)
+      return false
+    }
   }
 
   async wakeLeadWithInstruction(project: Project, text: string): Promise<void> {

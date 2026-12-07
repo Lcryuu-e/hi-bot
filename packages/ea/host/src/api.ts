@@ -978,7 +978,10 @@ async function route(
         const stage = accepted.stages.find(item => item.id === segments[5])
         sendJson(res, 200, accepted)
         if (stage !== undefined) {
-          await deps.orchestrator.notifyLead(project, '[阶段验收通过] 阶段「' + stage.title + '」已通过，请继续派发下一阶段任务；日期到点不会自动派发。', { wake: true, source: 'ea-stage-accepted' })
+          void (async () => {
+            await deps.orchestrator.foldCompletedStage(project, stage, accepted)
+            await deps.orchestrator.notifyLead(project, '[阶段验收通过] 阶段「' + stage.title + '」已通过，请继续派发下一阶段任务；日期到点不会自动派发。', { wake: true, source: 'ea-stage-accepted' })
+          })()
         }
         return
       }

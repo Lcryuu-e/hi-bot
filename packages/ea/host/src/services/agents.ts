@@ -1325,7 +1325,10 @@ export class AgentOrchestrator {
     // Cordis throws when a missing injected service is read as a property.
     // Use get() only: an unavailable service must degrade to a visible message,
     // never reject the stage-accept request or exit the host.
-    const compaction = (agentCtx?.get?.('compaction') ?? rootCtx.get?.('compaction')) as {
+    const presets = rootCtx.get?.('agentPresets') as {
+      serviceFor?: (agent: unknown, name: 'compaction') => unknown
+    } | undefined
+    const compaction = (presets?.serviceFor?.(agent, 'compaction') ?? agentCtx?.get?.('compaction') ?? rootCtx.get?.('compaction')) as {
       compactNow?: (agent: unknown, signal: AbortSignal) => Promise<unknown>
     } | undefined
     if (compaction?.compactNow === undefined) {
@@ -1340,6 +1343,11 @@ export class AgentOrchestrator {
     try {
       await agent.whenIdle?.()
       await compaction.compactNow(agent, AbortSignal.timeout(180_000))
+      this.store.appendMessage({
+        id: makeId('msg'), projectId: project.id, authorType: 'system',
+        content: '阶段「' + stage.title + '」上下文已折叠，阶段摘要已写入项目记忆；原始会话日志与 PLAN.md 仍可回查。',
+        createdAt: nowIso(), updatedAt: nowIso(),
+      })
       return true
     } catch (error) {
       this.log('stage context fold failed', project.id, error)

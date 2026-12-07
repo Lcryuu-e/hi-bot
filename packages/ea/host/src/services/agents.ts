@@ -1320,6 +1320,7 @@ export class AgentOrchestrator {
     const compaction = this.ctx.get?.('compaction') as { compactNow?: (agent: unknown, signal: AbortSignal) => Promise<unknown> } | undefined
     if (compaction?.compactNow === undefined) return false
     try {
+      await agent.whenIdle?.()
       await compaction.compactNow(agent, AbortSignal.timeout(180_000))
       return true
     } catch (error) {

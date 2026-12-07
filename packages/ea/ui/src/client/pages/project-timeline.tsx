@@ -1,7 +1,7 @@
 /** 项目对话：统一时间线（用户 / 主 Bot / 工作 Bot 反馈卡 / 系统事件）+ 唯一消息入口。 */
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Bot, Feedback, FeedItem, MessageReceipt, Project, Task } from '@ea/shared'
-import { API_BASE, projectsApi } from '../api.ts'
+import { openArtifactFile, projectsApi } from '../api.ts'
 import { relativeTime, shortId, useMutate, type ResourceState } from '../data.ts'
 import { useToast } from '../toast.ts'
 import {
@@ -108,7 +108,7 @@ function TaskRunBlock({ task, feedback, bot, onOpen }: { task: Task; feedback: F
       {artifacts.length > 0 ? (
         <div className="ea-taskrun-artifacts">
           {artifacts.slice(0, 4).map(path => (
-            <button type="button" className="ea-taskrun-file" key={path} onClick={() => window.open(`${API_BASE}/api/artifacts/file?path=${encodeURIComponent(path)}`, '_blank', 'noopener,noreferrer')}>
+            <button type="button" className="ea-taskrun-file" key={path} onClick={() => void openArtifactFile(path)}>
               ▤ {path.split('/').pop() ?? path}
             </button>
           ))}

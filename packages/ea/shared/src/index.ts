@@ -33,6 +33,15 @@ export const EntityMeta = {
 /* ------------------------------------------------------------------ */
 
 /** One document a flow node must produce. */
+export const ArtifactRuleSchema = z.object({
+  minBytes: z.number().int().nonnegative().optional(),
+  maxBytes: z.number().int().nonnegative().optional(),
+  minLines: z.number().int().nonnegative().optional(),
+  maxLines: z.number().int().nonnegative().optional(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
+})
+export type ArtifactRule = z.infer<typeof ArtifactRuleSchema>
+
 export const FlowOutputSchema = z.object({
   id: Id,
   title: z.string().min(1).max(120),
@@ -41,6 +50,8 @@ export const FlowOutputSchema = z.object({
   required: z.boolean().default(true),
   /** Structure and content requirements. */
   spec: z.string().max(4000).default(''),
+  /** Optional deterministic validation rules. */
+  rules: ArtifactRuleSchema.optional(),
 })
 export type FlowOutput = z.infer<typeof FlowOutputSchema>
 
@@ -770,13 +781,7 @@ export const ExpectedOutputSchema = z.object({
   title: z.string().min(1).max(200),
   format: z.string().max(32).default('md'),
   required: z.boolean().default(true),
-  rules: z.object({
-    minBytes: z.number().int().nonnegative().optional(),
-    maxBytes: z.number().int().nonnegative().optional(),
-    minLines: z.number().int().nonnegative().optional(),
-    maxLines: z.number().int().nonnegative().optional(),
-    sha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
-  }).optional(),
+  rules: ArtifactRuleSchema.optional(),
 })
 export type ExpectedOutput = z.infer<typeof ExpectedOutputSchema>
 

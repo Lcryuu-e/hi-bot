@@ -1073,7 +1073,12 @@ export class TaskService {
         title: node.title,
         brief: buildFlowTaskBrief(flow, node),
         acceptance: node.acceptance,
-        expectedOutputs: node.outputs.map(output => ({ title: output.title, format: output.format, required: output.required })),
+        expectedOutputs: node.outputs.map(output => ({
+          title: output.title,
+          format: output.format,
+          required: output.required,
+          ...(output.rules === undefined ? {} : { rules: output.rules }),
+        })),
         dependsOn,
         flowNodeId: node.id,
         createdBy: 'lead',

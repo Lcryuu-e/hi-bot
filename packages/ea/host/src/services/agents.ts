@@ -180,7 +180,9 @@ export class AgentOrchestrator {
     if (event?.type === 'user/message') {
       const data = event.data as { role?: string; content?: unknown; source?: { kind?: string } } | undefined
       if (data?.role !== 'user') return
-      if (data.source?.kind !== undefined) this.lastUserSource.set(session.id, data.source.kind)
+      if (data.source?.kind !== undefined && data.source.kind !== 'time-context' && data.source.kind !== 'runtime-context') {
+        this.lastUserSource.set(session.id, data.source.kind)
+      }
       const text = textOf(data.content).trim()
       if (text !== '') {
         try {

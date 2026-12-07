@@ -1,8 +1,8 @@
 /** 项目详情：统一 Tabs（对话 / 任务 / 记忆 / 交付物 / 本体 / 概览 / 设置）。 */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Bot, FeedItem, MessageReceipt, Project, Task } from '@ea/shared'
-import { artifactUrl, botsApi, projectsApi } from '../api.ts'
-import { relativeTime, shortId, useApiData, useMutate, type ResourceState } from '../data.ts'
+import { botsApi, openArtifactFile, projectsApi } from '../api.ts'
+import { relativeTime, shortId, useApiData, useDsh, useMutate, type ResourceState } from '../data.ts'
 import { mockBots, mockFeed, mockProjects, mockTasks } from '../mock.ts'
 import { useToast } from '../toast.ts'
 import {
@@ -50,6 +50,50 @@ const TABS = [
   { key: 'overview', label: '概览' },
   { key: 'settings', label: '设置' },
 ]
+
+/** Pending native question rendered inside the project view. */
+function ProjectPendingQuestion({ projectId }: { projectId: string }): ReactNode {
+  const ctx = useDsh()
+  const sessions = useApiData<Array<{ sessionId: string; kind: string }>>(`project:${projectId}:sessions`, () => projectsApi.sessions(projectId), { cacheMs: 2_000, pollMs: 5_000 })
+  const uiSession = ctx?.uiSession as {
+    sessionStatus: {
+      subscribe: (listener: () => void) => () => void
+      getSnapshot: () => Map<string, { pendingInteraction?: {
+        kind: string
+        questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>
+        answer: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void>
+      } }>
+    }
+  } | undefined
+  const status = useSyncExternalStore(
+    listener => (uiSession === undefined ? () => {} : uiSession.sessionStatus.subscribe(listener)),
+    () => (uiSession === undefined ? new Map() : uiSession.sessionStatus.getSnapshot()),
+    () => new Map(),
+  )
+  const lead = (sessions.data ?? []).find(session => session.kind === 'lead')
+  const pending = lead === undefined ? undefined : status.get(lead.sessionId)?.pendingInteraction
+  const [selected, setSelected] = useState('')
+  const [custom, setCustom] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (pending === undefined || pending.kind !== 'question' || pending.questions.length === 0) return null
+  const question = pending.questions[0]!
+  const submit = (): void => {
+    if (busy || (selected === '' && custom.trim() === '')) return
+    setBusy(true)
+    void pending.answer({ answers: [{ id: question.id, selected: selected === '' ? [] : [selected], ...(custom.trim() === '' ? {} : { custom: custom.trim() }) }] })
+      .catch(() => {})
+      .finally(() => { setBusy(false); setSelected(''); setCustom('') })
+  }
+  return (
+    <section className="ea-project-question" role="alert">
+      <div className="ea-project-question-head"><strong>主 Bot 需要你决定</strong><span>项目内直接回答</span></div>
+      <p>{question.question}</p>
+      {(question.options ?? []).length > 0 ? <div className="ea-project-question-options">{(question.options ?? []).map((option: { label: string; description?: string }) => <button type="button" key={option.label} className={selected === option.label ? 'ea-btn ea-btn-primary' : 'ea-btn'} onClick={() => setSelected(option.label)}>{option.label}</button>)}</div> : null}
+      <TextArea value={custom} onChange={setCustom} rows={2} placeholder="也可以直接输入回答" />
+      <div className="ea-control-actions"><button type="button" className="ea-btn ea-btn-primary" disabled={busy || (selected === '' && custom.trim() === '')} onClick={submit}>{busy ? '提交中…' : '提交回答'}</button></div>
+    </section>
+  )
+}
 
 export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projectId: string; onBack: () => void; onProjectGone: () => void }): ReactNode {
   const toast = useToast()
@@ -212,6 +256,7 @@ export function ProjectDetailPage({ projectId, onBack, onProjectGone }: { projec
         </div>
       </div>
 
+      <ProjectPendingQuestion projectId={projectId} />
       <Tabs
         tabs={TABS.map((item) => {
           if (item.key === 'tasks') return { ...item, badge: tasks.length || undefined }
@@ -299,7 +344,7 @@ function DeliverablesTab({ project, tasks }: { project: Project; tasks: Task[] }
                 className="ea-chip ea-chip-button"
                 key={item}
                 title={item}
-                onClick={() => window.open(artifactUrl(item), '_blank', 'noopener,noreferrer')}
+                onClick={() => void openArtifactFile(item)}
               >
                 <FileIcon size={12} /> {item.split('/').pop() ?? item}
               </button>

@@ -82,6 +82,22 @@ export function artifactUrl(path: string): string {
   return `${API_BASE}/api/artifacts/file?path=${encodeURIComponent(path)}`
 }
 
+/** Open a recorded artifact only after the file route confirms it exists. */
+export async function openArtifactFile(path: string): Promise<void> {
+  const url = artifactUrl(path)
+  const response = await fetch(url)
+  if (!response.ok) {
+    let message = response.status === 404 ? '产物文件不存在' : '产物不可访问'
+    try {
+      const body = await response.json() as { message?: string }
+      if (body.message) message = body.message
+    } catch { /* keep the status message */ }
+    window.alert(message)
+    return
+  }
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
 export interface HealthResponse {
   ok: boolean
   service: string

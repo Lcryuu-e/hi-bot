@@ -1649,4 +1649,8 @@ body[data-ea-theme="light"] .ea-b7-event-popover > header strong { color: #20242
 body[data-ea-theme="light"] .ea-b7-event-popover > header span { color: #6b7580; }
 body[data-ea-theme="light"] .ea-b7-event-popover > header button { background: #f1f3f6; border-color: #dde2e8; color: #5b6470; }
 .ea-task-usage { margin: 8px 0; font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
+.ea-project-question { margin: 10px 0; padding: 12px 14px; border: 1px solid #e7c46b; border-radius: 10px; background: #fff9e8; display: flex; flex-direction: column; gap: 8px; }
+.ea-project-question-head { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: #8a6a1d; }
+.ea-project-question p { margin: 0; font-size: 13px; line-height: 1.6; color: #20242a; }
+.ea-project-question-options { display: flex; flex-wrap: wrap; gap: 6px; }
 `

@@ -683,7 +683,9 @@ async function route(
     res.statusCode = 200
     res.setHeader('content-type', type)
     res.setHeader('content-length', String(size))
-    res.setHeader('content-disposition', `inline; filename="${basename(requested).replaceAll('"', '')}"`)
+    const filename = basename(requested)
+    const asciiName = filename.replace(/[^\x20-\x7e]/g, '_').replaceAll('"', '')
+    res.setHeader('content-disposition', `inline; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(filename)}`)
     res.setHeader('cache-control', 'private, max-age=60')
     res.end(readFileSync(requested))
     return

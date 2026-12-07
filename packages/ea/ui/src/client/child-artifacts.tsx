@@ -1,7 +1,7 @@
 /** Artifact strip for a delegated child Session, kept out of the main conversation. */
 import type { ReactNode } from 'react'
 import type { Delegation } from '@ea/shared'
-import { artifactUrl, delegationsApi } from './api.ts'
+import { delegationsApi, openArtifactFile } from './api.ts'
 import { useApiData } from './data.tsx'
 
 /**
@@ -27,7 +27,7 @@ export function ChildArtifactStrip({ sessionId }: { sessionId: string }): ReactN
           key={artifact.path ?? artifact.name}
           title={artifact.path ?? artifact.name}
           onClick={() => {
-            if (artifact.path !== undefined) window.open(artifactUrl(artifact.path), '_blank', 'noopener,noreferrer')
+            if (artifact.path !== undefined) void openArtifactFile(artifact.path)
           }}
         >
           <span aria-hidden="true">▤</span>

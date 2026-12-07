@@ -1317,14 +1317,31 @@ export class AgentOrchestrator {
     } catch (error) {
       this.log('stage summary memory failed', error)
     }
-    const compaction = this.ctx.get?.('compaction') as { compactNow?: (agent: unknown, signal: AbortSignal) => Promise<unknown> } | undefined
-    if (compaction?.compactNow === undefined) return false
+    const agentCtx = (agent as unknown as { ctx?: { compaction?: unknown; get?: (name: string) => unknown } }).ctx
+    const rootCtx = this.ctx as unknown as { compaction?: unknown; get?: (name: string) => unknown }
+    const compaction = (agentCtx?.compaction ?? agentCtx?.get?.('compaction') ?? rootCtx.compaction ?? rootCtx.get?.('compaction')) as {
+      compactNow?: (agent: unknown, signal: AbortSignal) => Promise<unknown>
+    } | undefined
+    if (compaction?.compactNow === undefined) {
+      this.log('stage context fold skipped: compaction service unavailable', project.id)
+      this.store.appendMessage({
+        id: makeId('msg'), projectId: project.id, authorType: 'system',
+        content: '阶段「' + stage.title + '」摘要已写入项目记忆，但上下文折叠未执行：compaction 服务不可用。计划、验收和原始会话仍可回查。',
+        createdAt: nowIso(), updatedAt: nowIso(),
+      })
+      return false
+    }
     try {
       await agent.whenIdle?.()
       await compaction.compactNow(agent, AbortSignal.timeout(180_000))
       return true
     } catch (error) {
-      this.log('stage context fold failed', error)
+      this.log('stage context fold failed', project.id, error)
+      this.store.appendMessage({
+        id: makeId('msg'), projectId: project.id, authorType: 'system',
+        content: '阶段「' + stage.title + '」摘要已写入项目记忆，但上下文折叠失败；本阶段继续推进，完整历史未删除。',
+        createdAt: nowIso(), updatedAt: nowIso(),
+      })
       return false
     }
   }

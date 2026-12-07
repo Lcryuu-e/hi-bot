@@ -72,6 +72,7 @@ export class AgentOrchestrator {
   private readonly taskGenerations = new Map<string, number>()
   private readonly leadWakeBuffer = new Map<string, { messages: string[]; sources: Set<string>; timer: ReturnType<typeof setTimeout> }>()
   private readonly lastUserSource = new Map<string, string>()
+  private readonly toolErrorCounts = new Map<string, { count: number; tripped: boolean }>()
   private static readonly LEAD_WAKE_WINDOW_MS = 3_000
   private readonly ctx: CordisContextLike
   private readonly store: EnterpriseStore
@@ -148,6 +149,32 @@ export class AgentOrchestrator {
           ...(this.lastUserSource.get(session.id) === undefined ? {} : { source: this.lastUserSource.get(session.id) }),
           createdAt: nowIso(),
         })
+      }
+    }
+    if (event?.type === 'tool/result' && link !== undefined && (link.kind === 'worker' || link.kind === 'delegated')) {
+      const data = event.data as { message?: { isError?: boolean }; error?: { code?: string; name?: string } } | undefined
+      if (data?.message?.isError !== true) {
+        for (const key of this.toolErrorCounts.keys()) {
+          if (key.startsWith(session.id + ':')) this.toolErrorCounts.delete(key)
+        }
+      } else if (data?.message?.isError === true) {
+        const reason = data.error?.code ?? data.error?.name ?? 'tool_error'
+        const key = session.id + ':' + reason
+        const current = this.toolErrorCounts.get(key) ?? { count: 0, tripped: false }
+        current.count += 1
+        this.toolErrorCounts.set(key, current)
+        if (current.count >= 2 && !current.tripped) {
+          current.tripped = true
+          const project = link.projectId === undefined ? undefined : this.store.getProject(link.projectId)
+          const task = project !== undefined && link.taskId !== undefined ? this.store.getTask(project.id, link.taskId) : undefined
+          if (project !== undefined && task !== undefined) {
+            void this.interruptTask(project, task)
+            void this.notifyLead(project, '[Worker 熔断] 任务「' + task.title + '」连续两次遇到同一工具错误（' + reason + '），已暂停，请检查路径/权限后重派或调整任务。', { wake: true, source: 'ea-worker-loop' })
+          } else {
+            const handle = this.handles.get(session.id)
+            handle?.agent.cancel?.({ kind: 'ea-loop', reason }, { keepInbox: false })
+          }
+        }
       }
     }
     if (event?.type === 'user/message') {

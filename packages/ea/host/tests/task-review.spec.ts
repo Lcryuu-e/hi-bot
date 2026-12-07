@@ -69,6 +69,27 @@ describe('task review', () => {
     await expect(tasks.assign(project, gate.id, 'bot_worker')).rejects.toThrow('Gate')
   })
 
+
+  it('requires the user to close a gate in a user-owned stage', async () => {
+    const { tasks, store, project } = setup()
+    const work = tasks.create(project, { title: '工作', brief: '做一件事' })
+    const gate = tasks.create(project, { kind: 'gate', title: '门禁', brief: '验收', dependsOn: [work.id] })
+    await tasks.update(project, work.id, { status: 'running' })
+    await tasks.update(project, work.id, { status: 'review' })
+    await tasks.review(project, work.id, { decision: 'accepted', summary: '通过' })
+    const ready = store.getTask(project.id, gate.id)
+    expect(ready?.status).toBe('ready')
+    store.setProjectPlan({
+      id: 'plan_review', projectId: project.id, version: 1, status: 'approved',
+      baseline: { goal: '验证', scope: '', nonGoals: [], successCriteria: [], assumptions: [] },
+      stages: [{ id: 'stage_final', title: '最终', order: 0, taskIds: [gate.id], dependsOn: [], requiredCapabilities: [], deliverables: [], acceptance: [], acceptanceBy: 'user', reportRequired: true, status: 'awaiting_acceptance' }],
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', plannedByBotId: 'bot_lead',
+    })
+    await expect(tasks.review(project, gate.id, { decision: 'accepted', reviewer: 'lead' })).rejects.toThrow('用户')
+    const accepted = await tasks.review(project, gate.id, { decision: 'accepted', reviewer: 'user' })
+    expect(accepted.status).toBe('done')
+  })
+
   it('accepts a gate only after upstream work and artifacts exist', async () => {
     const { tasks, project } = setup()
     const work = tasks.create(project, { title: '工作', brief: '做一件事' })

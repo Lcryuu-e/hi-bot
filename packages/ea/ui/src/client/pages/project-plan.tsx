@@ -18,7 +18,6 @@ interface StageDraft {
   acceptanceDate: string
   earliestStartDate: string
   holdUntil: string
-  acceptanceBy: 'user' | 'lead'
   reportRequired: boolean
 }
 
@@ -27,7 +26,6 @@ function draftsOf(plan: ProjectExecutionPlan): Record<string, StageDraft> {
     acceptanceDate: stage.acceptanceDate ?? '',
     earliestStartDate: stage.earliestStartDate ?? '',
     holdUntil: stage.holdUntil ?? '',
-    acceptanceBy: stage.acceptanceBy,
     reportRequired: stage.reportRequired,
   }]))
 }
@@ -85,7 +83,6 @@ export function ProjectPlanPanel({ projectId, tasks }: { readonly projectId: str
           ...(draft.acceptanceDate === '' ? {} : { acceptanceDate: draft.acceptanceDate }),
           ...(draft.earliestStartDate === '' ? {} : { earliestStartDate: draft.earliestStartDate }),
           ...(draft.holdUntil === '' ? {} : { holdUntil: draft.holdUntil }),
-          acceptanceBy: draft.acceptanceBy,
           reportRequired: draft.reportRequired,
         }
       }),
@@ -169,7 +166,6 @@ export function ProjectPlanPanel({ projectId, tasks }: { readonly projectId: str
                   <label>验收日期<input type="date" value={draft.acceptanceDate} onChange={event => setDraft(stage.id, { acceptanceDate: event.target.value })} /></label>
                   <label>最早启动<input type="date" value={draft.earliestStartDate} onChange={event => setDraft(stage.id, { earliestStartDate: event.target.value })} /></label>
                   <label>等待截止<input type="date" value={draft.holdUntil} onChange={event => setDraft(stage.id, { holdUntil: event.target.value })} /></label>
-                  <label>验收人<select value={draft.acceptanceBy} onChange={event => setDraft(stage.id, { acceptanceBy: event.target.value as 'user' | 'lead' })}><option value="user">用户</option><option value="lead">主 Bot</option></select></label>
                   <label className="ea-plan-check"><input type="checkbox" checked={draft.reportRequired} onChange={event => setDraft(stage.id, { reportRequired: event.target.checked })} />完成需汇报</label>
                 </div>
               ) : null}

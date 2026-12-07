@@ -150,7 +150,7 @@ export function ProjectPlanPanel({ projectId, tasks }: { readonly projectId: str
         {data.stages.map((stage, index) => {
           const stageTasks = stage.taskIds.map(id => taskById.get(id)).filter((task): task is Task => task !== undefined)
           const done = stageTasks.filter(task => task.status === 'done').length
-          const canAccept = data.status === 'approved' && stage.status === 'awaiting_acceptance'
+          const canAccept = data.status === 'approved' && stage.status === 'awaiting_acceptance' && stage.acceptanceBy === 'user'
           const draft = drafts[stage.id]
           return (
             <article className="ea-plan-stage" key={stage.id}>
@@ -184,6 +184,7 @@ export function ProjectPlanPanel({ projectId, tasks }: { readonly projectId: str
                 ))}
               </div>
               {canAccept && !edit ? <button type="button" className="ea-btn ea-btn-sm ea-plan-accept" disabled={busy} onClick={() => { if (!window.confirm('确认这一阶段已通过验收？通过后会通知主 Bot 派发下一阶段。')) return; act(() => projectsApi.acceptStage(projectId, stage.id)) }}>阶段验收通过</button> : null}
+              {data.status === 'approved' && stage.status === 'awaiting_acceptance' && stage.acceptanceBy === 'lead' && !edit ? <span className="ea-plan-native-hint">该阶段由主 Bot 验收</span> : null}
             </article>
           )
         })}

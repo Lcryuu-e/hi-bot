@@ -130,7 +130,7 @@ export function buildFlowPlan(store: EnterpriseStore, project: Project, flow: Bu
         .filter((value): value is string => value !== undefined),
       deliverables: node.outputs.map(output => output.title),
       acceptance: [...node.acceptance],
-      acceptanceBy: 'user',
+      acceptanceBy: node.approval ? 'user' : 'lead',
       reportRequired: true,
       status: 'planned',
     })
@@ -201,6 +201,8 @@ export function acceptProjectStage(store: EnterpriseStore, projectId: string, st
   if (plan.status !== 'approved') throw new Error('执行计划还没有确认。')
   const stage = plan.stages.find(item => item.id === stageId)
   if (stage === undefined) throw new Error('未知阶段。')
+  if (stage.acceptanceBy === 'lead' && actor === 'user') throw new Error('该阶段由主 Bot 验收，不需要用户操作。')
+  if (stage.acceptanceBy === 'user' && actor === 'lead') throw new Error('该阶段需要用户在项目执行计划中验收，主 Bot 不能代签。')
   const tasks = store.listTasks(projectId)
   const own = stage.taskIds.map(id => tasks.find(task => task.id === id)).filter((task): task is Task => task !== undefined)
   if (own.length > 0 && !own.every(task => task.status === 'done')) throw new Error('阶段任务尚未全部完成。')

@@ -115,7 +115,7 @@ describe('project execution plan', () => {
     refreshProjectPlan(store, project.id)
     const awaiting = store.getProjectPlan(project.id)
     expect(awaiting?.stages[0]?.status).toBe('awaiting_acceptance')
-    acceptProjectStage(store, project.id, plan.stages[0]!.id)
+    acceptProjectStage(store, project.id, plan.stages[0]!.id, 'lead')
     expect(taskAssignmentBlocker(store, project.id, second.id)).toBeUndefined()
   })
 })

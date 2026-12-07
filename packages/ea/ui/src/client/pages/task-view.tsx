@@ -1,10 +1,11 @@
 /** Conversation View for live task state, not a result inbox. */
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Delegation, DelegationDecision, DelegationIntent, DelegationPlan, ResultEnvelope } from '@ea/shared'
-import { botsApi, delegationsApi, openArtifactFile, resultsApi } from '../api.ts'
+import type { Delegation, DelegationDecision, DelegationIntent, DelegationPlan, ResultEnvelope, Task } from '@ea/shared'
+import { botsApi, delegationsApi, openArtifactFile, projectsApi, resultsApi } from '../api.ts'
 import { invalidate, useApiData } from '../data.tsx'
 import { Badge, Drawer, EmptyState, Field, Page, PageHeader, TextArea } from '../components.ts'
 import { BotGlyph } from '../components/BotGlyph.tsx'
+import { ProjectPlanPanel } from './project-plan.tsx'
 
 type Filter = 'active' | 'planning' | 'review' | 'attention' | 'done' | 'failed' | 'all'
 
@@ -53,10 +54,12 @@ export function TaskView({ mainSessionId, onOpenChild }: {
   const [filter, setFilter] = useState<Filter>('active')
   const [planId, setPlanId] = useState<string | null>(null)
   const [reviewId, setReviewId] = useState<string | null>(null)
+  const [projectPlanOpen, setProjectPlanOpen] = useState(false)
   const links = useApiData('ea:task-view:session-link', botsApi.sessionLinks, { cacheMs: 10_000, pollMs: 30_000 })
   const projectId = links.data?.find(link => link.sessionId === mainSessionId)?.projectId ?? undefined
   const results = useApiData<ResultEnvelope[]>('ea:task-view', () => resultsApi.list(), { cacheMs: 2_000, pollMs: 5_000 })
   const live = useApiData<Delegation[]>('ea:task-view:live', () => delegationsApi.list({ parentSessionId: mainSessionId }), { cacheMs: 2_000, pollMs: 3_000 })
+  const projectTasks = useApiData<Task[]>(`ea:task-view:project-tasks:${projectId ?? 'none'}`, () => projectId === undefined ? Promise.resolve([]) : projectsApi.tasks(projectId), { enabled: projectId !== undefined, cacheMs: 2_000, pollMs: 5_000 })
   const timeline = useApiData<Array<{ at: string; delegationId: string; title: string; kind: string; label: string }>>('ea:delegation-timeline', () => delegationsApi.timeline(mainSessionId), { cacheMs: 1_000, pollMs: 5_000 })
   const liveRows = (live.data ?? []).filter(item => item.audience !== 'internal' && !item.title.startsWith('验证：'))
   const parallel = {
@@ -100,7 +103,11 @@ export function TaskView({ mainSessionId, onOpenChild }: {
 
   return (
     <Page>
-      <PageHeader title="任务视图" subtitle="并行任务的运行状态；点开任务可查看执行过程。" />
+      <PageHeader
+        title="任务视图"
+        subtitle="并行任务的运行状态；点开任务可查看执行过程。"
+        actions={projectId === undefined ? undefined : <button type="button" className="ea-btn ea-btn-sm" onClick={() => setProjectPlanOpen(true)}>执行计划</button>}
+      />
       {liveRows.length > 0 ? (
         <section className="ea-parallel-summary">
           <div className="ea-parallel-summary-head"><strong>并行任务</strong><span>{liveRows.length} 个委派</span></div>
@@ -171,6 +178,9 @@ export function TaskView({ mainSessionId, onOpenChild }: {
           ))}
         </div>
       )}
+      <Drawer open={projectPlanOpen} title="执行计划" subtitle="查看计划文档、阶段日期与验收人" onClose={() => setProjectPlanOpen(false)} width={900}>
+        {projectId === undefined ? <p className="ea-muted">当前不是项目会话。</p> : <ProjectPlanPanel projectId={projectId} tasks={projectTasks.data ?? []} />}
+      </Drawer>
       <DelegationPlanDrawer delegationId={planId} onClose={() => setPlanId(null)} />
       <DelegationReviewDrawer delegationId={reviewId} onClose={() => setReviewId(null)} />
     </Page>

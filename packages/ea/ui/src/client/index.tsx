@@ -41,7 +41,6 @@ import { projectStyles } from './project/styles.ts'
 import { styles as baseStyles } from './styles.ts'
 import { BOT_TAB_KIND, installBotRightSeat } from './bots/rightSeat.ts'
 import { BotChromeButton } from './bots/BotChromeButton.tsx'
-import { ProjectPage } from './project/ProjectPage.tsx'
 import { ProjectHeaderConfig } from './project/ProjectHeaderConfig.tsx'
 import {
   ProjectComposerHint,
@@ -132,10 +131,6 @@ function navigationFor(ctx: ClientContext, shell: ShellStore): EaNavigation {
 /** Register the main-column pages this product owns. */
 function installPanels(ctx: ClientContext, shell: ShellStore): void {
   ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register(
-    { name: 'main', key: PROJECT_PANEL as never },
-    () => <ProjectMain ctx={ctx} shell={shell} />,
-  )), 'ea-ui: main-project')
-  ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register(
     { name: 'main', key: APPROVALS_PANEL as never },
     () => (
       <DshProvider ctx={ctx as never}>
@@ -168,35 +163,6 @@ function installPanels(ctx: ClientContext, shell: ShellStore): void {
       </DshProvider>
     ),
   )), 'ea-ui: main-board')
-}
-
-/** Project page bound to the current shell selection. */
-function ProjectMain({ ctx, shell }: { ctx: ClientContext; shell: ShellStore }): ReactNode {
-  const state = useSyncExternalStore(shell.subscribe, shell.getSnapshot, shell.getSnapshot)
-  if (state.projectId === undefined) {
-    return (
-      <div className="ea-project-page">
-        <div className="ea-project-empty">从左侧工作区选择一个会话，或在「项目详情」中打开项目</div>
-      </div>
-    )
-  }
-  return (
-    <DshProvider ctx={ctx as never}>
-      <ErrorBoundary label="项目">
-        <ToastProvider>
-          <ProjectPage
-            projectId={state.projectId}
-            onBack={() => { ctx.layout.selectPanel(null) }}
-            onOpenSession={(sessionId) => {
-              shell.setSession(sessionId)
-              openSession(ctx, sessionId)
-            }}
-            onClose={() => { ctx.layout.selectPanel(null) }}
-          />
-        </ToastProvider>
-      </ErrorBoundary>
-    </DshProvider>
-  )
 }
 
 /** Open one Bot's personal conversation and record it as the current Session. */
@@ -692,7 +658,6 @@ export function apply(ctx: ClientContext): void {
   registerSessionMenus(ctx, {
     links,
     openSession: navigation.openSession,
-    openProjectPage: navigation.openProjectPage,
   })
 
   // Bot handoff cards inside the native Chat flow.

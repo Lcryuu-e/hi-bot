@@ -17,8 +17,6 @@ export interface SessionMenuDeps {
   readonly links: LinkIndex
   /** Open one Session in the conversation column. */
   readonly openSession: (sessionId: string) => void
-  /** Open one project's page. */
-  readonly openProjectPage: (projectId: string) => void
 }
 
 /**
@@ -39,15 +37,6 @@ export function registerSessionMenus(ctx: ClientContext, deps: SessionMenuDeps):
           const result = await botsApi.newTopic(link.botId, sessionId)
           deps.openSession(result.sessionId)
         },
-      })
-    }
-    if (link.projectId !== undefined && link.projectId !== null) {
-      const projectId = link.projectId
-      actions.push({
-        id: 'ea-project-detail',
-        label: '项目详情',
-        separatorBefore: true,
-        run: () => { deps.openProjectPage(projectId) },
       })
     }
     return actions

@@ -898,6 +898,8 @@ export class TaskService {
     const formatAlias = (value: string): string => ({
       markdown: 'md', text: 'txt', word: 'docx', excel: 'xlsx', powerpoint: 'pptx', image: 'png',
     } as Record<string, string>)[value.toLowerCase()] ?? value.toLowerCase()
+    const emptyRequired = requiredOutputs.length === 0 ? undefined : artifacts.find(path => statSync(path).size === 0)
+    if (emptyRequired !== undefined) throw new Error('必须交付的文档不能为空文件：' + emptyRequired)
     const actualFormats = new Set(artifacts.map(path => extname(path).slice(1).toLowerCase()))
     const missingFormats = [...new Set(requiredOutputs.map(output => formatAlias(output.format || 'md')))]
       .filter(format => format !== '' && !actualFormats.has(format))

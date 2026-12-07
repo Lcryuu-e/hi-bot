@@ -634,7 +634,7 @@ function installSettings(ctx: ClientContext): void {
     id: 'ea-todo',
     order: 20,
     label: () => '待办',
-  }, (() => <AttentionInboxPanel />) as never)), 'ea-ui: todo view')
+  }, ((props: { sessionId?: string }) => <AttentionInboxPanel sessionId={props.sessionId} />) as never)), 'ea-ui: todo view')
 
   ctx.effect(() => ctx.slots.inject('settings.general.item', () => ctx.slots.register(
     { name: 'settings.general.item', id: 'ea-defaults', order: 60 },

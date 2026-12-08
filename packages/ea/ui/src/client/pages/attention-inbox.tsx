@@ -9,6 +9,7 @@ import { AlertIcon } from '../icons.ts'
 
 // Stable identity: a fresh Map on every getSnapshot would loop React.
 const EMPTY_SESSION_STATUS = new Map<string, any>()
+const EMPTY_QUESTION_SNAPSHOT = { active: [] as Array<{ callId: string; questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }> }> }
 
 const KIND_LABEL: Record<Attention['kind'], string> = {
   decision: '待决策', blocked: '阻塞', acceptance: '待验收', risk: '风险', stalled: '停滞', budget: '预算',
@@ -17,25 +18,19 @@ const KIND_LABEL: Record<Attention['kind'], string> = {
 /** Native pending question, mirrored into the Todo tab for the current Session. */
 function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
   const ctx = useDsh()
-  const uiSession = ctx?.uiSession as {
-    sessionStatus: {
-      subscribe: (listener: () => void) => () => void
-      getSnapshot: () => Map<string, { pendingInteraction?: {
-        kind: string
-        questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }>
-        answer: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void>
-      } }>
-    }
+  const sessions = ctx?.sessions as {
+    binding?: (id: string) => { session?: { projections?: { faceOf?: (name: string) => { subscribe: (listener: () => void) => () => void; getSnapshot: () => unknown } } } }
   } | undefined
-  const status = useSyncExternalStore(
-    listener => (uiSession === undefined ? () => {} : uiSession.sessionStatus.subscribe(listener)),
-    () => (uiSession === undefined ? EMPTY_SESSION_STATUS : uiSession.sessionStatus.getSnapshot()),
-    () => EMPTY_SESSION_STATUS,
-  )
-  const pending = status.get(sessionId)?.pendingInteraction
+  const face = sessions?.binding?.(sessionId)?.session?.projections?.faceOf?.('userQuestions')
+  const questionSnapshot = useSyncExternalStore(
+    face === undefined ? () => () => {} : listener => face.subscribe(listener),
+    () => (face === undefined ? EMPTY_QUESTION_SNAPSHOT : face.getSnapshot()),
+    () => EMPTY_QUESTION_SNAPSHOT,
+  ) as { active?: Array<{ callId: string; questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }> }> }
+  const pending = (questionSnapshot.active ?? []).find(row => row.questions.length > 0)
   const [answers, setAnswers] = useState<Record<string, { selected: string; custom: string }>>({})
   const [busy, setBusy] = useState(false)
-  if (pending === undefined || pending.kind !== 'question' || pending.questions.length === 0) return null
+  if (pending === undefined) return null
   type Question = { id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }
   const questions: Question[] = pending.questions
   const valueOf = (id: string): { selected: string; custom: string } => answers[id] ?? { selected: '', custom: '' }
@@ -49,18 +44,20 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
   const submit = (): void => {
     if (busy || !ready) return
     setBusy(true)
-    void pending.answer({
-      answers: questions.map(question => {
+    const remote = ctx?.remote as { userQuestions?: { answer?: (sessionId: string, callId: string, answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<unknown> } } | undefined
+    const request = remote?.userQuestions?.answer?.(
+      sessionId,
+      pending.callId,
+      { answers: questions.map(question => {
         const value = valueOf(question.id)
         return {
           id: question.id,
           selected: value.selected === '' ? [] : [value.selected],
           ...(value.custom.trim() === '' ? {} : { custom: value.custom.trim() }),
         }
-      }),
-    })
-      .catch(() => {})
-      .finally(() => { setBusy(false); setAnswers({}) })
+      }) },
+    )
+    void Promise.resolve(request).catch(() => {}).finally(() => { setBusy(false); setAnswers({}) })
   }
   return (
     <section className="ea-attention-card ea-pending-question">

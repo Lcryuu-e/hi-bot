@@ -965,6 +965,9 @@ export class TaskService {
     const next = this.store.updateTask(project.id, taskId, {
       status: result.status === 'failed' ? 'failed' : 'review',
       ...(result.status === 'failed' ? {} : { reviewState: 'pending' }),
+      // Keep the task-level artifact registry authoritative for the UI and
+      // Gate review; result.artifacts remains the delivery envelope.
+      artifacts,
       result: { ...result, artifacts, completedAt: nowIso() },
     })
     if (!next) throw new Error('Task completion failed')

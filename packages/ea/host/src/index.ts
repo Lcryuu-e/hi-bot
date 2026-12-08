@@ -242,10 +242,16 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     audit,
     log: (...args) => logger.warn(...args),
   })
+  const approvalWaiters = new Map<string, (outcome: 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable') => void>()
   const approvals = new ApprovalService({
     store,
     audit,
     onDecided: async (approval) => {
+      const waiter = approvalWaiters.get(approval.id)
+      if (waiter !== undefined) {
+        approvalWaiters.delete(approval.id)
+        waiter(approval.status === 'approved' ? 'allowed-once' : 'rejected')
+      }
       const project = approval.projectId ? store.getProject(approval.projectId) : undefined
       if (approval.status === 'approved' && approval.action.startsWith('ontology:')) {
         if (!ontology) {
@@ -295,6 +301,42 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
       }
     },
   })
+
+  // Bridge native DSH approval requests into EA's approval inbox. Keeping the
+  // request promise pending lets the user decide from EA; the native answerer
+  // still runs if this listener delegates.
+  const approvalHandler = (raw: unknown): Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'> => {
+    const request = raw as {
+      agent?: { session?: { id?: string } }
+      toolName?: string
+      reason?: string
+      signal?: AbortSignal
+    }
+    const sessionId = request.agent?.session?.id
+    const link = sessionId === undefined ? undefined : store.getSessionLink(sessionId)
+    const project = link?.projectId === undefined ? undefined : store.getProject(link.projectId)
+    const task = project !== undefined && link?.taskId !== undefined ? store.getTask(project.id, link.taskId) : undefined
+    const approval = approvals.create({
+      ...(project === undefined ? {} : { projectId: project.id }),
+      ...(task === undefined ? {} : { taskId: task.id }),
+      ...(link === undefined ? {} : { botId: link.botId }),
+      action: 'tool:' + String(request.toolName ?? 'approval'),
+      risk: 'medium',
+      payload: { toolName: request.toolName, reason: request.reason, sessionId },
+      reason: String(request.reason ?? 'Tool requires approval'),
+    })
+    return new Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>((resolve) => {
+      approvalWaiters.set(approval.id, resolve)
+      request.signal?.addEventListener('abort', () => {
+        approvalWaiters.delete(approval.id)
+        resolve('cancelled')
+      }, { once: true })
+    })
+  }
+  const disposeApprovalBridge = ctx.on?.('approval/request', approvalHandler as (...args: unknown[]) => unknown)
+  if (typeof disposeApprovalBridge === 'function') {
+    ctx.effect?.(() => () => { disposeApprovalBridge?.() }, 'ea-approval-bridge')
+  }
 
   let routines: RoutineService | undefined
   triggers = new TriggerService({

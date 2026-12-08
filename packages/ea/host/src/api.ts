@@ -1012,8 +1012,18 @@ async function route(
             await deps.tasks.review(project, gate.id, { decision: 'accepted', summary: '用户阶段验收通过', reviewer: 'user' })
           }
         }
-        const accepted = acceptProjectStage(deps.store, project.id, segments[5])
+        let accepted: ReturnType<typeof acceptProjectStage>
+        try {
+          accepted = acceptProjectStage(deps.store, project.id, segments[5])
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          if (message.includes('验收') || message.includes('阶段')) {
+            throw new HttpError(409, 'E_STATE', message)
+          }
+          throw error
+        }
         const stage = accepted.stages.find(item => item.id === segments[5])
+        deps.projects.completeIfDone(project.id)
         sendJson(res, 200, accepted)
         if (stage !== undefined) {
           void (async () => {
@@ -1030,7 +1040,8 @@ async function route(
         return
       }
       if (segments.length === 3 && method === 'GET') {
-        sendJson(res, 200, project)
+        deps.projects.completeIfDone(project.id)
+        sendJson(res, 200, deps.store.getProject(project.id) ?? project)
         return
       }
       if (segments.length === 3 && method === 'PATCH') {
@@ -1186,6 +1197,7 @@ async function route(
         }
         sendJson(res, 200, await deps.tasks.review(project, task.id, {
           decision,
+          ...(body.reviewer === 'lead' ? { reviewer: 'lead' as const } : { reviewer: 'user' as const }),
           ...(body.summary === undefined ? {} : { summary: String(body.summary) }),
           ...(Array.isArray(body.criteria) ? {
             criteria: body.criteria.map((item) => {

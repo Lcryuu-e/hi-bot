@@ -249,6 +249,17 @@ export class ProjectService {
     return refreshed
   }
 
+  /** Mark a project completed once every stage is accepted. */
+  completeIfDone(projectId: string): boolean {
+    const project = this.store.getProject(projectId)
+    if (project === undefined || project.status === 'completed' || project.status === 'archived') return false
+    const plan = this.store.getProjectPlan(projectId)
+    if (plan === undefined || plan.stages.length === 0) return false
+    if (!plan.stages.every(stage => stage.status === 'accepted')) return false
+    this.store.updateProject(projectId, { status: 'completed' })
+    return true
+  }
+
   async update(project: Project, patch: ProjectPatch): Promise<Project> {
     const flow = patch.flowId === undefined ? undefined : this.store.getFlow(patch.flowId)
     if (patch.flowId !== undefined && flow === undefined) throw new Error(`Unknown business flow: ${patch.flowId}`)

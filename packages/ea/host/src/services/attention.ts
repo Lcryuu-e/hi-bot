@@ -141,6 +141,17 @@ export class AttentionService {
   }
 
   list(filter: { projectId?: string; status?: Attention['status']; parentSessionId?: string } = {}): Attention[] {
+    const staleBefore = Date.now() - 7 * 24 * 60 * 60_000
+    for (const item of this.store.listAttention({ status: 'open' })) {
+      if (Date.parse(item.createdAt) < staleBefore) {
+        this.store.updateAttention(item.id, {
+          status: 'cancelled',
+          answeredBy: 'system',
+          answer: '超过 7 天未处理，自动归档',
+          answeredAt: nowIso(),
+        })
+      }
+    }
     return this.store.listAttention(filter)
   }
 }

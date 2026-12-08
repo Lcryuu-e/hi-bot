@@ -634,6 +634,7 @@ export function registerEaTools(deps: ToolDeps): void {
       if (stage === undefined) throw new EaToolError('E_STAGE_NOT_FOUND', '未知阶段。')
       if (stage.acceptanceBy !== 'lead') throw new EaToolError('E_USER_ACCEPTANCE', '该阶段需要用户在项目执行计划中验收。')
       const accepted = acceptProjectStage(store, project.id, stage.id, 'lead')
+      deps.projects.completeIfDone(project.id)
       const acceptedStage = accepted.stages.find(item => item.id === stage.id) ?? stage
       await deps.orchestrator.notifyLead(project, '[阶段验收通过] 阶段「' + stage.title + '」已通过，请继续派发下一阶段任务；日期到点不会自动派发。', { wake: true, source: 'ea-stage-accepted' })
       // Folding waits for the agent to become idle; awaiting it inside this
@@ -1739,8 +1740,8 @@ export function registerEaTools(deps: ToolDeps): void {
     async (args, exec) => {
       const scope = resolveScope(exec, args)
       if (!scope.sessionId) throw new EaToolError('E_SESSION_REQUIRED', '无法确定当前会话。')
-      if (scope.link?.kind !== 'lead' && scope.link?.kind !== 'personal') {
-        throw new EaToolError('E_SCOPE', '只有主 Bot 的会话可以直接分派子 Bot。')
+      if (scope.link?.kind !== 'personal') {
+        throw new EaToolError('E_SCOPE', 'bot_dispatch 只用于个人页；项目内请走 task_create/task_assign，保证任务进入计划和阶段。')
       }
       const requestedId = typeof args.botId === 'string' ? args.botId : ''
       const requestedName = typeof args.botName === 'string' ? args.botName : ''

@@ -170,36 +170,35 @@ function installPanels(ctx: ClientContext, shell: ShellStore): void {
 /** Open a project's lead conversation when its native workspace row is clicked. */
 function installProjectRows(ctx: ClientContext, shell: ShellStore): void {
   ctx.effect(() => {
-    let names = new Set<string>()
-    let disposed = false
-    const load = (): void => {
-      void projectsApi.list().then((projects) => {
-        if (!disposed) names = new Set(projects.map(project => project.name))
-      }).catch(() => {})
+    const bound = new WeakSet<HTMLElement>()
+    const bind = (): void => {
+      for (const row of document.querySelectorAll<HTMLElement>('[class*="projectRow"]')) {
+        if (bound.has(row)) continue
+        bound.add(row)
+        row.addEventListener('click', (event) => {
+          if (event.button !== 0) return
+          const target = event.target as HTMLElement | null
+          if (target === null || target.closest('button') !== null) return
+          const title = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
+          if (title === '' || title === '工作区' || title === '未分组') return
+          // Let the native row expand, then follow its first Session row. This
+          // keeps the native tree's own navigation and avoids a second route.
+          window.setTimeout(() => {
+            const sessions = [...(row.parentElement?.querySelectorAll<HTMLElement>('[class*="sessionRow"]') ?? [])]
+            const session = sessions.find(item => {
+              const sessionTitle = item.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
+              return sessionTitle === title || sessionTitle.includes(title)
+            })
+            session?.click()
+          }, 120)
+        })
+      }
     }
-    load()
-    const timer = window.setInterval(load, 5_000)
-    const onClick = (event: MouseEvent): void => {
-      if (event.button !== 0) return
-      const target = event.target as HTMLElement | null
-      if (target === null || target.closest('button') !== null) return
-      const row = target.closest<HTMLElement>('[class*="projectRow"]')
-      if (row === null) return
-      const title = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
-      if (!names.has(title)) return
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      void projectsApi.list().then((projects) => {
-        const project = projects.find(item => item.name === title)
-        if (project !== undefined) navigationFor(ctx, shell).openProjectConversation(project.id)
-      })
-    }
-    document.addEventListener('click', onClick, true)
-    return () => {
-      disposed = true
-      window.clearInterval(timer)
-      document.removeEventListener('click', onClick, true)
-    }
+    bind()
+    const observer = new MutationObserver(bind)
+    observer.observe(document.body, { childList: true, subtree: true })
+    const timer = window.setInterval(bind, 1_000)
+    return () => { observer.disconnect(); window.clearInterval(timer) }
   }, 'ea-ui: project row opens conversation')
 }
 
@@ -594,15 +593,6 @@ function installSettings(ctx: ClientContext): void {
         if (section !== null) {
           section.dataset.eaPersonalWorkspace = 'hidden'
           continue
-        }
-      }
-      for (const row of document.querySelectorAll<HTMLElement>('[class*="projectRow"]')) {
-        const title = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
-        const section = row.closest<HTMLElement>('[class*="groupSection"]')
-        if (title === '' || section === null) continue
-        for (const session of section.querySelectorAll<HTMLElement>('[class*="sessionRow"]')) {
-          const sessionTitle = session.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
-          if (sessionTitle === title) session.dataset.eaDuplicateProjectSession = 'hidden'
         }
       }
     }

@@ -27,7 +27,22 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
     () => (face === undefined ? EMPTY_QUESTION_SNAPSHOT : face.getSnapshot()),
     () => EMPTY_QUESTION_SNAPSHOT,
   ) as { active?: Array<{ callId: string; questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }> }> }
-  const pending = (questionSnapshot.active ?? []).find(row => row.questions.length > 0)
+  const projectionPending = (questionSnapshot.active ?? []).find(row => row.questions.length > 0)
+  const uiSession = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('uiSession') ?? ctx?.uiSession) as {
+    sessionStatus: {
+      subscribe: (listener: () => void) => () => void
+      getSnapshot: () => Map<string, { pendingInteraction?: { kind: string; questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }>; answer: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void> } }>
+    }
+  } | undefined
+  const status = useSyncExternalStore(
+    listener => (uiSession === undefined ? () => {} : uiSession.sessionStatus.subscribe(listener)),
+    () => (uiSession === undefined ? EMPTY_SESSION_STATUS : uiSession.sessionStatus.getSnapshot()),
+    () => EMPTY_SESSION_STATUS,
+  )
+  const fallback = status.get(sessionId)?.pendingInteraction
+  const pending = (projectionPending ?? (fallback?.kind === 'question' ? fallback : undefined)) as
+    | { callId?: string; questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }>; answer?: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void> }
+    | undefined
   const [answers, setAnswers] = useState<Record<string, { selected: string; custom: string }>>({})
   const [busy, setBusy] = useState(false)
   if (pending === undefined) return null
@@ -45,18 +60,23 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
     if (busy || !ready) return
     setBusy(true)
     const remote = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('remote') ?? ctx?.remote) as { userQuestions?: { answer?: (sessionId: string, callId: string, answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<unknown> } } | undefined
-    const request = remote?.userQuestions?.answer?.(
-      sessionId,
-      pending.callId,
-      { answers: questions.map(question => {
+    const submitAnswers = {
+      answers: questions.map(question => {
         const value = valueOf(question.id)
         return {
           id: question.id,
           selected: value.selected === '' ? [] : [value.selected],
           ...(value.custom.trim() === '' ? {} : { custom: value.custom.trim() }),
         }
-      }) },
-    )
+      }),
+    }
+    const request = pending.answer !== undefined
+      ? pending.answer(submitAnswers)
+      : remote?.userQuestions?.answer?.(
+        sessionId,
+        pending.callId ?? '',
+        submitAnswers,
+      )
     void Promise.resolve(request).catch(() => {}).finally(() => { setBusy(false); setAnswers({}) })
   }
   return (

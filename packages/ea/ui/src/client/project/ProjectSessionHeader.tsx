@@ -91,11 +91,11 @@ export function ProjectStageAccept({ sessionId }: StatusProps): ReactNode {
   const tasks = useProjectTasks(projectId)
   const [open, setOpen] = useState(false)
   const pending = (plan.data?.stages ?? []).filter(stage => stage.status === 'awaiting_acceptance' && stage.acceptanceBy === 'user')
-  if (projectId === undefined || pending.length === 0) return null
+  if (projectId === undefined) return null
   return (
     <>
       <button type="button" className="ea-btn ea-btn-sm ea-stage-accept-trigger" onClick={() => setOpen(true)}>
-        阶段验收 {pending.length}
+        {pending.length > 0 ? `阶段验收 ${pending.length}` : '执行计划'}
       </button>
       <Drawer open={open} title="阶段验收" subtitle="用户验收阶段；主 Bot 不能代签" onClose={() => setOpen(false)} width={900}>
         <ProjectPlanPanel projectId={projectId} tasks={tasks} />

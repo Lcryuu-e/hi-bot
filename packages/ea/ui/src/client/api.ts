@@ -424,7 +424,7 @@ export const tasksApi = {
 export interface BoardOverview {
   from: string
   to: string
-  projects: { total: number; active: number }
+  projects: { total: number; active: number; completed?: number }
   tasks: { current: number; completed7d: number }
   tokenTrend: Array<{ date: string; tokens: number }>
   tokenTotal: number

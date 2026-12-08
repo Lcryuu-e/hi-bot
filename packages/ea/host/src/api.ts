@@ -823,7 +823,7 @@ async function route(
     const visible = projects.filter(project => project.status !== 'archived')
     const today = localDate(new Date())
     const taskRows = visible.flatMap(project => deps.store.listTasks(project.id).map(task => ({ project, task })))
-    const completedCutoff = `${to}T00:00:00.000Z`
+    const completedCutoff = `${from}T00:00:00.000Z`
     const usage = deps.store.listTokenUsage({ from, to })
       .filter(item => item.projectId !== undefined)
     const byDate = new Map<string, number>()

@@ -49,14 +49,15 @@ function tokenLabel(value: number): string {
   return String(value)
 }
 
-function OverviewBlock({ total, active, current, completed }: { readonly total: number; readonly active: number; readonly current: number; readonly completed: number }): ReactNode {
+function OverviewBlock({ total, active, completedProjects, current, completed }: { readonly total: number; readonly active: number; readonly completedProjects: number; readonly current: number; readonly completed: number }): ReactNode {
   const percent = total === 0 ? 0 : Math.round((active / total) * 100)
   return (
     <section className="ea-b7-panel ea-b7-ink ea-b7-overview">
       <header><h2>项目概览</h2><span>{total} 个项目</span></header>
       <div className="ea-b7-overview-main">
         <div><strong>{active}</strong><span>活跃项目</span></div>
-        <div className="ea-b7-share-label"><strong>{percent}%</strong><span>占全部项目</span></div>
+        <div><strong>{completedProjects}</strong><span>已交付</span></div>
+        <div className="ea-b7-share-label"><strong>{percent}%</strong><span>活跃占比</span></div>
       </div>
       <div className="ea-b7-share" aria-label={`${active} 个活跃项目，共 ${total} 个`}>
         <span className="ea-b7-share-track" />
@@ -169,7 +170,7 @@ function CalendarBlock(): ReactNode {
 function TimelineBlock({ projects }: { readonly projects: BoardOverview['timeline'] }): ReactNode {
   const [hover, setHover] = useState<{ project: BoardOverview['timeline'][number]; x: number; y: number } | null>(null)
   if (projects.length === 0) {
-    return <section className="ea-b7-panel ea-b7-ink ea-b7-timeline"><header><h2>项目时间轴</h2><span>暂无活跃项目</span></header></section>
+    return <section className="ea-b7-panel ea-b7-ink ea-b7-timeline"><header><h2>项目时间轴</h2><span>暂无项目</span></header></section>
   }
   const start = projects.map(project => project.startDate).sort()[0] ?? dateOnly(TODAY)
   const end = projects.map(project => project.endDate).sort().at(-1) ?? start
@@ -261,7 +262,7 @@ export function BoardPanel({ onExit }: { readonly onExit: () => void }): ReactNo
       </header>
       <div className="ea-b7-layout">
         <div className="ea-b7-left">
-          <OverviewBlock total={data.projects.total} active={data.projects.active} current={data.tasks.current} completed={data.tasks.completed7d} />
+          <OverviewBlock total={data.projects.total} active={data.projects.active} completedProjects={data.projects.completed ?? 0} current={data.tasks.current} completed={data.tasks.completed7d} />
           <TokenBlock trend={data.tokenTrend} total={data.tokenTotal} />
           <CalendarBlock />
         </div>

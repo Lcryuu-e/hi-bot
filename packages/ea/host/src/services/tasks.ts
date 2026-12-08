@@ -706,6 +706,11 @@ export class TaskService {
         })
         await this.orchestrator.notifyLead(project, '[阶段汇报] ' + stage.title + ' 已完成，请结合任务结果向用户做一次阶段汇报，并说明当前验收状态。', { wake: true, source: 'ea-stage-report' })
       }
+      if (typeof this.orchestrator.foldWorkerTask === 'function') {
+        void this.orchestrator.foldWorkerTask(project, next).catch((error: unknown) => {
+          console.error('[ea] completed worker fold failed', error)
+        })
+      }
       return next
     }
     if (input.decision === 'escalated') {
@@ -777,9 +782,11 @@ export class TaskService {
       })
       // The previous attempt is complete; fold it after this turn so the next
       // rework turn does not resend the whole worker history.
-      void this.orchestrator.foldWorkerTask(project, next).catch((error: unknown) => {
-        console.error('[ea] worker fold failed', error)
-      })
+      if (typeof this.orchestrator.foldWorkerTask === 'function') {
+        void this.orchestrator.foldWorkerTask(project, next).catch((error: unknown) => {
+          console.error('[ea] worker fold failed', error)
+        })
+      }
     }
     this.audit.append({
       actorType: review.reviewer === 'user' ? 'user' : 'bot',

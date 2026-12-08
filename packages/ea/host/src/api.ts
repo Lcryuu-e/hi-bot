@@ -946,8 +946,17 @@ async function route(
         return
       }
       if (segments.length === 4 && segments[3] === 'plan' && method === 'GET') {
-        const plan = refreshProjectPlan(deps.store, project.id)
-        sendJson(res, 200, plan ?? null)
+        const refreshed = refreshProjectPlan(deps.store, project.id)
+        if (refreshed !== undefined && refreshed.baseline.goal.endsWith('（待配置）')) {
+          const migrated = deps.store.setProjectPlan({
+            ...refreshed,
+            baseline: { ...refreshed.baseline, goal: project.name },
+            updatedAt: nowIso(),
+          })
+          sendJson(res, 200, migrated)
+          return
+        }
+        sendJson(res, 200, refreshed ?? null)
         return
       }
       if (segments.length === 4 && segments[3] === 'plan' && method === 'PATCH') {

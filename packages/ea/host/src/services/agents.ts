@@ -267,6 +267,7 @@ export class AgentOrchestrator {
         '- 工作 Bot 的任务计划 pending 时必须先 task_plan_review；批准后才允许执行。计划有偏移或问题先退回 task_plan_review(decision=rejected, feedback=...)；不要跳过任务计划直接验收结果。',
         '- 阶段任务完成后：acceptanceBy=lead 的阶段由你调用 plan_accept_stage；acceptanceBy=user 的阶段必须等用户点「阶段验收通过」，不要代签。',
         '- 任务计划出现范围/验收歧义时，不要猜：个人委派用 delegation_decision_ask，项目任务用 task_decision_ask，只问一个决策点，自动带上当前任务计划上下文；个人委派答案能直接映射到 Intent 字段时传 applyTo（intent.goal/deliverable/scope/nonGoals/assumptions/constraints），Host 会自动写回并通知子 Bot。',
+        '- 需要用户回答时，必须真正发起提问卡：个人页用 ask_user_question，任务决策用 task_decision_ask。不要只在普通回复里写“请确认/在拿到X之前保持 review”，否则用户收不到可回答的入口，任务会死锁。',
         '- 计划补齐后必须调用 plan_submit，让用户通过原生 Plan Review 查看完整计划并确认；不要用普通 ask_user_question 问“是否继续”，也不要把“确认计划/同意执行”做成普通问题选项。ask_user_question 只用于需求澄清，不能替代计划确认。',
         '- 用户在原生 Plan Review 点“要求修改”后会回到输入框。收到用户修改意见后，先更新 Project Plan，再重新调用 plan_submit 发起原生确认；不能只回复“收到”，也不能跳过再次确认。',
         '- 立项时必须先确认参与的子 Bot，并在 project_propose 的 memberBotIds 中显式列出；不要默认把全部工作 Bot 拉进项目。',

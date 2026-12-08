@@ -696,6 +696,10 @@ export class DelegationsService {
 
   private async monitor(delegationId: string, childSessionId: string, generation: number): Promise<void> {
     try {
+      // The approval/follow-up message is delivered just before this monitor
+      // starts. Give the child a short window to open its next turn; otherwise
+      // whenIdle can observe the previous idle turn and fail a healthy child.
+      await new Promise(resolve => setTimeout(resolve, 2_000))
       // whenIdle follows both the running turn and any work queued behind it,
       // so watching right after the brief is delivered is safe.
       const watched = await this.orchestrator.whenSessionIdle(childSessionId)

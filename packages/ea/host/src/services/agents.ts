@@ -73,6 +73,7 @@ export class AgentOrchestrator {
   private readonly leadWakeBuffer = new Map<string, { messages: string[]; sources: Set<string>; timer: ReturnType<typeof setTimeout> }>()
   private readonly lastUserSource = new Map<string, string>()
   private readonly steerBuffers = new Map<string, { messages: Array<{ message: string; actor: 'user' | 'lead' }>; timer: ReturnType<typeof setTimeout> }>()
+  private approvalHandler?: (request: unknown) => Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>
   private readonly toolErrorCounts = new Map<string, { count: number; tripped: boolean }>()
   private static readonly LEAD_WAKE_WINDOW_MS = 3_000
   private readonly ctx: CordisContextLike
@@ -89,6 +90,11 @@ export class AgentOrchestrator {
     this.botMemory = options.botMemory
     this.onUserMessage = options.onUserMessage
     this.log = options.log ?? (() => {})
+  }
+
+  /** Install the EA approval answerer for newly composed agent contexts. */
+  setApprovalHandler(handler: (request: unknown) => Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>): void {
+    this.approvalHandler = handler
   }
 
   installEventHooks(): void {
@@ -339,6 +345,7 @@ export class AgentOrchestrator {
       try {
         const ctx = agentCtx as {
           get?: (name: string) => unknown
+          on?: (event: string, handler: (request: unknown) => unknown) => unknown
           systemPrompt?: { section: (section: { name: string; order: number; text: string }) => unknown }
           tools?: {
             definitions?: () => ReadonlyArray<{ name: string }>
@@ -363,6 +370,9 @@ export class AgentOrchestrator {
           } catch (error) {
             this.log('agent preset mount failed', error)
           }
+        }
+        if (this.approvalHandler !== undefined && typeof ctx.on === 'function') {
+          ctx.on('approval/request', (request) => this.approvalHandler?.(request))
         }
         const prompt = (ctx.systemPrompt ?? (ctx.get?.('systemPrompt') as typeof ctx.systemPrompt)) as typeof ctx.systemPrompt
         if (prompt?.section) {

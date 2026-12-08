@@ -333,10 +333,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
       }, { once: true })
     })
   }
-  const disposeApprovalBridge = ctx.on?.('approval/request', approvalHandler as (...args: unknown[]) => unknown)
-  if (typeof disposeApprovalBridge === 'function') {
-    ctx.effect?.(() => () => { disposeApprovalBridge?.() }, 'ea-approval-bridge')
-  }
+  orchestrator.setApprovalHandler(approvalHandler)
 
   let routines: RoutineService | undefined
   triggers = new TriggerService({

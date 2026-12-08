@@ -349,10 +349,12 @@ export class AgentOrchestrator {
         const presets = ctx.get?.('agentPresets') as {
           composedPreset?: (ctx: unknown) => string | undefined
           mount?: (ctx: unknown, id: string) => Promise<{ id: string }>
+          serviceFor?: (agent: { ctx: unknown }, name: 'compaction') => unknown
         } | undefined
         if (presets?.mount) {
           try {
-            if (!presets.composedPreset?.(agentCtx)) {
+            const hasCompaction = presets.serviceFor?.({ ctx: agentCtx }, 'compaction') !== undefined
+            if (!presets.composedPreset?.(agentCtx) || !hasCompaction) {
               await presets.mount(agentCtx, bot.kind === 'lead' ? 'enterprise-lead' : 'standard')
             }
           } catch (error) {

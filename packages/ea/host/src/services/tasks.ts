@@ -405,7 +405,12 @@ export class TaskService {
 
   async steer(project: Project, taskId: string, input: TaskSteer): Promise<Task> {
     const task = this.require(project, taskId)
-    const sent = await this.orchestrator.steerTask(project, task, input.message, input.actor)
+    const message = input.message.trim()
+    if (message === '') throw new Error('补充/纠偏内容不能为空。')
+    if (/(改法|修改意见|改法建议|修改建议)\s*(见下|如下)\s*[:：]?\s*$/u.test(message)) {
+      throw new Error('补充/纠偏内容以“见下/如下”结尾但缺少正文；请把具体改法一起写入。')
+    }
+    const sent = await this.orchestrator.steerTask(project, task, message, input.actor)
     if (!sent) throw new Error('Task has no live worker session to steer')
     const next = this.store.updateTask(project.id, taskId, { status: task.status === 'planning' ? 'planning' : 'running' }) ?? task
     this.event(project, next, 'task.steer', input.actor, { message: input.message.slice(0, 500) })

@@ -46,6 +46,7 @@ import {
   ProjectComposerHint,
   ProjectSessionAvatars,
   ProjectSessionStatus,
+  ProjectStageAccept,
 } from './project/ProjectSessionHeader.tsx'
 import { ApprovalsPanel } from './pages/approvals.tsx'
 import { AttentionInboxPanel } from './pages/attention-inbox.tsx'
@@ -164,6 +165,42 @@ function installPanels(ctx: ClientContext, shell: ShellStore): void {
       </DshProvider>
     ),
   )), 'ea-ui: main-board')
+}
+
+/** Open a project's lead conversation when its native workspace row is clicked. */
+function installProjectRows(ctx: ClientContext, shell: ShellStore): void {
+  ctx.effect(() => {
+    let names = new Set<string>()
+    let disposed = false
+    const load = (): void => {
+      void projectsApi.list().then((projects) => {
+        if (!disposed) names = new Set(projects.map(project => project.name))
+      }).catch(() => {})
+    }
+    load()
+    const timer = window.setInterval(load, 5_000)
+    const onClick = (event: MouseEvent): void => {
+      if (event.button !== 0) return
+      const target = event.target as HTMLElement | null
+      if (target === null || target.closest('button') !== null) return
+      const row = target.closest<HTMLElement>('[class*="projectRow"]')
+      if (row === null) return
+      const title = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
+      if (!names.has(title)) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      void projectsApi.list().then((projects) => {
+        const project = projects.find(item => item.name === title)
+        if (project !== undefined) navigationFor(ctx, shell).openProjectConversation(project.id)
+      })
+    }
+    document.addEventListener('click', onClick, true)
+    return () => {
+      disposed = true
+      window.clearInterval(timer)
+      document.removeEventListener('click', onClick, true)
+    }
+  }, 'ea-ui: project row opens conversation')
 }
 
 /** Open one Bot's personal conversation and record it as the current Session. */
@@ -600,7 +637,7 @@ function installSettings(ctx: ClientContext): void {
   // hide its header button when the shell is not in project mode.
   ctx.effect(() => {
     const hide = (): void => {
-      const project = document.body.dataset.eaMode === 'projects'
+      const project = document.body.dataset.eaProjectSession === '1'
       for (const button of document.querySelectorAll<HTMLElement>('button, [role="tab"]')) {
         if (button.textContent?.trim() === '执行计划') {
           if (project) button.style.removeProperty('display')
@@ -666,6 +703,7 @@ export function apply(ctx: ClientContext): void {
   const navigation = navigationFor(ctx, shell)
   ctx.effect(() => installNavigation(navigation), 'ea-ui: navigation')
   installStyles(ctx)
+  installProjectRows(ctx, shell)
   installPanels(ctx, shell)
   installSidebar(ctx, shell, links)
   installHeader(ctx, shell)
@@ -742,6 +780,11 @@ export function apply(ctx: ClientContext): void {
       <SessionSync sessionId={props.sessionId} shell={shell} links={links} />
     )) as never,
   )), 'ea-ui: session sync')
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
+    { name: 'conversation.session.header.actions', id: 'ea-project-stage-accept', order: 101 },
+    ProjectStageAccept as never,
+  )), 'ea-ui: project stage accept')
+
   ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
     { name: 'conversation.session.header.actions', id: 'ea-project-status', order: 100 },
     ProjectSessionStatus as never,

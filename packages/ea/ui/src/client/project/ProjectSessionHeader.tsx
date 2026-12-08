@@ -9,11 +9,13 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Bot, Project, Task } from '@ea/shared'
+import type { Bot, Project, ProjectExecutionPlan, Task } from '@ea/shared'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { botsApi, projectsApi } from '../api.ts'
 import { ProjectConfigDialog } from './ProjectConfigDialog.tsx'
 import { BotGlyph } from '../components/BotGlyph.tsx'
+import { Drawer } from '../components.ts'
+import { ProjectPlanPanel } from '../pages/project-plan.tsx'
 import { useApiData } from '../data.ts'
 
 type StatusProps = Pick<PropsRuntime<'conversation.session.header.actions'>, 'sessionId'>
@@ -65,12 +67,40 @@ function workingBotIds(tasks: readonly Task[]): string[] {
 export function ProjectSessionStatus({ sessionId }: StatusProps): ReactNode {
   const projectId = useProjectId(sessionId)
   const tasks = useProjectTasks(projectId)
+  useEffect(() => {
+    document.body.dataset.eaProjectSession = projectId === undefined ? '0' : '1'
+    return () => { delete document.body.dataset.eaProjectSession }
+  }, [projectId])
   if (projectId === undefined) return null
   const working = workingBotIds(tasks).length
   return (
     <span className="ea-project-working">
       {working > 0 ? `· ${working} 个 Bot 正在工作` : ''}
     </span>
+  )
+}
+
+/** A stable acceptance entry that does not depend on the plan tab being present. */
+export function ProjectStageAccept({ sessionId }: StatusProps): ReactNode {
+  const projectId = useProjectId(sessionId)
+  const plan = useApiData<ProjectExecutionPlan | null>(
+    projectId === undefined ? 'ea:header-plan:none' : `ea:header-plan:${projectId}`,
+    () => (projectId === undefined ? Promise.resolve(null) : projectsApi.plan(projectId)),
+    { enabled: projectId !== undefined, cacheMs: 2_000, pollMs: 10_000 },
+  )
+  const tasks = useProjectTasks(projectId)
+  const [open, setOpen] = useState(false)
+  const pending = (plan.data?.stages ?? []).filter(stage => stage.status === 'awaiting_acceptance' && stage.acceptanceBy === 'user')
+  if (projectId === undefined || pending.length === 0) return null
+  return (
+    <>
+      <button type="button" className="ea-btn ea-btn-sm ea-stage-accept-trigger" onClick={() => setOpen(true)}>
+        阶段验收 {pending.length}
+      </button>
+      <Drawer open={open} title="阶段验收" subtitle="用户验收阶段；主 Bot 不能代签" onClose={() => setOpen(false)} width={900}>
+        <ProjectPlanPanel projectId={projectId} tasks={tasks} />
+      </Drawer>
+    </>
   )
 }
 

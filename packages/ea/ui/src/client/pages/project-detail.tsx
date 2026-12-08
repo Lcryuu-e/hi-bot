@@ -38,6 +38,9 @@ import { ProjectOntology } from './project-ontology.ts'
 import { ProjectFlow } from './project-flow.tsx'
 import { ProjectPlanPanel } from './project-plan.tsx'
 
+// Stable identity: a fresh Map on every getSnapshot would loop React.
+const EMPTY_SESSION_STATUS = new Map<string, any>()
+
 const TABS = [
   { key: 'timeline', label: '项目对话' },
   { key: 'attention', label: '待你决定' },
@@ -67,8 +70,8 @@ function ProjectPendingQuestion({ projectId }: { projectId: string }): ReactNode
   } | undefined
   const status = useSyncExternalStore(
     listener => (uiSession === undefined ? () => {} : uiSession.sessionStatus.subscribe(listener)),
-    () => (uiSession === undefined ? new Map() : uiSession.sessionStatus.getSnapshot()),
-    () => new Map(),
+    () => (uiSession === undefined ? EMPTY_SESSION_STATUS : uiSession.sessionStatus.getSnapshot()),
+    () => EMPTY_SESSION_STATUS,
   )
   const lead = (sessions.data ?? []).find(session => session.kind === 'lead')
   const pending = lead === undefined ? undefined : status.get(lead.sessionId)?.pendingInteraction

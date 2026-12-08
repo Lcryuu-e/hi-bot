@@ -59,7 +59,7 @@ function OverviewBlock({ total, active, completedProjects, current, completed }:
         <div><strong>{completedProjects}</strong><span>已交付</span></div>
         <div className="ea-b7-share-label"><strong>{percent}%</strong><span>活跃占比</span></div>
       </div>
-      <div className="ea-b7-share" aria-label={`${active} 个活跃项目，共 ${total} 个`}>
+      <div className="ea-b7-share" aria-label={`${active} 个活跃项目，${completedProjects} 个已交付，共 ${total} 个`}>
         <span className="ea-b7-share-track" />
         <span className="ea-b7-share-pointer" style={{ left: `${percent}%` }} />
       </div>
@@ -183,7 +183,7 @@ function TimelineBlock({ projects }: { readonly projects: BoardOverview['timelin
   }
   return (
     <section className="ea-b7-panel ea-b7-ink ea-b7-timeline">
-      <header><h2>项目时间轴</h2><span>{projects.length} 个活跃项目 · {shortDate(start)} – {shortDate(end)}</span></header>
+      <header><h2>项目时间轴</h2><span>{projects.length} 个项目 · {shortDate(start)} – {shortDate(end)}</span></header>
       <div className="ea-b7-timeline-axis" style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}>
         {Array.from({ length: span }, (_, index) => {
           const date = parseDay(start)

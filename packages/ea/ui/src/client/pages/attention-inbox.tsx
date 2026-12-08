@@ -7,6 +7,9 @@ import { useToast } from '../toast.ts'
 import { Badge, EmptyState, Field, LoadingBlock, Page, PageHeader, TextArea, TimeAgo } from '../components.ts'
 import { AlertIcon } from '../icons.ts'
 
+// Stable identity: a fresh Map on every getSnapshot would loop React.
+const EMPTY_SESSION_STATUS = new Map<string, any>()
+
 const KIND_LABEL: Record<Attention['kind'], string> = {
   decision: '待决策', blocked: '阻塞', acceptance: '待验收', risk: '风险', stalled: '停滞', budget: '预算',
 }
@@ -26,8 +29,8 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
   } | undefined
   const status = useSyncExternalStore(
     listener => (uiSession === undefined ? () => {} : uiSession.sessionStatus.subscribe(listener)),
-    () => (uiSession === undefined ? new Map() : uiSession.sessionStatus.getSnapshot()),
-    () => new Map(),
+    () => (uiSession === undefined ? EMPTY_SESSION_STATUS : uiSession.sessionStatus.getSnapshot()),
+    () => EMPTY_SESSION_STATUS,
   )
   const pending = status.get(sessionId)?.pendingInteraction
   const [answers, setAnswers] = useState<Record<string, { selected: string; custom: string }>>({})

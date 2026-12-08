@@ -605,8 +605,7 @@ export function registerEaTools(deps: ToolDeps): void {
       if (stage === undefined) throw new EaToolError('E_STAGE_NOT_FOUND', '未知阶段。')
       const next = store.setProjectPlan({
         ...current,
-        status: current.status === 'approved' ? 'pending' : current.status,
-        ...(current.status === 'approved' ? { approvedAt: undefined, approvedBy: undefined } : {}),
+        version: current.version + 1,
         updatedAt: nowIso(),
         stages: current.stages.map(item => item.id !== stage.id ? item : {
           ...item,
@@ -1291,7 +1290,7 @@ export function registerEaTools(deps: ToolDeps): void {
     const clip = (value: string | undefined, limit: number): string | undefined => value === undefined || value.length <= limit ? value : value.slice(0, limit) + '…'
     const projects = args.projectId ? [requireProject(scope)] : store.listProjects()
     const projectNames = new Map(projects.map(project => [project.id, project.name]))
-    const tasks = projects.flatMap(project => deps.tasks.list(project).map(task => ({
+    const allTasks = projects.flatMap(project => deps.tasks.list(project).map(task => ({
       projectId: project.id,
       projectName: project.name,
       id: task.id,
@@ -1304,7 +1303,10 @@ export function registerEaTools(deps: ToolDeps): void {
       resultId: `task:${task.id}`,
       reported: store.isResultReported(`task:${task.id}`),
       updatedAt: task.updatedAt,
-    }))).slice(0, full ? 80 : 40)
+    })))
+    const tasks = allTasks
+      .filter(task => full || task.status !== 'done' || !task.reported)
+      .slice(0, full ? 80 : 20)
     const delegations = store.listDelegations()
       .filter(item => item.parentSessionId === scope.sessionId)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -1330,7 +1332,8 @@ export function registerEaTools(deps: ToolDeps): void {
     for (const item of store.listDelegations({ status: 'running' })) activeByBot.set(item.botId, (activeByBot.get(item.botId) ?? 0) + 1)
     return ok({
       projectId: args.projectId ? String(args.projectId) : null,
-      projects: projects.map(project => ({ id: project.id, name: project.name, status: project.status })),
+      projectCount: projects.length,
+      projects: projects.slice(0, full ? undefined : 15).map(project => ({ id: project.id, name: project.name, status: project.status })),
       tasks,
       delegations,
       attention: (deps.attention?.list({ status: 'open' }) ?? []).map(item => ({
@@ -1359,9 +1362,9 @@ export function registerEaTools(deps: ToolDeps): void {
       reporting: deps.defaults?.get().reporting,
       unreported: [
         ...delegations.filter(item => !item.reported).map(item => ({ resultId: item.resultId, title: item.title, status: item.status, confidence: item.confidence, updatedAt: item.updatedAt })),
-        ...tasks.filter(item => !item.reported).map(item => ({ resultId: item.resultId, title: item.title, status: item.status, updatedAt: item.updatedAt })),
-      ].slice(0, 50),
-      decisions: store.listManagementDecisions(10),
+        ...allTasks.filter(item => !item.reported).map(item => ({ resultId: item.resultId, title: item.title, status: item.status, updatedAt: item.updatedAt })),
+      ].slice(0, full ? 50 : 10),
+      decisions: store.listManagementDecisions(full ? 10 : 5),
     })
   })
 

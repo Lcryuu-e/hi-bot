@@ -823,7 +823,7 @@ async function route(
     const visible = projects.filter(project => project.status !== 'archived')
     const today = localDate(new Date())
     const taskRows = visible.flatMap(project => deps.store.listTasks(project.id).map(task => ({ project, task })))
-    const completedCutoff = `${from}T00:00:00.000Z`
+    const completedCutoff = new Date(`${from}T00:00:00`).toISOString()
     const usage = deps.store.listTokenUsage({ from, to })
       .filter(item => item.projectId !== undefined)
     const byDate = new Map<string, number>()
@@ -929,6 +929,13 @@ async function route(
     if (segments.length === 2 && method === 'POST') {
       const input = parse(ProjectCreateSchema, await readBody(req)) as never
       const project = await deps.projects.create(input, 'user')
+      // API-created projects need the same lead Session/workspace entry as the
+      // UI flow; otherwise the sidebar has a project row with no Session.
+      try {
+        await deps.orchestrator.ensureProjectLead(project)
+      } catch (error) {
+        deps.log?.('project lead creation failed', error)
+      }
       sendJson(res, 200, project)
       return
     }
@@ -979,8 +986,9 @@ async function route(
             }
           }),
           version: current.version + 1,
-          status: current.status === 'approved' ? 'pending' : current.status,
-          ...(current.status === 'approved' ? { approvedAt: undefined, approvedBy: undefined } : {}),
+          // Editing dates is a plan adjustment, not a new approval request:
+          // keep an approved plan approved so stage execution and reminders
+          // do not silently stop.
           updatedAt: nowIso(),
         })
         const refreshed = refreshProjectPlan(deps.store, project.id) ?? next

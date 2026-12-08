@@ -345,7 +345,7 @@ export class AgentOrchestrator {
       try {
         const ctx = agentCtx as {
           get?: (name: string) => unknown
-          on?: (event: string, handler: (request: unknown) => unknown) => unknown
+          on?: (event: string, handler: (request: unknown) => unknown, options?: { prepend?: boolean }) => unknown
           systemPrompt?: { section: (section: { name: string; order: number; text: string }) => unknown }
           tools?: {
             definitions?: () => ReadonlyArray<{ name: string }>
@@ -372,7 +372,10 @@ export class AgentOrchestrator {
           }
         }
         if (this.approvalHandler !== undefined && typeof ctx.on === 'function') {
-          ctx.on('approval/request', (request) => this.approvalHandler?.(request))
+          // Prepend so EA's inbox owns the decision before the browser UI's
+          // terminal answerer; otherwise the request waits in an invisible
+          // native prompt and the worker looks hung.
+          ctx.on('approval/request', (request) => this.approvalHandler?.(request), { prepend: true })
         }
         const prompt = (ctx.systemPrompt ?? (ctx.get?.('systemPrompt') as typeof ctx.systemPrompt)) as typeof ctx.systemPrompt
         if (prompt?.section) {

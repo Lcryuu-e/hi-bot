@@ -18,7 +18,7 @@ const KIND_LABEL: Record<Attention['kind'], string> = {
 /** Native pending question, mirrored into the Todo tab for the current Session. */
 function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
   const ctx = useDsh()
-  const sessions = ctx?.sessions as {
+  const sessions = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('sessions') ?? ctx?.sessions) as {
     binding?: (id: string) => { session?: { projections?: { faceOf?: (name: string) => { subscribe: (listener: () => void) => () => void; getSnapshot: () => unknown } } } }
   } | undefined
   const face = sessions?.binding?.(sessionId)?.session?.projections?.faceOf?.('userQuestions')
@@ -44,7 +44,7 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
   const submit = (): void => {
     if (busy || !ready) return
     setBusy(true)
-    const remote = ctx?.remote as { userQuestions?: { answer?: (sessionId: string, callId: string, answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<unknown> } } | undefined
+    const remote = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('remote') ?? ctx?.remote) as { userQuestions?: { answer?: (sessionId: string, callId: string, answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<unknown> } } | undefined
     const request = remote?.userQuestions?.answer?.(
       sessionId,
       pending.callId,

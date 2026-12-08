@@ -72,6 +72,7 @@ export class AgentOrchestrator {
   private readonly taskGenerations = new Map<string, number>()
   private readonly leadWakeBuffer = new Map<string, { messages: string[]; sources: Set<string>; timer: ReturnType<typeof setTimeout> }>()
   private readonly lastUserSource = new Map<string, string>()
+  private readonly steerBuffers = new Map<string, { messages: Array<{ message: string; actor: 'user' | 'lead' }>; timer: ReturnType<typeof setTimeout> }>()
   private readonly toolErrorCounts = new Map<string, { count: number; tripped: boolean }>()
   private static readonly LEAD_WAKE_WINDOW_MS = 3_000
   private readonly ctx: CordisContextLike
@@ -1145,22 +1146,42 @@ export class AgentOrchestrator {
   async steerTask(project: Project, task: Task, message: string, actor: 'user' | 'lead'): Promise<boolean> {
     const bot = task.assigneeBotId ? this.store.getBot(task.assigneeBotId) : undefined
     if (!bot) return false
-    const { agent } = await this.ensureWorkerSession(project, task, bot)
-    this.taskGenerations.set(task.id, (this.taskGenerations.get(task.id) ?? 0) + 1)
-    agent.steer?.(this.userMessage(
-      `[${actor === 'lead' ? '主 Bot' : '用户'}补充/纠偏]\n${message}`,
-      this.source('ea-steer', { projectId: project.id, taskId: task.id, actor }),
-    ))
-    task.sessionId && this.store.setSessionLink({
-      sessionId: task.sessionId,
+    const key = task.id
+    const existing = this.steerBuffers.get(key)
+    if (existing !== undefined) {
+      existing.messages.push({ message, actor })
+      return true
+    }
+    const entry = {
+      messages: [{ message, actor }] as Array<{ message: string; actor: 'user' | 'lead' }>,
+      timer: setTimeout(() => { void this.flushSteer(key, project, task) }, Number(process.env.EA_STEER_COALESCE_MS ?? 5_000)),
+    }
+    entry.timer.unref?.()
+    this.steerBuffers.set(key, entry)
+    return true
+  }
+
+  /** Deliver one coalesced steer batch to the worker. */
+  private async flushSteer(key: string, project: Project, task: Task): Promise<void> {
+    const entry = this.steerBuffers.get(key)
+    if (entry === undefined) return
+    this.steerBuffers.delete(key)
+    const latest = this.store.getTask(project.id, task.id) ?? task
+    const bot = latest.assigneeBotId ? this.store.getBot(latest.assigneeBotId) : undefined
+    if (!bot) return
+    const { agent } = await this.ensureWorkerSession(project, latest, bot)
+    this.taskGenerations.set(latest.id, (this.taskGenerations.get(latest.id) ?? 0) + 1)
+    const text = entry.messages.map(item => `[${item.actor === 'lead' ? '主 Bot' : '用户'}补充/纠偏]\n${item.message}`).join('\n---\n')
+    agent.steer?.(this.userMessage(text, this.source('ea-steer', { projectId: project.id, taskId: latest.id, actor: entry.messages[0]?.actor ?? 'lead' })))
+    latest.sessionId && this.store.setSessionLink({
+      sessionId: latest.sessionId,
       botId: bot.id,
       projectId: project.id,
-      taskId: task.id,
+      taskId: latest.id,
       kind: 'worker',
       policyVersion: CURRENT_POLICY_VERSION,
       createdAt: nowIso(),
     })
-    return true
   }
 
   async interruptTask(_project: Project, task: Task): Promise<boolean> {

@@ -325,6 +325,11 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
       payload: { toolName: request.toolName, reason: request.reason, sessionId },
       reason: String(request.reason ?? 'Tool requires approval'),
     })
+    if (task !== undefined) {
+      store.updateTask(project?.id ?? task.projectId, task.id, {
+        approvals: [...task.approvals, approval.id],
+      })
+    }
     return new Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>((resolve) => {
       approvalWaiters.set(approval.id, resolve)
       request.signal?.addEventListener('abort', () => {

@@ -61,8 +61,8 @@ export function NewProjectDialog({ open, onClose, onCreated }: NewProjectDialogP
     setError(undefined)
     void projectsApi.create({
       name: trimmedName,
-      // The config page owns the real goal; keep the schema valid until then.
-      goal: `${trimmedName}（待配置）`,
+      // The config page owns the real goal; the name is a neutral valid default.
+      goal: trimmedName,
       memberBotIds,
       ...(flowId === '' ? {} : { flowId }),
     }).then((project) => {

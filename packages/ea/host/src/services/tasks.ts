@@ -126,7 +126,15 @@ export class TaskService {
 
   create(project: Project, input: TaskCreate, actor: 'user' | 'lead' = 'lead'): Task {
     if (project.status === 'archived') throw new Error('Project is archived')
+    if (project.status === 'completed') throw new Error('项目已完成，不能再新建任务；如需补交请先重新开启项目。')
     const kind = input.kind ?? 'work'
+    const plan = this.store.getProjectPlan(project.id)
+    const acceptedStage = input.flowNodeId === undefined
+      ? undefined
+      : plan?.stages.find(stage => stage.flowNodeId === input.flowNodeId && stage.acceptedAt !== undefined)
+    if (acceptedStage !== undefined) {
+      throw new Error('阶段「' + acceptedStage.title + '」已验收，不能自动补交任务；请先让用户确认并重新开启阶段。')
+    }
     const dependsOn = input.dependsOn ?? []
     if (kind === 'gate') {
       if (dependsOn.length === 0) throw new Error('Gate 必须依赖至少一个上游任务')
@@ -817,6 +825,7 @@ export class TaskService {
     if (task.assigneeBotId !== undefined && task.assigneeBotId !== botId) throw new Error('只能提交自己的工作计划。')
     const current = this.store.getTaskPlan(task.id)
     if (current?.status === 'approved') throw new Error('任务计划已经批准。')
+    if (current?.status === 'pending') throw new Error('任务计划已在待审核，请等待主 Bot 审核，不要重复提交。')
     const parsed = TaskPlanSubmitSchema.parse(input)
     const projectPlan = this.store.getProjectPlan(project.id)
     const stage = projectPlan?.stages.find(item => item.taskIds.includes(task.id))

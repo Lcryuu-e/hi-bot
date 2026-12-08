@@ -775,6 +775,11 @@ export class TaskService {
         message: review.summary || '请按验收意见返工。',
         actor: review.reviewer,
       })
+      // The previous attempt is complete; fold it after this turn so the next
+      // rework turn does not resend the whole worker history.
+      void this.orchestrator.foldWorkerTask(project, next).catch((error: unknown) => {
+        console.error('[ea] worker fold failed', error)
+      })
     }
     this.audit.append({
       actorType: review.reviewer === 'user' ? 'user' : 'bot',

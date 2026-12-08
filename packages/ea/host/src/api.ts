@@ -51,6 +51,7 @@ import { acceptProjectStage, approveProjectPlan, refreshProjectPlan } from './se
 import { writeProjectPlanDocument } from './services/project-plan-document.ts'
 import { syncPlanCalendar } from './services/project-plan-calendar.ts'
 import type { AttentionService } from './services/attention.ts'
+import { DelegationError } from './services/delegations.ts'
 import type { BotMemoryService } from './services/bot-memory.ts'
 import type { TopicService } from './services/topics.ts'
 import type { RoutineService } from './services/routines.ts'
@@ -192,6 +193,9 @@ function registerRoutes(ctx: CordisContextLike, deps: ApiDeps): Disposer | undef
     } catch (error) {
       if (error instanceof HttpError) {
         sendJson(res, error.status, { code: error.code, message: error.message })
+      } else if (error instanceof DelegationError) {
+        const status = error.code === 'E_NOT_FOUND' ? 404 : error.code === 'E_STATE' ? 409 : 400
+        sendJson(res, status, { code: error.code, message: error.message })
       } else {
         deps.log?.('enterprise api error', error)
         sendJson(res, 500, { code: 'INTERNAL_ERROR', message: error instanceof Error ? error.message : String(error) })
@@ -816,8 +820,9 @@ async function route(
     const to = query.get('to') ?? range.to
     const projects = deps.store.listProjects()
     const active = projects.filter(project => project.status === 'active')
+    const visible = projects.filter(project => project.status !== 'archived')
     const today = localDate(new Date())
-    const taskRows = active.flatMap(project => deps.store.listTasks(project.id).map(task => ({ project, task })))
+    const taskRows = visible.flatMap(project => deps.store.listTasks(project.id).map(task => ({ project, task })))
     const completedCutoff = `${to}T00:00:00.000Z`
     const usage = deps.store.listTokenUsage({ from, to })
       .filter(item => item.projectId !== undefined)
@@ -827,7 +832,7 @@ async function route(
       const date = addDays(to, index - 6)
       return { date, tokens: byDate.get(date) ?? 0 }
     })
-    const timeline = active.map(project => {
+    const timeline = visible.map(project => {
       const tasks = deps.store.listTasks(project.id)
       const done = tasks.filter(task => task.status === 'done')
       const eventDates = deps.calendar.listEvents({ projectId: project.id })
@@ -856,7 +861,11 @@ async function route(
     sendJson(res, 200, {
       from,
       to,
-      projects: { total: projects.length, active: active.length },
+      projects: {
+        total: projects.length,
+        active: active.length,
+        completed: visible.filter(project => project.status === 'completed').length,
+      },
       tasks: {
         current: taskRows.filter(row => row.task.status === 'running' || row.task.status === 'waiting_input').length,
         completed7d: taskRows.filter(row => row.task.status === 'done' && (row.task.result?.completedAt ?? row.task.updatedAt) >= completedCutoff).length,

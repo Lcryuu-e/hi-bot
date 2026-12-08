@@ -1279,6 +1279,40 @@ export class AgentOrchestrator {
   }
 
   /** Deliver a peer/worker notice without waking it when possible. */
+  /**
+   * Fold a worker Session at a rework boundary. The task brief, current review
+   * feedback and artifact paths remain the next turn's anchors; only completed
+   * attempt history is compacted.
+   * @param project - project owning the task.
+   * @param task - task being returned for rework.
+   * @returns whether compaction ran.
+   */
+  async foldWorkerTask(project: Project, task: Task): Promise<boolean> {
+    if (task.sessionId === undefined) return false
+    const agent = this.agentForSession(task.sessionId)
+    if (agent === undefined) return false
+    const agentCtx = (agent as unknown as { ctx?: { get?: (name: string) => unknown } }).ctx
+    const rootCtx = this.ctx as unknown as { get?: (name: string) => unknown }
+    const presets = rootCtx.get?.('agentPresets') as {
+      serviceFor?: (agent: unknown, name: 'compaction') => unknown
+    } | undefined
+    const compaction = (presets?.serviceFor?.(agent, 'compaction') ?? agentCtx?.get?.('compaction') ?? rootCtx.get?.('compaction')) as {
+      compactNow?: (agent: unknown, signal: AbortSignal) => Promise<unknown>
+    } | undefined
+    if (compaction?.compactNow === undefined) {
+      this.log('worker fold skipped: compaction service unavailable', project.id, task.id)
+      return false
+    }
+    try {
+      await agent.whenIdle?.()
+      await compaction.compactNow(agent, AbortSignal.timeout(180_000))
+      return true
+    } catch (error) {
+      this.log('worker fold failed', project.id, task.id, error)
+      return false
+    }
+  }
+
   async notifySession(sessionId: string, project: Project, text: string, wake: boolean): Promise<void> {
     const link = this.store.getSessionLink(sessionId)
     if (!link) return

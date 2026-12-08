@@ -1281,9 +1281,14 @@ export function registerEaTools(deps: ToolDeps): void {
     return ok({ deleted: deps.routines.delete(scope.bot.id, String(args.routineId)) })
   })
 
-  register('management_snapshot', '主 Bot 的管理快照：当前任务、委派、结果信号、未决事项和可用 Worker。用它判断下一步，而不是代替判断。', obj({ projectId: sv('可选：只看一个项目') }), async (args, exec) => {
+  register('management_snapshot', '主 Bot 的管理快照：当前任务、委派、结果信号、未决事项和可用 Worker。用它判断下一步，而不是代替判断。默认返回紧凑摘要；需要完整字段时传 full=true。', obj({
+    projectId: sv('可选：只看一个项目'),
+    full: bool('可选：返回完整字段和大列表；默认压缩，避免一次上下文过大'),
+  }), async (args, exec) => {
     const scope = resolveScope(exec, args)
     requireLead(scope)
+    const full = args.full === true
+    const clip = (value: string | undefined, limit: number): string | undefined => value === undefined || value.length <= limit ? value : value.slice(0, limit) + '…'
     const projects = args.projectId ? [requireProject(scope)] : store.listProjects()
     const projectNames = new Map(projects.map(project => [project.id, project.name]))
     const tasks = projects.flatMap(project => deps.tasks.list(project).map(task => ({
@@ -1294,16 +1299,16 @@ export function registerEaTools(deps: ToolDeps): void {
       status: task.status,
       assigneeBotId: task.assigneeBotId,
       dependsOn: task.dependsOn,
-      result: task.result?.summary,
-      artifacts: task.result?.artifacts ?? [],
+      result: clip(task.result?.summary, full ? Number.POSITIVE_INFINITY : 240),
+      artifacts: (task.result?.artifacts ?? []).slice(0, full ? undefined : 5),
       resultId: `task:${task.id}`,
       reported: store.isResultReported(`task:${task.id}`),
       updatedAt: task.updatedAt,
-    }))).slice(0, 80)
+    }))).slice(0, full ? 80 : 40)
     const delegations = store.listDelegations()
       .filter(item => item.parentSessionId === scope.sessionId)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .slice(0, 30)
+      .slice(0, full ? 30 : 15)
       .map(item => ({
         id: item.id,
         title: item.title,
@@ -1311,12 +1316,12 @@ export function registerEaTools(deps: ToolDeps): void {
         botName: store.getBot(item.botId)?.name ?? item.botId,
         status: item.status,
         reviewState: item.reviewState,
-        summary: item.summary,
-        selfCheck: item.selfCheck,
+        summary: clip(item.summary, full ? Number.POSITIVE_INFINITY : 240),
+        selfCheck: full ? item.selfCheck : undefined,
         confidence: item.confidence,
-        limitations: item.limitations,
-        artifacts: item.artifacts,
-        error: item.error,
+        limitations: full ? item.limitations : (item.limitations ?? []).slice(0, 3),
+        artifacts: (item.artifacts ?? []).slice(0, full ? undefined : 5),
+        error: clip(item.error, full ? Number.POSITIVE_INFINITY : 240),
         resultId: `deleg:${item.id}`,
         reported: store.isResultReported(`deleg:${item.id}`),
         updatedAt: item.updatedAt,

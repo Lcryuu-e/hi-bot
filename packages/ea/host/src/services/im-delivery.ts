@@ -185,11 +185,26 @@ export class ImDeliveryService {
    * @returns whether the message was accepted by dsh-im.
    */
   async deliverRoutine(sessionId: string, text: string, channel?: string): Promise<boolean> {
+    const key = `routine:${sessionId}:${channel ?? 'any'}:${text.slice(0, 80)}`
+    const unbound = (reason: string): false => {
+      this.mark({
+        key,
+        sessionId,
+        title: '阶段提醒',
+        ...(channel === undefined ? {} : { channel }),
+        delivered: false,
+        reason,
+        sentFiles: 0,
+        attempts: 1,
+        at: new Date().toISOString(),
+      })
+      return false
+    }
     const dshIm = this.ctx.get?.('dshIm') as DshImLike | undefined
-    if (dshIm?.send === undefined) return false
+    if (dshIm?.send === undefined) return unbound('dsh-im-unavailable')
     const rows = new ImBindingDiscovery().discover(sessionId)
     const row = rows.find(item => channel === undefined || item.channel === channel)
-    if (row === undefined) return false
+    if (row === undefined) return unbound('unbound')
     const separator = row.conversationKey.indexOf(':')
     const chatId = separator < 0 ? row.conversationKey : row.conversationKey.slice(separator + 1)
     if (chatId === '') return false
@@ -198,7 +213,7 @@ export class ImDeliveryService {
       return true
     } catch (error) {
       this.log('routine IM delivery failed', error)
-      return false
+      return unbound(error instanceof Error ? error.message : String(error))
     }
   }
 

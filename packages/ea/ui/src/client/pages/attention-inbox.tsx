@@ -30,26 +30,50 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
     () => new Map(),
   )
   const pending = status.get(sessionId)?.pendingInteraction
-  const [selected, setSelected] = useState('')
-  const [custom, setCustom] = useState('')
+  const [answers, setAnswers] = useState<Record<string, { selected: string; custom: string }>>({})
   const [busy, setBusy] = useState(false)
   if (pending === undefined || pending.kind !== 'question' || pending.questions.length === 0) return null
-  const question = pending.questions[0]!
+  type Question = { id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }
+  const questions: Question[] = pending.questions
+  const valueOf = (id: string): { selected: string; custom: string } => answers[id] ?? { selected: '', custom: '' }
+  const ready = questions.every(question => {
+    const value = valueOf(question.id)
+    return value.selected !== '' || value.custom.trim() !== ''
+  })
+  const update = (id: string, patch: Partial<{ selected: string; custom: string }>): void => {
+    setAnswers(current => ({ ...current, [id]: { ...(current[id] ?? { selected: '', custom: '' }), ...patch } }))
+  }
   const submit = (): void => {
-    if (busy || (selected === '' && custom.trim() === '')) return
+    if (busy || !ready) return
     setBusy(true)
-    void pending.answer({ answers: [{ id: question.id, selected: selected === '' ? [] : [selected], ...(custom.trim() === '' ? {} : { custom: custom.trim() }) }] })
+    void pending.answer({
+      answers: questions.map(question => {
+        const value = valueOf(question.id)
+        return {
+          id: question.id,
+          selected: value.selected === '' ? [] : [value.selected],
+          ...(value.custom.trim() === '' ? {} : { custom: value.custom.trim() }),
+        }
+      }),
+    })
       .catch(() => {})
-      .finally(() => { setBusy(false); setSelected(''); setCustom('') })
+      .finally(() => { setBusy(false); setAnswers({}) })
   }
   return (
     <section className="ea-attention-card ea-pending-question">
-      <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">当前会话</span></div>
-      <h3 className="ea-attention-question">{question.header ?? '主 Bot 需要你决定'}</h3>
-      <p className="ea-attention-context">{question.question}</p>
-      {(question.options ?? []).length > 0 ? <div className="ea-project-question-options">{(question.options ?? []).map((option: { label: string; description?: string }) => <button type="button" key={option.label} className={selected === option.label ? 'ea-btn ea-btn-primary' : 'ea-btn'} onClick={() => setSelected(option.label)}>{option.label}</button>)}</div> : null}
-      <Field label="补充回答"><TextArea value={custom} onChange={setCustom} rows={2} placeholder="也可以直接输入回答" /></Field>
-      <div className="ea-control-actions"><button type="button" className="ea-btn ea-btn-primary" disabled={busy || (selected === '' && custom.trim() === '')} onClick={submit}>{busy ? '提交中…' : '提交回答'}</button></div>
+      <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">{questions.length > 1 ? `共 ${questions.length} 题` : '当前会话'}</span></div>
+      {questions.map((question, index) => {
+        const value = valueOf(question.id)
+        return (
+          <div className="ea-pending-question-item" key={question.id}>
+            <h3 className="ea-attention-question">{question.header ?? (`问题 ${index + 1}`)}</h3>
+            <p className="ea-attention-context">{question.question}</p>
+            {(question.options ?? []).length > 0 ? <div className="ea-project-question-options">{(question.options ?? []).map((option: { label: string; description?: string }) => <button type="button" key={option.label} className={value.selected === option.label ? 'ea-btn ea-btn-primary' : 'ea-btn'} onClick={() => update(question.id, { selected: option.label })}>{option.label}</button>)}</div> : null}
+            <Field label={questions.length > 1 ? `第 ${index + 1} 题补充` : '补充回答'}><TextArea value={value.custom} onChange={custom => update(question.id, { custom })} rows={2} placeholder="也可以直接输入回答" /></Field>
+          </div>
+        )
+      })}
+      <div className="ea-control-actions"><button type="button" className="ea-btn ea-btn-primary" disabled={busy || !ready} onClick={submit}>{busy ? '提交中…' : questions.length > 1 ? '提交全部回答' : '提交回答'}</button></div>
     </section>
   )
 }

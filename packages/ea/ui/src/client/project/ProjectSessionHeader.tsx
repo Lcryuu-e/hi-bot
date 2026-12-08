@@ -69,6 +69,18 @@ export function ProjectSessionStatus({ sessionId }: StatusProps): ReactNode {
   const tasks = useProjectTasks(projectId)
   useEffect(() => {
     document.body.dataset.eaProjectSession = projectId === undefined ? '0' : '1'
+    if (projectId === undefined) {
+      const timer = window.setTimeout(() => {
+        const selected = [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
+          .find(item => item.getAttribute('aria-selected') === 'true' && item.textContent?.includes('执行计划') === true)
+        if (selected !== undefined) {
+          const chat = [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
+            .find(item => item.textContent?.trim() === '对话')
+          chat?.click()
+        }
+      }, 0)
+      return () => { window.clearTimeout(timer); delete document.body.dataset.eaProjectSession }
+    }
     return () => { delete document.body.dataset.eaProjectSession }
   }, [projectId])
   if (projectId === undefined) return null

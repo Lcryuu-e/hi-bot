@@ -1081,7 +1081,16 @@ async function route(
         }
         if (method === 'POST') {
           const input = parse(TaskCreateSchema, await readBody(req)) as never
-          const task = deps.tasks.create(project, input, 'lead')
+          let task: ReturnType<typeof deps.tasks.create>
+          try {
+            task = deps.tasks.create(project, input, 'lead')
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            if (message.includes('已完成') || message.includes('已验收')) {
+              throw new HttpError(409, 'E_STATE', message)
+            }
+            throw error
+          }
           if ((input as { assigneeBotId?: string }).assigneeBotId) {
             const assigned = await deps.tasks.assign(project, task.id, (input as { assigneeBotId: string }).assigneeBotId, 'lead')
             sendJson(res, 200, assigned)

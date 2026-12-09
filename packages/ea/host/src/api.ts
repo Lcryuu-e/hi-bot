@@ -1148,7 +1148,13 @@ async function route(
   if (segments[0] === 'api' && segments[1] === 'tasks' && segments[2]) {
     const { project, task } = findTask(deps, segments[2])
     if (segments.length === 3 && method === 'GET') {
-      sendJson(res, 200, task)
+      // Reconcile the task-side approval list from the approval table so a
+      // missed bridge write cannot permanently hide the audit link.
+      const linked = deps.approvals.list({ projectId: project.id })
+        .filter(item => item.taskId === task.id)
+        .map(item => item.id)
+      const approvals = [...new Set([...task.approvals, ...linked])]
+      sendJson(res, 200, approvals.length === task.approvals.length ? task : { ...task, approvals })
       return
     }
     if (segments.length === 3 && method === 'PATCH') {

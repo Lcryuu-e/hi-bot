@@ -63,6 +63,16 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
     return undefined
   })()
   const pending = (statusPending ?? projectionPending) as Pending | undefined
+  ;(window as unknown as { __eaQuestionDebug?: unknown }).__eaQuestionDebug = {
+    sessionId,
+    hasCtx: ctx !== undefined,
+    hasSessions: sessions !== undefined,
+    hasList: sessions?.list !== undefined,
+    listCount: listIds.length,
+    statusSize: status.size,
+    statusPending: statusPending === undefined ? null : statusPending.sessionId,
+    projectionPending: projectionPending === undefined ? null : projectionPending.sessionId,
+  }
   const [answers, setAnswers] = useState<Record<string, { selected: string; custom: string }>>({})
   const [busy, setBusy] = useState(false)
   if (pending === undefined) return null

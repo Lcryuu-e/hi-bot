@@ -406,12 +406,19 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   }
   orchestrator.setApprovalHandler(approvalHandler)
   orchestrator.setNewUserTurnHandler((sessionId) => {
-    // The user's next message means a new topic: a card from the previous turn
-    // can no longer place its answer anywhere useful. Only expire records that
-    // are not the live wait — that one still settles through its own card.
+    // The user's next message means a new topic. Worker Sessions never receive a
+    // user message, so the boundary is also observed on the project lead: a new
+    // user directive retires that project's unanswered cards. A card still held
+    // by its own live wait keeps settling through its card.
+    const link = store.getSessionLink(sessionId)
+    const projectId = link?.projectId
     for (const record of store.listAttention({ status: 'open' })) {
-      if (record.kind !== 'decision' || record.sessionId !== sessionId) continue
-      if (record.callId !== undefined && orchestrator.hasPendingQuestion(sessionId, record.callId)) continue
+      if (record.kind !== 'decision') continue
+      const sameSession = record.sessionId === sessionId
+      const sameProject = projectId !== undefined && record.projectId === projectId
+      if (!sameSession && !sameProject) continue
+      if (record.sessionId !== undefined && record.callId !== undefined
+        && orchestrator.hasPendingQuestion(record.sessionId, record.callId)) continue
       attention.expire(record.id, '用户已开启下一轮对话，该提问已失效')
     }
   })

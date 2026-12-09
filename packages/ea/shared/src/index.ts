@@ -529,6 +529,8 @@ export const ProjectSchema = z.object({
   /** Frozen graph copy used by the project's read-only flow view. */
   flow: ProjectFlowSnapshotSchema.optional(),
   createdBy: z.enum(['user', 'lead']).default('lead'),
+  /** When the project reached completed; set with the transition. */
+  deliveredAt: IsoDate.optional(),
   summaries: z
     .object({
       taskCount: z.number().int().nonnegative().default(0),

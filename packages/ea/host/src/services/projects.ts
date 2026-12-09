@@ -252,11 +252,16 @@ export class ProjectService {
   /** Mark a project completed once every stage is accepted. */
   completeIfDone(projectId: string): boolean {
     const project = this.store.getProject(projectId)
-    if (project === undefined || project.status === 'completed' || project.status === 'archived') return false
+    if (project === undefined || project.status === 'archived') return false
+    if (project.status === 'completed') {
+      // Legacy rows completed before deliveredAt existed keep a usable date.
+      if (project.deliveredAt === undefined) this.store.updateProject(projectId, { deliveredAt: project.updatedAt })
+      return false
+    }
     const plan = this.store.getProjectPlan(projectId)
     if (plan === undefined || plan.stages.length === 0) return false
     if (!plan.stages.every(stage => stage.status === 'accepted')) return false
-    this.store.updateProject(projectId, { status: 'completed' })
+    this.store.updateProject(projectId, { status: 'completed', deliveredAt: nowIso() })
     return true
   }
 

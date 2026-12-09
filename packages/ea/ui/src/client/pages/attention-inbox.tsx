@@ -20,7 +20,7 @@ const KIND_LABEL: Record<Attention['kind'], string> = {
 function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
   const ctx = useDsh()
   type Question = { id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }
-  type Pending = { sessionId: string; callId?: string; questions: Question[]; answer?: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void> }
+  type Pending = { sessionId: string; callId?: string; key?: string; questions: Question[]; answer?: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void> }
   const sessions = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('sessions') ?? ctx?.sessions) as {
     binding?: (id: string) => { session?: { projections?: { faceOf?: (name: string) => { subscribe: (listener: () => void) => () => void; getSnapshot: () => unknown } } } }
     list?: { subscribe: (listener: () => void) => () => void; getSnapshot: () => unknown }
@@ -55,10 +55,10 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
   })()
   const statusPending = (() => {
     const current = status.get(sessionId)?.pendingInteraction
-    if (current?.kind === 'question' && current.questions.length > 0) return { sessionId, questions: current.questions, answer: current.answer } satisfies Pending
+    if (current?.kind === 'question' && current.questions.length > 0) return { sessionId, ...(current.callId === undefined ? {} : { callId: current.callId }), ...(current.key === undefined ? {} : { key: current.key }), questions: current.questions, answer: current.answer } satisfies Pending
     for (const [id, value] of status.entries()) {
       const interaction = value.pendingInteraction
-      if (interaction?.kind === 'question' && interaction.questions.length > 0) return { sessionId: id, questions: interaction.questions, answer: interaction.answer } satisfies Pending
+      if (interaction?.kind === 'question' && interaction.questions.length > 0) return { sessionId: id, ...(interaction.callId === undefined ? {} : { callId: interaction.callId }), ...(interaction.key === undefined ? {} : { key: interaction.key }), questions: interaction.questions, answer: interaction.answer } satisfies Pending
     }
     return undefined
   })()
@@ -71,6 +71,8 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
     listCount: listIds.length,
     statusSize: status.size,
     statusPending: statusPending === undefined ? null : statusPending.sessionId,
+    pendingCallId: statusPending?.callId ?? null,
+    pendingKey: statusPending?.key ?? null,
     projectionPending: projectionPending === undefined ? null : projectionPending.sessionId,
   }
   const [answers, setAnswers] = useState<Record<string, { selected: string; custom: string }>>({})
@@ -99,14 +101,12 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
         }
       }),
     }
-    const request = pending.answer !== undefined
-      ? pending.answer(submitAnswers)
-      : remote?.userQuestions?.answer?.(
-        pending.sessionId,
-        pending.callId ?? '',
-        submitAnswers,
-      )
+    const callId = pending.callId ?? pending.key?.split(':')[1] ?? ''
+    const request = remote?.userQuestions?.answer !== undefined && callId !== ''
+      ? remote.userQuestions.answer(pending.sessionId, callId, submitAnswers)
+      : pending.answer?.(submitAnswers)
     void Promise.resolve(request)
+      .then((value) => { ;(window as unknown as { __eaAnswerResult?: unknown }).__eaAnswerResult = value })
       .catch((error: unknown) => {
         ;(window as unknown as { __eaQuestionError?: string }).__eaQuestionError = error instanceof Error ? error.message : String(error)
       })

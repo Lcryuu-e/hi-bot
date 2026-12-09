@@ -58,6 +58,12 @@ export class ProjectService {
   }
 
   list(): Project[] {
+    const projects = this.store.listProjects()
+    for (const project of projects) {
+      if (project.status === 'completed' && project.deliveredAt === undefined) {
+        this.store.updateProject(project.id, { deliveredAt: project.updatedAt })
+      }
+    }
     return this.store.listProjects().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
 

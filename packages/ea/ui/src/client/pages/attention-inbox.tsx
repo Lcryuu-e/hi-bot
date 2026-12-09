@@ -27,6 +27,9 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
     setSelected(current => current.includes(label) ? current.filter(value => value !== label) : [...current, label])
   }
   const ready = selected.length > 0 || custom.trim() !== ''
+  // A question still waiting inside the Session can only be resolved by its own
+  // card; submitting here would queue behind the blocked turn and deadlock.
+  const live = item.callId !== undefined && item.deliveryStatus === undefined && item.answer === undefined
   const submit = (): void => {
     if (!ready) return
     const text = [...selected, custom.trim()].filter(Boolean).join('；')
@@ -44,6 +47,7 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
     <section className="ea-attention-card ea-pending-question" role="group">
       <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">已持久保存</span></div>
       <p className="ea-attention-context" style={{ whiteSpace: 'pre-wrap' }}>{item.question}</p>
+      {live ? <p className="ea-attention-context">该问题仍在会话内等待回答，请到对应会话的提问卡中提交；这里提交会与运行中的会话互相等待。</p> : null}
       {options.length > 0 ? (
         <div className="ea-project-question-options">
           {options.map(option => (
@@ -53,7 +57,7 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
       ) : null}
       <Field label="补充回答"><TextArea value={custom} onChange={setCustom} rows={2} placeholder="也可以直接输入回答" /></Field>
       <div className="ea-control-actions">
-        <button type="button" className="ea-btn ea-btn-primary" disabled={pending === `attention-${item.id}` || !ready} onClick={submit}>{pending === `attention-${item.id}` ? '提交中…' : '提交回答'}</button>
+        <button type="button" className="ea-btn ea-btn-primary" disabled={live || pending === `attention-${item.id}` || !ready} onClick={submit}>{pending === `attention-${item.id}` ? '提交中…' : '提交回答'}</button>
       </div>
     </section>
   )

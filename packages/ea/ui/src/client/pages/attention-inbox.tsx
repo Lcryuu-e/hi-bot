@@ -106,18 +106,6 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
     return undefined
   })()
   const pending = (statusPending ?? projectionPending) as Pending | undefined
-  ;(window as unknown as { __eaQuestionDebug?: unknown }).__eaQuestionDebug = {
-    sessionId,
-    hasCtx: ctx !== undefined,
-    hasSessions: sessions !== undefined,
-    hasList: sessions?.list !== undefined,
-    listCount: listIds.length,
-    statusSize: status.size,
-    statusPending: statusPending === undefined ? null : statusPending.sessionId,
-    pendingCallId: statusPending?.callId ?? null,
-    pendingKey: statusPending?.key ?? null,
-    projectionPending: projectionPending === undefined ? null : projectionPending.sessionId,
-  }
   const [answers, setAnswers] = useState<Record<string, { selected: string; custom: string }>>({})
   const [busy, setBusy] = useState(false)
   if (pending === undefined) return null
@@ -147,14 +135,6 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
       }
       const callId = pending.callId ?? pending.key?.split(':').at(-1) ?? ''
       const hasRemote = remote?.userQuestions?.answer !== undefined
-    ;(window as unknown as { __eaAnswerDebug?: unknown }).__eaAnswerDebug = {
-        sessionId: pending.sessionId,
-        key: pending.key ?? null,
-        callId,
-        hasRemote,
-        hasLocalAnswer: pending.answer !== undefined,
-        answers: submitAnswers,
-      }
       // The foreground card owns the live waterfall; answering it settles the
       // Host request directly. The Remote path only applies to a continued card.
       const request = pending.answer !== undefined
@@ -162,14 +142,8 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
         : hasRemote && callId !== ''
           ? remote!.userQuestions!.answer!(pending.sessionId, callId, submitAnswers)
           : Promise.reject(new Error('no answer channel'))
-      void request
-        .then((value: unknown) => { ;(window as unknown as { __eaAnswerResult?: unknown }).__eaAnswerResult = value })
-        .catch((error: unknown) => {
-          ;(window as unknown as { __eaQuestionError?: string }).__eaQuestionError = error instanceof Error ? error.message : String(error)
-        })
-        .finally(() => { setBusy(false); setAnswers({}) })
-    } catch (error) {
-      ;(window as unknown as { __eaQuestionError?: string }).__eaQuestionError = error instanceof Error ? error.message : String(error)
+      void request.catch(() => {}).finally(() => { setBusy(false); setAnswers({}) })
+    } catch {
       setBusy(false)
     }
   }

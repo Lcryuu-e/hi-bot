@@ -355,6 +355,40 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     })
   }
   orchestrator.setApprovalHandler(approvalHandler)
+  orchestrator.setQuestionMirror((sessionId, rawQuestions) => {
+    const link = store.getSessionLink(sessionId)
+    const project = link?.projectId === undefined ? undefined : store.getProject(link.projectId)
+    const task = project !== undefined && link?.taskId !== undefined ? store.getTask(project.id, link.taskId) : undefined
+    const questions = (Array.isArray(rawQuestions) ? rawQuestions : []) as Array<{
+      id?: string
+      question?: string
+      header?: string
+      options?: Array<{ label?: string; description?: string }>
+    }>
+    if (questions.length === 0) return undefined
+    const record = attention.create({
+      ...(project === undefined ? {} : { projectId: project.id }),
+      ...(task === undefined ? {} : { taskId: task.id }),
+      ...(task === undefined ? { parentSessionId: sessionId } : {}),
+      ...(link === undefined ? {} : { authorBotId: link.botId }),
+      kind: 'decision',
+      question: questions.map(item => (item.header === undefined ? '' : item.header + '：') + String(item.question ?? '')).join('\n'),
+      context: '该问题已持久保存；Host 重启后仍可从待办回答。',
+      options: questions.flatMap(item => (item.options ?? []).filter(option => option.label !== undefined).map(option => ({
+        id: String(item.id ?? '') + ':' + String(option.label),
+        label: (item.header ?? String(item.question ?? '')) + ' · ' + String(option.label),
+        description: option.description ?? '',
+      }))),
+      evidence: ['ask_user_question'],
+    })
+    return {
+      id: record.id,
+      settle: (answer: string) => {
+        attention.answer(record.id, { answer })
+        void attention.deliver(record.id)
+      },
+    }
+  })
 
   let routines: RoutineService | undefined
   triggers = new TriggerService({

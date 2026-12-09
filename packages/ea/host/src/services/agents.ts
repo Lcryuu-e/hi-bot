@@ -74,6 +74,7 @@ export class AgentOrchestrator {
   private readonly lastUserSource = new Map<string, string>()
   private readonly steerBuffers = new Map<string, { messages: Array<{ message: string; actor: 'user' | 'lead' }>; timer: ReturnType<typeof setTimeout> }>()
   private approvalHandler?: (request: unknown) => Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>
+  private questionMirror?: (sessionId: string, questions: unknown) => { id: string; settle: (answer: string) => void } | undefined
   private readonly toolErrorCounts = new Map<string, { count: number; tripped: boolean }>()
   private static readonly LEAD_WAKE_WINDOW_MS = 3_000
   private readonly ctx: CordisContextLike
@@ -95,6 +96,14 @@ export class AgentOrchestrator {
   /** Install the EA approval answerer for newly composed agent contexts. */
   setApprovalHandler(handler: (request: unknown) => Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>): void {
     this.approvalHandler = handler
+  }
+
+  /**
+   * Install a durable mirror for native user questions.
+   * @param mirror - creates a persisted record and returns its settle hook.
+   */
+  setQuestionMirror(mirror: (sessionId: string, questions: unknown) => { id: string; settle: (answer: string) => void } | undefined): void {
+    this.questionMirror = mirror
   }
 
   installEventHooks(): void {
@@ -345,7 +354,7 @@ export class AgentOrchestrator {
       try {
         const ctx = agentCtx as {
           get?: (name: string) => unknown
-          on?: (event: string, handler: (request: unknown) => unknown, options?: { prepend?: boolean }) => unknown
+          on?: (event: string, handler: (...args: never[]) => unknown, options?: { prepend?: boolean }) => unknown
           systemPrompt?: { section: (section: { name: string; order: number; text: string }) => unknown }
           tools?: {
             definitions?: () => ReadonlyArray<{ name: string }>
@@ -370,6 +379,25 @@ export class AgentOrchestrator {
           } catch (error) {
             this.log('agent preset mount failed', error)
           }
+        }
+        if (this.questionMirror !== undefined && typeof ctx.on === 'function') {
+          // Native ask_user_question requests bypass EA's tool, so mirror them
+          // here: a durable Todo record exists even across a Host restart.
+          ;(ctx.on as (event: string, handler: (raw: unknown, next: unknown) => unknown) => unknown)('user-questions/request', (raw: unknown, nextArg: unknown) => {
+            const next = nextArg as () => Promise<unknown>
+            const request = raw as { questions?: unknown }
+            const sessionId = (agent as unknown as { session?: { id?: string } }).session?.id ?? ''
+            const record = sessionId === '' ? undefined : this.questionMirror?.(sessionId, request.questions)
+            if (record === undefined) return next()
+            return Promise.resolve(next()).then((answer) => {
+              const answers = (answer as { answers?: Array<{ id: string; selected?: string[]; custom?: string }> })?.answers ?? []
+              record.settle(answers.map(item => item.id + '：' + (item.custom ?? (item.selected ?? []).join('、'))).join('；'))
+              return answer
+            }, (error: unknown) => {
+              record.settle('（提问已取消或超时）')
+              throw error
+            })
+          })
         }
         if (this.approvalHandler !== undefined && typeof ctx.on === 'function') {
           // Prepend so EA's inbox owns the decision before the browser UI's

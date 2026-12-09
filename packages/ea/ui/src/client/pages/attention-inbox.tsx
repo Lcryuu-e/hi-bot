@@ -10,6 +10,7 @@ import { AlertIcon } from '../icons.ts'
 // Stable identity: a fresh Map on every getSnapshot would loop React.
 const EMPTY_SESSION_STATUS = new Map<string, any>()
 const EMPTY_QUESTION_SNAPSHOT = { active: [] as Array<{ callId: string; questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }> }> }
+const EMPTY_SESSION_LIST = { byId: {} as Record<string, unknown> }
 
 const KIND_LABEL: Record<Attention['kind'], string> = {
   decision: '待决策', blocked: '阻塞', acceptance: '待验收', risk: '风险', stalled: '停滞', budget: '预算',
@@ -18,20 +19,16 @@ const KIND_LABEL: Record<Attention['kind'], string> = {
 /** Native pending question, mirrored into the Todo tab for the current Session. */
 function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
   const ctx = useDsh()
+  type Question = { id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }
+  type Pending = { sessionId: string; callId?: string; questions: Question[]; answer?: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void> }
   const sessions = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('sessions') ?? ctx?.sessions) as {
     binding?: (id: string) => { session?: { projections?: { faceOf?: (name: string) => { subscribe: (listener: () => void) => () => void; getSnapshot: () => unknown } } } }
+    list?: { subscribe: (listener: () => void) => () => void; getSnapshot: () => unknown }
   } | undefined
-  const face = sessions?.binding?.(sessionId)?.session?.projections?.faceOf?.('userQuestions')
-  const questionSnapshot = useSyncExternalStore(
-    face === undefined ? () => () => {} : listener => face.subscribe(listener),
-    () => (face === undefined ? EMPTY_QUESTION_SNAPSHOT : face.getSnapshot()),
-    () => EMPTY_QUESTION_SNAPSHOT,
-  ) as { active?: Array<{ callId: string; questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }> }> }
-  const projectionPending = (questionSnapshot.active ?? []).find(row => row.questions.length > 0)
   const uiSession = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('uiSession') ?? ctx?.uiSession) as {
     sessionStatus: {
       subscribe: (listener: () => void) => () => void
-      getSnapshot: () => Map<string, { pendingInteraction?: { kind: string; questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }>; answer: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void> } }>
+      getSnapshot: () => Map<string, { pendingInteraction?: { kind: string; questions: Question[]; answer: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void> } }>
     }
   } | undefined
   const status = useSyncExternalStore(
@@ -39,14 +36,36 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
     () => (uiSession === undefined ? EMPTY_SESSION_STATUS : uiSession.sessionStatus.getSnapshot()),
     () => EMPTY_SESSION_STATUS,
   )
-  const fallback = status.get(sessionId)?.pendingInteraction
-  const pending = (projectionPending ?? (fallback?.kind === 'question' ? fallback : undefined)) as
-    | { callId?: string; questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }>; answer?: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void> }
-    | undefined
+  const listSnapshot = useSyncExternalStore(
+    listener => (sessions?.list === undefined ? () => {} : sessions.list.subscribe(listener)),
+    () => (sessions?.list === undefined ? EMPTY_SESSION_LIST : sessions.list.getSnapshot()),
+    () => EMPTY_SESSION_LIST,
+  ) as { byId?: Record<string, unknown>; items?: Array<{ id?: string; sessionId?: string }> }
+  const listIds = Object.keys(listSnapshot.byId ?? {})
+  const projectionPending = (() => {
+    const ids = listIds.length > 0 ? listIds : (listSnapshot.items ?? []).map(item => item.id ?? item.sessionId).filter((id): id is string => id !== undefined)
+    for (const id of ids) {
+      const face = sessions?.binding?.(id)?.session?.projections?.faceOf?.('userQuestions')
+      if (face === undefined) continue
+      const snapshot = face.getSnapshot() as { active?: Array<{ callId: string; questions: Question[] }> }
+      const row = (snapshot.active ?? []).find(item => item.questions.length > 0)
+      if (row !== undefined) return { sessionId: id, callId: row.callId, questions: row.questions } satisfies Pending
+    }
+    return undefined
+  })()
+  const statusPending = (() => {
+    const current = status.get(sessionId)?.pendingInteraction
+    if (current?.kind === 'question' && current.questions.length > 0) return { sessionId, questions: current.questions, answer: current.answer } satisfies Pending
+    for (const [id, value] of status.entries()) {
+      const interaction = value.pendingInteraction
+      if (interaction?.kind === 'question' && interaction.questions.length > 0) return { sessionId: id, questions: interaction.questions, answer: interaction.answer } satisfies Pending
+    }
+    return undefined
+  })()
+  const pending = (statusPending ?? projectionPending) as Pending | undefined
   const [answers, setAnswers] = useState<Record<string, { selected: string; custom: string }>>({})
   const [busy, setBusy] = useState(false)
   if (pending === undefined) return null
-  type Question = { id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }
   const questions: Question[] = pending.questions
   const valueOf = (id: string): { selected: string; custom: string } => answers[id] ?? { selected: '', custom: '' }
   const ready = questions.every(question => {
@@ -73,7 +92,7 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
     const request = pending.answer !== undefined
       ? pending.answer(submitAnswers)
       : remote?.userQuestions?.answer?.(
-        sessionId,
+        pending.sessionId,
         pending.callId ?? '',
         submitAnswers,
       )

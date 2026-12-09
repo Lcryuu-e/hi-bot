@@ -19,6 +19,11 @@ const KIND_LABEL: Record<Attention['kind'], string> = {
 /** Answerable card for a durable question record (works after Host restart). */
 function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
   const toast = useToast()
+  const ctxRef = useDsh() as {
+    uiWorkspace?: { openSession?: (id: string) => unknown }
+    userQuestionPanels?: { reveal?: (sessionId: string, callId: string) => boolean }
+    get?: (name: string) => unknown
+  } | undefined
   const { pending, run } = useMutate()
   const [selected, setSelected] = useState<string[]>([])
   const [custom, setCustom] = useState('')
@@ -31,6 +36,26 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
   // card; submitting here would queue behind the blocked turn and deadlock.
   const live = item.callId !== undefined
     && (item.status === 'open' || item.deliveryStatus === 'failed')
+  // Open the owning Session and put its native question panel back in the
+  // composer, so the user answers through the one channel that can settle the
+  // waiting tool call.
+  const openInSession = (): void => {
+    const sessionId = item.sessionId
+    const callId = item.callId
+    if (sessionId === undefined || callId === undefined) return
+    const uiWorkspace = (ctxRef?.uiWorkspace
+      ?? (ctxRef?.get?.('uiWorkspace') as { openSession?: (id: string) => unknown } | undefined)) as
+      | { openSession?: (id: string) => unknown }
+      | undefined
+    uiWorkspace?.openSession?.(sessionId)
+    window.setTimeout(() => {
+      const panels = (ctxRef?.userQuestionPanels
+        ?? (ctxRef?.get?.('userQuestionPanels') as { reveal?: (sessionId: string, callId: string) => boolean } | undefined)) as
+        | { reveal?: (sessionId: string, callId: string) => boolean }
+        | undefined
+      panels?.reveal?.(sessionId, callId)
+    }, 350)
+  }
   const submit = (): void => {
     if (!ready) return
     const text = [...selected, custom.trim()].filter(Boolean).join('；')
@@ -58,7 +83,9 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
       ) : null}
       <Field label="补充回答"><TextArea value={custom} onChange={setCustom} rows={2} placeholder="也可以直接输入回答" /></Field>
       <div className="ea-control-actions">
-        <button type="button" className="ea-btn ea-btn-primary" disabled={live || pending === `attention-${item.id}` || !ready} onClick={submit}>{pending === `attention-${item.id}` ? '提交中…' : live ? '请在会话内回答' : '提交回答'}</button>
+        {live
+          ? <button type="button" className="ea-btn ea-btn-primary" onClick={openInSession}>去会话中回答</button>
+          : <button type="button" className="ea-btn ea-btn-primary" disabled={pending === `attention-${item.id}` || !ready} onClick={submit}>{pending === `attention-${item.id}` ? '提交中…' : '提交回答'}</button>}
       </div>
     </section>
   )

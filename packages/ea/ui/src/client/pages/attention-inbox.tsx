@@ -29,7 +29,8 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
   const ready = selected.length > 0 || custom.trim() !== ''
   // A question still waiting inside the Session can only be resolved by its own
   // card; submitting here would queue behind the blocked turn and deadlock.
-  const live = item.callId !== undefined && item.deliveryStatus === undefined && item.answer === undefined
+  const live = item.callId !== undefined
+    && (item.status === 'open' || item.deliveryStatus === 'failed')
   const submit = (): void => {
     if (!ready) return
     const text = [...selected, custom.trim()].filter(Boolean).join('；')
@@ -57,7 +58,7 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
       ) : null}
       <Field label="补充回答"><TextArea value={custom} onChange={setCustom} rows={2} placeholder="也可以直接输入回答" /></Field>
       <div className="ea-control-actions">
-        <button type="button" className="ea-btn ea-btn-primary" disabled={live || pending === `attention-${item.id}` || !ready} onClick={submit}>{pending === `attention-${item.id}` ? '提交中…' : '提交回答'}</button>
+        <button type="button" className="ea-btn ea-btn-primary" disabled={live || pending === `attention-${item.id}` || !ready} onClick={submit}>{pending === `attention-${item.id}` ? '提交中…' : live ? '请在会话内回答' : '提交回答'}</button>
       </div>
     </section>
   )
@@ -194,7 +195,8 @@ export function AttentionInboxPanel({ sessionId }: { sessionId?: string } = {}):
   }
 
   const items = (attention.data ?? []).filter(item => item.kind !== 'decision')
-  const questionRecords = (attention.data ?? []).filter(item => item.kind === 'decision' && item.status === 'open')
+  const questionRecords = (attention.data ?? []).filter(item => item.kind === 'decision'
+    && (item.status === 'open' || (item.status === 'answered' && item.deliveryStatus === 'failed')))
   return (
     <Page className="ea-page-scroll">
       <PageHeader title="待你决定" subtitle="跨项目的阻塞、验收异常、风险和停滞事项；普通进度不会出现在这里。" />

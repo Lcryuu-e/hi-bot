@@ -404,11 +404,18 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     attention.expireSessionQuestions(sessionId, '用户已开启下一轮对话，该提问已失效')
   })
   orchestrator.setQuestionMirror((sessionId, rawQuestions, callId, _onAnswer) => {
-    // One live question per turn: a new card supersedes the previous one.
+    // One live question per turn: a new card supersedes the previous one, and a
+    // question whose Session was restarted can never be settled any more.
     for (const older of store.listAttention({ status: 'open' })) {
       if (older.kind !== 'decision' || older.sessionId !== sessionId) continue
       if (older.callId === callId) continue
       attention.expire(older.id, '同一会话已发起新的提问，上一条已失效')
+    }
+    for (const stale of store.listAttention({ status: 'open' })) {
+      if (stale.kind !== 'decision' || stale.callId === undefined) continue
+      if (stale.sessionId === sessionId) continue
+      if (orchestrator.hasPendingQuestion(stale.sessionId ?? '', stale.callId)) continue
+      attention.expire(stale.id, '所属会话已不在等待该提问，本条已失效')
     }
     const link = store.getSessionLink(sessionId)
     const project = link?.projectId === undefined ? undefined : store.getProject(link.projectId)

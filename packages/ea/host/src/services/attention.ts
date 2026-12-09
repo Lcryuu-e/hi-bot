@@ -191,7 +191,7 @@ export class AttentionService {
     for (const item of this.store.listAttention({ status: 'open' })) {
       if (item.kind === 'decision' && item.callId !== undefined
         && Date.now() - Date.parse(item.createdAt) > questionTtlMs) {
-        this.expire(item.id, '提问已超过 30 分钟未回答，所属会话可能已继续，本条已失效')
+        this.expire(item.id, '提问已超过 24 小时未回答，所属会话可能已继续，本条已失效')
         continue
       }
       if (Date.parse(item.createdAt) < staleBefore) {

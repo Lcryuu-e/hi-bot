@@ -97,8 +97,21 @@ export class TaskService {
     this.log = options.log ?? (() => {})
   }
 
+  /**
+   * Heal legacy rows that recorded artifacts only on the delivery envelope.
+   * @param project - owning project.
+   * @returns the project's tasks with a populated top-level list.
+   */
   list(project: Project): Task[] {
-    return this.store.listTasks(project.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    const tasks = this.store.listTasks(project.id)
+    for (const task of tasks) {
+      const resultArtifacts = task.result?.artifacts ?? []
+      if (task.artifacts.length === 0 && resultArtifacts.length > 0) {
+        const healed = this.store.updateTask(project.id, task.id, { artifacts: [...resultArtifacts] })
+        if (healed !== undefined) Object.assign(task, healed)
+      }
+    }
+    return tasks.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   }
 
   get(project: Project, taskId: string): Task | undefined {

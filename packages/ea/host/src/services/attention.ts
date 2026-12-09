@@ -155,6 +155,22 @@ export class AttentionService {
    * @param reason - why the record no longer applies.
    * @returns the updated item, or undefined when it was already settled.
    */
+  /**
+   * Retire a question when the next user turn starts in its Session.
+   * @param sessionId - Session that asked.
+   * @param reason - why the record no longer applies.
+   * @returns how many records were retired.
+   */
+  expireSessionQuestions(sessionId: string, reason: string): number {
+    let count = 0
+    for (const item of this.store.listAttention({ status: 'open' })) {
+      if (item.kind !== 'decision' || item.sessionId !== sessionId) continue
+      this.expire(item.id, reason)
+      count += 1
+    }
+    return count
+  }
+
   expire(id: string, reason: string): Attention | undefined {
     const current = this.store.getAttention(id)
     if (current === undefined) return undefined
@@ -169,9 +185,9 @@ export class AttentionService {
 
   list(filter: { projectId?: string; status?: Attention['status']; parentSessionId?: string } = {}): Attention[] {
     const staleBefore = Date.now() - 7 * 24 * 60 * 60_000
-    // A question only makes sense inside the turn that asked it. Beyond a short
-    // window the conversation has moved on and the answer has no place to go.
-    const questionTtlMs = 30 * 60_000
+    // Turn boundaries retire a question; this TTL is only a safety net for a
+    // Session that is never used again.
+    const questionTtlMs = 24 * 60 * 60_000
     for (const item of this.store.listAttention({ status: 'open' })) {
       if (item.kind === 'decision' && item.callId !== undefined
         && Date.now() - Date.parse(item.createdAt) > questionTtlMs) {

@@ -46,12 +46,12 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
   }
   return (
     <section className="ea-attention-card ea-pending-question" role="group">
-      <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">仅在所属会话内可答</span></div>
+      <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">本轮有效</span></div>
       <p className="ea-attention-context" style={{ whiteSpace: 'pre-wrap' }}>{item.question}</p>
       {options.length > 0 ? (
         <div className="ea-attention-context">{options.map(option => option.label).join(' / ')}</div>
       ) : null}
-      <p className="ea-attention-context">该问题属于提问它的那一轮会话。请打开该会话，在原生提问卡里回答，Bot 才能把回答接回当前任务。</p>
+      <p className="ea-attention-context">该问题在你开启下一轮对话前一直有效。请打开该会话，在原生提问卡里回答；即使 Bot 已先给出回答，你补答后它仍会按这条信息再回复一轮。</p>
       <div className="ea-control-actions">
         <button type="button" className="ea-btn ea-btn-primary" disabled={item.sessionId === undefined} onClick={openInSession}>去会话中回答</button>
       </div>
@@ -190,7 +190,8 @@ export function AttentionInboxPanel({ sessionId }: { sessionId?: string } = {}):
   }
 
   const items = (attention.data ?? []).filter(item => item.kind !== 'decision' && item.status === 'open')
-  const ttlMs = 30 * 60_000
+  // The Host retires a question at the next user turn; this is only a safety net.
+  const ttlMs = 24 * 60 * 60_000
   const questionRecords = (attention.data ?? []).filter(item => {
     if (item.kind !== 'decision') return false
     if (item.status === 'open' || (item.status === 'answered' && item.deliveryStatus === 'failed')) {

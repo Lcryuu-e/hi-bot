@@ -73,8 +73,7 @@ export class AgentOrchestrator {
   private readonly leadWakeBuffer = new Map<string, { messages: string[]; sources: Set<string>; timer: ReturnType<typeof setTimeout> }>()
   private readonly lastUserSource = new Map<string, string>()
   private readonly pendingQuestions = new Map<string, string>()
-  private onQuestionSettled?: (callId: string) => void
-  private onTurnSettled?: (sessionId: string) => void
+  private onNewUserTurn?: (sessionId: string) => void
   private readonly steerBuffers = new Map<string, { messages: Array<{ message: string; actor: 'user' | 'lead' }>; timer: ReturnType<typeof setTimeout> }>()
   private approvalHandler?: (request: unknown) => Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>
   private questionMirror?: (
@@ -111,19 +110,11 @@ export class AgentOrchestrator {
    * @param mirror - creates a persisted record and returns its settle hook.
    */
   /**
-   * Observe a question call settling, so its durable record can be retired.
-   * @param handler - receives the settled call id.
-   */
-  setQuestionSettledHandler(handler: (callId: string) => void): void {
-    this.onQuestionSettled = handler
-  }
-
-  /**
-   * Observe a Session turn ending, so unanswered questions can be retired.
+   * Observe a new user turn starting, so earlier questions can be retired.
    * @param handler - receives the Session id.
    */
-  setTurnSettledHandler(handler: (sessionId: string) => void): void {
-    this.onTurnSettled = handler
+  setNewUserTurnHandler(handler: (sessionId: string) => void): void {
+    this.onNewUserTurn = handler
   }
 
   setQuestionMirror(mirror: (
@@ -293,19 +284,21 @@ export class AgentOrchestrator {
         })
       }
     }
-    if (event?.type === 'turn/end') {
-      // A question left unanswered when its turn ends can never be delivered:
-      // the conversation has moved on, so retire it instead of offering a
-      // decision that would be posted into a stale topic.
-      try { this.onTurnSettled?.(session.id) } catch (error) { this.log('turn question cleanup failed', error) }
+    if (event?.type === 'user/message') {
+      // A question stays valid through the turn that asked it, including after
+      // the Bot already answered. The next user turn starts a new topic, so the
+      // old card is retired at that boundary.
+      const source = (event.data as { source?: { kind?: string } } | undefined)?.source?.kind
+      if (source !== 'user-question-reply' && source !== 'time-context' && source !== 'runtime-context') {
+        try { this.onNewUserTurn?.(session.id) } catch (error) { this.log('question turn cleanup failed', error) }
+      }
     }
     if (event?.type === 'tool/result') {
       const data = event.data as { toolCallId?: string } | undefined
       if (data?.toolCallId !== undefined) {
-        const wasPending = this.pendingQuestions.delete(data.toolCallId)
-        if (wasPending) {
-          try { this.onQuestionSettled?.(data.toolCallId) } catch (error) { this.log('question settle cleanup failed', error) }
-        }
+        // The call settling does not retire the card: the user may still answer
+        // it until they start the next turn.
+        this.pendingQuestions.delete(data.toolCallId)
       }
     }
     if (event?.type === 'tool/result' && link !== undefined && (link.kind === 'worker' || link.kind === 'delegated')) {

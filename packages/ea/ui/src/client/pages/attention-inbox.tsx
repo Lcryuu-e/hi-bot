@@ -16,6 +16,49 @@ const KIND_LABEL: Record<Attention['kind'], string> = {
   decision: '待决策', blocked: '阻塞', acceptance: '待验收', risk: '风险', stalled: '停滞', budget: '预算',
 }
 
+/** Answerable card for a durable question record (works after Host restart). */
+function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
+  const toast = useToast()
+  const { pending, run } = useMutate()
+  const [selected, setSelected] = useState<string[]>([])
+  const [custom, setCustom] = useState('')
+  const options = item.options ?? []
+  const toggle = (label: string): void => {
+    setSelected(current => current.includes(label) ? current.filter(value => value !== label) : [...current, label])
+  }
+  const ready = selected.length > 0 || custom.trim() !== ''
+  const submit = (): void => {
+    if (!ready) return
+    const text = [...selected, custom.trim()].filter(Boolean).join('；')
+    void run(`attention-${item.id}`, () => attentionApi.answer(item.id, { answer: text }), {
+      onSuccess: (updated) => {
+        setSelected([])
+        setCustom('')
+        if (updated.deliveryStatus === 'failed') toast.push('err', updated.deliveryError ?? '已记录，但 Worker 未收到')
+        else toast.push('ok', '已回复，Worker 会继续执行')
+      },
+      onError: message => toast.push('err', message),
+    })
+  }
+  return (
+    <section className="ea-attention-card ea-pending-question" role="group">
+      <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">已持久保存</span></div>
+      <p className="ea-attention-context" style={{ whiteSpace: 'pre-wrap' }}>{item.question}</p>
+      {options.length > 0 ? (
+        <div className="ea-project-question-options">
+          {options.map(option => (
+            <button type="button" key={option.id} className={selected.includes(option.label) ? 'ea-btn ea-btn-primary' : 'ea-btn'} onClick={() => toggle(option.label)}>{option.label}</button>
+          ))}
+        </div>
+      ) : null}
+      <Field label="补充回答"><TextArea value={custom} onChange={setCustom} rows={2} placeholder="也可以直接输入回答" /></Field>
+      <div className="ea-control-actions">
+        <button type="button" className="ea-btn ea-btn-primary" disabled={pending === `attention-${item.id}` || !ready} onClick={submit}>{pending === `attention-${item.id}` ? '提交中…' : '提交回答'}</button>
+      </div>
+    </section>
+  )
+}
+
 /** Native pending question, mirrored into the Todo tab for the current Session. */
 function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
   const ctx = useDsh()
@@ -172,10 +215,12 @@ export function AttentionInboxPanel({ sessionId }: { sessionId?: string } = {}):
     })
   }
 
-  const items = attention.data ?? []
+  const items = (attention.data ?? []).filter(item => item.kind !== 'decision')
+  const questionRecords = (attention.data ?? []).filter(item => item.kind === 'decision' && item.status === 'open')
   return (
     <Page className="ea-page-scroll">
       <PageHeader title="待你决定" subtitle="跨项目的阻塞、验收异常、风险和停滞事项；普通进度不会出现在这里。" />
+      {questionRecords.map(item => <DurableQuestionCard key={item.id} item={item} />)}
       {sessionId === undefined ? null : <PendingQuestionCard sessionId={sessionId} />}
       {attention.loading && items.length === 0 ? <LoadingBlock label="加载待你决定的事项…" /> : items.length === 0 ? (
         <EmptyState icon={<AlertIcon size={26} />} title="没有需要你决定的事项" description="Worker 会继续执行；需要拍板时才会出现在这里。" />

@@ -284,14 +284,24 @@ export class AgentOrchestrator {
         })
       }
     }
-    if (event?.type === 'user/message') {
+    if (event?.type === 'user/message' || event?.type === 'agent/inbox/spliced') {
       // A question stays valid through the turn that asked it, including after
-      // the Bot already answered. The next user turn starts a new topic, so the
-      // old card is retired at that boundary.
-      const source = (event.data as { source?: { kind?: string } } | undefined)?.source?.kind
-      if (source !== 'user-question-reply' && source !== 'time-context' && source !== 'runtime-context') {
-        try { this.onNewUserTurn?.(session.id) } catch (error) { this.log('question turn cleanup failed', error) }
-      }
+      // the Bot already answered. The user's next message starts a new topic —
+      // and while the question turn is open that message is queued into
+      // next-turn instead of starting a turn, so both events count.
+      const data = event.data as {
+        source?: { kind?: string }
+        inserted?: Array<{ source?: { kind?: string } }>
+      } | undefined
+      // Only a real user message starts a new topic. Injected context, task
+      // briefs, steering, and question replies all keep the current turn.
+      const isUserMessage = (kind: string | undefined): boolean =>
+        kind === undefined || kind === 'user' || kind === 'ea-project-user'
+      const startsNewTurn = event.type === 'user/message'
+        ? isUserMessage(data?.source?.kind)
+        : (data?.inserted ?? []).some(item => isUserMessage(item.source?.kind))
+      if (!startsNewTurn) return
+      try { this.onNewUserTurn?.(session.id) } catch (error) { this.log('question turn cleanup failed', error) }
     }
     if (event?.type === 'tool/result') {
       const data = event.data as { toolCallId?: string } | undefined

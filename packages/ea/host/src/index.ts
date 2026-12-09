@@ -123,6 +123,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
 
   const attention = new AttentionService({
     store,
+    isQuestionLive: (sessionId, callId) => orchestrator.hasPendingQuestion(sessionId, callId),
     deliver: async (item: Attention, answer: AttentionAnswer) => {
       // A live ask_user_question must be resolved through its own call. Posting a
       // new message would queue behind the blocked turn and deadlock both sides.
@@ -208,6 +209,12 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
       }
     },
   })
+
+  const approvalSweep = setInterval(() => { approvals.sweepExpired() }, 60_000)
+  approvalSweep.unref?.()
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => () => { clearInterval(approvalSweep) }, 'ea-approval-expiry')
+  }
 
   const imDelivery = new ImDeliveryService({
     ctx,
@@ -399,9 +406,14 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   }
   orchestrator.setApprovalHandler(approvalHandler)
   orchestrator.setNewUserTurnHandler((sessionId) => {
-    // The next user turn means a new topic: a card from the previous turn can
-    // no longer place its answer anywhere useful.
-    attention.expireSessionQuestions(sessionId, '用户已开启下一轮对话，该提问已失效')
+    // The user's next message means a new topic: a card from the previous turn
+    // can no longer place its answer anywhere useful. Only expire records that
+    // are not the live wait — that one still settles through its own card.
+    for (const record of store.listAttention({ status: 'open' })) {
+      if (record.kind !== 'decision' || record.sessionId !== sessionId) continue
+      if (record.callId !== undefined && orchestrator.hasPendingQuestion(sessionId, record.callId)) continue
+      attention.expire(record.id, '用户已开启下一轮对话，该提问已失效')
+    }
   })
   orchestrator.setQuestionMirror((sessionId, rawQuestions, callId, _onAnswer) => {
     // One live question per turn: a new card supersedes the previous one, and a

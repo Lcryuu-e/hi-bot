@@ -20,6 +20,7 @@ const KIND_LABEL: Record<Attention['kind'], string> = {
 function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
   const ctxRef = useDsh() as {
     uiWorkspace?: { openSession?: (id: string) => unknown }
+    uiConversation?: { binding?: (id: string) => { activate?: (view: string) => void } }
     userQuestionPanels?: { reveal?: (sessionId: string, callId: string) => boolean }
     get?: (name: string) => unknown
   } | undefined
@@ -35,14 +36,25 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
       | { openSession?: (id: string) => unknown }
       | undefined
     uiWorkspace?.openSession?.(sessionId)
+    // A jump to the Session already on screen changes nothing; force its Chat
+    // view so the composer shows the question again.
+    const conversation = (ctxRef?.uiConversation
+      ?? (ctxRef?.get?.('uiConversation') as { binding?: (id: string) => { activate?: (view: string) => void } } | undefined)) as
+      | { binding?: (id: string) => { activate?: (view: string) => void } }
+      | undefined
+    const panels = (ctxRef?.userQuestionPanels
+      ?? (ctxRef?.get?.('userQuestionPanels') as { reveal?: (sessionId: string, callId: string) => boolean } | undefined)) as
+      | { reveal?: (sessionId: string, callId: string) => boolean }
+      | undefined
     if (callId === undefined) return
-    window.setTimeout(() => {
-      const panels = (ctxRef?.userQuestionPanels
-        ?? (ctxRef?.get?.('userQuestionPanels') as { reveal?: (sessionId: string, callId: string) => boolean } | undefined)) as
-        | { reveal?: (sessionId: string, callId: string) => boolean }
-        | undefined
-      panels?.reveal?.(sessionId, callId)
-    }, 350)
+    // The Session view mounts asynchronously; retry a few times instead of one
+    // fixed delay so a slow first paint still lands on the panel.
+    for (const delay of [200, 500, 1000, 1800]) {
+      window.setTimeout(() => {
+        conversation?.binding?.(sessionId)?.activate?.('chat')
+        panels?.reveal?.(sessionId, callId)
+      }, delay)
+    }
   }
   return (
     <section className="ea-attention-card ea-pending-question" role="group">
@@ -59,109 +71,71 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
   )
 }
 
-/** Native pending question, mirrored into the Todo tab for the current Session. */
+/** Live question in Todo: read-only, with one jump back to its Session. */
 function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
-  const ctx = useDsh()
-  type Question = { id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }
-  type Pending = { sessionId: string; callId?: string; key?: string; questions: Question[]; answer?: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void> }
-  const sessions = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('sessions') ?? ctx?.sessions) as {
-    binding?: (id: string) => { session?: { projections?: { faceOf?: (name: string) => { subscribe: (listener: () => void) => () => void; getSnapshot: () => unknown } } } }
-    list?: { subscribe: (listener: () => void) => () => void; getSnapshot: () => unknown }
+  const ctx = useDsh() as {
+    uiWorkspace?: { openSession?: (id: string) => unknown }
+    uiConversation?: { binding?: (id: string) => { activate?: (view: string) => void } }
+    userQuestionPanels?: { reveal?: (sessionId: string, callId: string) => boolean }
+    get?: (name: string) => unknown
   } | undefined
-  const uiSession = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('uiSession') ?? ctx?.uiSession) as {
+  type Question = { id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }
+  const uiSession = ((ctx?.get?.('uiSession') ?? (ctx as { uiSession?: unknown } | undefined)?.uiSession) as {
     sessionStatus: {
       subscribe: (listener: () => void) => () => void
-      getSnapshot: () => Map<string, { pendingInteraction?: { kind: string; questions: Question[]; answer: (answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<void> } }>
+      getSnapshot: () => Map<string, { pendingInteraction?: { kind: string; callId?: string; questions: Question[] } }>
     }
-  } | undefined
+  } | undefined)
   const status = useSyncExternalStore(
     listener => (uiSession === undefined ? () => {} : uiSession.sessionStatus.subscribe(listener)),
     () => (uiSession === undefined ? EMPTY_SESSION_STATUS : uiSession.sessionStatus.getSnapshot()),
     () => EMPTY_SESSION_STATUS,
   )
-  const listSnapshot = useSyncExternalStore(
-    listener => (sessions?.list === undefined ? () => {} : sessions.list.subscribe(listener)),
-    () => (sessions?.list === undefined ? EMPTY_SESSION_LIST : sessions.list.getSnapshot()),
-    () => EMPTY_SESSION_LIST,
-  ) as { byId?: Record<string, unknown>; items?: Array<{ id?: string; sessionId?: string }> }
-  const listIds = Object.keys(listSnapshot.byId ?? {})
-  const projectionPending = (() => {
-    const ids = listIds.length > 0 ? listIds : (listSnapshot.items ?? []).map(item => item.id ?? item.sessionId).filter((id): id is string => id !== undefined)
-    for (const id of ids) {
-      const face = sessions?.binding?.(id)?.session?.projections?.faceOf?.('userQuestions')
-      if (face === undefined) continue
-      const snapshot = face.getSnapshot() as { active?: Array<{ callId: string; questions: Question[] }> }
-      const row = (snapshot.active ?? []).find(item => item.questions.length > 0)
-      if (row !== undefined) return { sessionId: id, callId: row.callId, questions: row.questions } satisfies Pending
-    }
-    return undefined
-  })()
-  const statusPending = (() => {
+  const entry = (() => {
     const current = status.get(sessionId)?.pendingInteraction
-    if (current?.kind === 'question' && current.questions.length > 0) return { sessionId, ...(current.callId === undefined ? {} : { callId: current.callId }), ...(current.key === undefined ? {} : { key: current.key }), questions: current.questions, answer: current.answer } satisfies Pending
+    if (current?.kind === 'question' && current.questions.length > 0) return { sessionId, callId: current.callId, questions: current.questions as Question[] }
     for (const [id, value] of status.entries()) {
       const interaction = value.pendingInteraction
-      if (interaction?.kind === 'question' && interaction.questions.length > 0) return { sessionId: id, ...(interaction.callId === undefined ? {} : { callId: interaction.callId }), ...(interaction.key === undefined ? {} : { key: interaction.key }), questions: interaction.questions, answer: interaction.answer } satisfies Pending
+      if (interaction?.kind === 'question' && interaction.questions.length > 0) {
+        return { sessionId: id, callId: interaction.callId, questions: interaction.questions as Question[] }
+      }
     }
     return undefined
   })()
-  const pending = (statusPending ?? projectionPending) as Pending | undefined
-  const [answers, setAnswers] = useState<Record<string, { selected: string; custom: string }>>({})
-  const [busy, setBusy] = useState(false)
-  if (pending === undefined) return null
-  const questions: Question[] = pending.questions
-  const valueOf = (id: string): { selected: string; custom: string } => answers[id] ?? { selected: '', custom: '' }
-  const ready = questions.every(question => {
-    const value = valueOf(question.id)
-    return value.selected !== '' || value.custom.trim() !== ''
-  })
-  const update = (id: string, patch: Partial<{ selected: string; custom: string }>): void => {
-    setAnswers(current => ({ ...current, [id]: { ...(current[id] ?? { selected: '', custom: '' }), ...patch } }))
-  }
-  const submit = (): void => {
-    if (busy || !ready) return
-    setBusy(true)
-    try {
-      const remote = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('remote') ?? ctx?.remote) as { userQuestions?: { answer?: (sessionId: string, callId: string, answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<unknown> } } | undefined
-      const submitAnswers = {
-        answers: questions.map(question => {
-          const value = valueOf(question.id)
-          return {
-            id: question.id,
-            selected: value.selected === '' ? [] : [value.selected],
-            ...(value.custom.trim() === '' ? {} : { custom: value.custom.trim() }),
-          }
-        }),
-      }
-      const callId = pending.callId ?? pending.key?.split(':').at(-1) ?? ''
-      const hasRemote = remote?.userQuestions?.answer !== undefined
-      // The foreground card owns the live waterfall; answering it settles the
-      // Host request directly. The Remote path only applies to a continued card.
-      const request = pending.answer !== undefined
-        ? pending.answer(submitAnswers)
-        : hasRemote && callId !== ''
-          ? remote!.userQuestions!.answer!(pending.sessionId, callId, submitAnswers)
-          : Promise.reject(new Error('no answer channel'))
-      void request.catch(() => {}).finally(() => { setBusy(false); setAnswers({}) })
-    } catch {
-      setBusy(false)
-    }
+  if (entry === undefined) return null
+  const open = (): void => {
+    const workspace = (ctx?.uiWorkspace ?? (ctx?.get?.('uiWorkspace') as { openSession?: (id: string) => unknown } | undefined)) as
+      | { openSession?: (id: string) => unknown }
+      | undefined
+    workspace?.openSession?.(entry.sessionId)
+    // A same-Session jump changes nothing by itself; force the Chat view so the
+    // composer carries the question panel again.
+    const conversation = (ctx?.uiConversation
+      ?? (ctx?.get?.('uiConversation') as { binding?: (id: string) => { activate?: (view: string) => void } } | undefined)) as
+      | { binding?: (id: string) => { activate?: (view: string) => void } }
+      | undefined
+    window.setTimeout(() => {
+      conversation?.binding?.(entry.sessionId)?.activate?.('chat')
+      const panels = (ctx?.userQuestionPanels
+        ?? (ctx?.get?.('userQuestionPanels') as { reveal?: (sessionId: string, callId: string) => boolean } | undefined)) as
+        | { reveal?: (sessionId: string, callId: string) => boolean }
+        | undefined
+      if (entry.callId !== undefined) panels?.reveal?.(entry.sessionId, entry.callId)
+    }, 250)
   }
   return (
-    <section className="ea-attention-card ea-pending-question">
-      <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">{questions.length > 1 ? `共 ${questions.length} 题` : '当前会话'}</span></div>
-      {questions.map((question, index) => {
-        const value = valueOf(question.id)
-        return (
-          <div className="ea-pending-question-item" key={question.id}>
-            <h3 className="ea-attention-question">{question.header ?? (`问题 ${index + 1}`)}</h3>
-            <p className="ea-attention-context">{question.question}</p>
-            {(question.options ?? []).length > 0 ? <div className="ea-project-question-options">{(question.options ?? []).map((option: { label: string; description?: string }) => <button type="button" key={option.label} className={value.selected === option.label ? 'ea-btn ea-btn-primary' : 'ea-btn'} onClick={() => update(question.id, { selected: option.label })}>{option.label}</button>)}</div> : null}
-            <Field label={questions.length > 1 ? `第 ${index + 1} 题补充` : '补充回答'}><TextArea value={value.custom} onChange={custom => update(question.id, { custom })} rows={2} placeholder="也可以直接输入回答" /></Field>
-          </div>
-        )
-      })}
-      <div className="ea-control-actions"><button type="button" className="ea-btn ea-btn-primary" disabled={busy || !ready} onClick={submit}>{busy ? '提交中…' : questions.length > 1 ? '提交全部回答' : '提交回答'}</button></div>
+    <section className="ea-attention-card ea-pending-question" role="group">
+      <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">本轮有效</span></div>
+      <p className="ea-attention-context" style={{ whiteSpace: 'pre-wrap' }}>{entry.questions.map(question => question.question).join('\n')}</p>
+      {entry.questions.some(question => (question.options ?? []).length > 0) ? (
+        <div className="ea-attention-context">
+          {entry.questions.flatMap(question => (question.options ?? []).map(option => option.label)).join(' / ')}
+        </div>
+      ) : null}
+      <p className="ea-attention-context">该问题在你开启下一轮对话前一直有效。请打开该会话，在原生提问卡里回答；即使 Bot 已先给出回答，你补答后它仍会按这条信息再回复一轮。</p>
+      <div className="ea-control-actions">
+        <button type="button" className="ea-btn ea-btn-primary" onClick={open}>去会话中回答</button>
+      </div>
     </section>
   )
 }

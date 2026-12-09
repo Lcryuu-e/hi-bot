@@ -30,6 +30,21 @@ export class ApprovalService {
     this.onExpired = options.onExpired
   }
 
+  /**
+   * Escalate approvals nobody decided, whether or not the inbox is open.
+   * @param now - current time, injectable for tests.
+   */
+  sweepExpired(now = Date.now()): void {
+    const timeoutMs = 10 * 60_000
+    for (const approval of this.store.listApprovals()) {
+      if (approval.status !== 'pending') continue
+      if (this.expired.has(approval.id)) continue
+      if (now - Date.parse(approval.createdAt) < timeoutMs) continue
+      this.expired.add(approval.id)
+      try { this.onExpired?.(approval) } catch { /* escalation is best-effort */ }
+    }
+  }
+
   list(filter: { projectId?: string; status?: string } = {}): Approval[] {
     // A pending approval that no one decides must not sit forever: surface it
     // once as an escalation instead of pretending the task is still working.

@@ -106,7 +106,11 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
         pending.callId ?? '',
         submitAnswers,
       )
-    void Promise.resolve(request).catch(() => {}).finally(() => { setBusy(false); setAnswers({}) })
+    void Promise.resolve(request)
+      .catch((error: unknown) => {
+        ;(window as unknown as { __eaQuestionError?: string }).__eaQuestionError = error instanceof Error ? error.message : String(error)
+      })
+      .finally(() => { setBusy(false); setAnswers({}) })
   }
   return (
     <section className="ea-attention-card ea-pending-question">

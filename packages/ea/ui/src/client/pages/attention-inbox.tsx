@@ -16,38 +16,26 @@ const KIND_LABEL: Record<Attention['kind'], string> = {
   decision: '待决策', blocked: '阻塞', acceptance: '待验收', risk: '风险', stalled: '停滞', budget: '预算',
 }
 
-/** Answerable card for a durable question record (works after Host restart). */
+/** Read-only mirror of a question that can only be answered in its own Session. */
 function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
-  const toast = useToast()
   const ctxRef = useDsh() as {
     uiWorkspace?: { openSession?: (id: string) => unknown }
     userQuestionPanels?: { reveal?: (sessionId: string, callId: string) => boolean }
     get?: (name: string) => unknown
   } | undefined
-  const { pending, run } = useMutate()
-  const [selected, setSelected] = useState<string[]>([])
-  const [custom, setCustom] = useState('')
   const options = item.options ?? []
-  const toggle = (label: string): void => {
-    setSelected(current => current.includes(label) ? current.filter(value => value !== label) : [...current, label])
-  }
-  const ready = selected.length > 0 || custom.trim() !== ''
-  // A question still waiting inside the Session can only be resolved by its own
-  // card; submitting here would queue behind the blocked turn and deadlock.
-  const live = item.callId !== undefined
-    && (item.status === 'open' || item.deliveryStatus === 'failed')
-  // Open the owning Session and put its native question panel back in the
-  // composer, so the user answers through the one channel that can settle the
-  // waiting tool call.
+  // Only the original tool call can settle this question. The card carries
+  // context and routes the user to that Session instead of faking a submission.
   const openInSession = (): void => {
     const sessionId = item.sessionId
     const callId = item.callId
-    if (sessionId === undefined || callId === undefined) return
+    if (sessionId === undefined) return
     const uiWorkspace = (ctxRef?.uiWorkspace
       ?? (ctxRef?.get?.('uiWorkspace') as { openSession?: (id: string) => unknown } | undefined)) as
       | { openSession?: (id: string) => unknown }
       | undefined
     uiWorkspace?.openSession?.(sessionId)
+    if (callId === undefined) return
     window.setTimeout(() => {
       const panels = (ctxRef?.userQuestionPanels
         ?? (ctxRef?.get?.('userQuestionPanels') as { reveal?: (sessionId: string, callId: string) => boolean } | undefined)) as
@@ -56,36 +44,16 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
       panels?.reveal?.(sessionId, callId)
     }, 350)
   }
-  const submit = (): void => {
-    if (!ready) return
-    const text = [...selected, custom.trim()].filter(Boolean).join('；')
-    void run(`attention-${item.id}`, () => attentionApi.answer(item.id, { answer: text }), {
-      onSuccess: (updated) => {
-        setSelected([])
-        setCustom('')
-        if (updated.deliveryStatus === 'failed') toast.push('err', updated.deliveryError ?? '已记录，但 Worker 未收到')
-        else toast.push('ok', '已回复，Worker 会继续执行')
-      },
-      onError: message => toast.push('err', message),
-    })
-  }
   return (
     <section className="ea-attention-card ea-pending-question" role="group">
-      <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">已持久保存</span></div>
+      <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">仅在所属会话内可答</span></div>
       <p className="ea-attention-context" style={{ whiteSpace: 'pre-wrap' }}>{item.question}</p>
-      {live ? <p className="ea-attention-context">该问题仍在会话内等待回答，请到对应会话的提问卡中提交；这里提交会与运行中的会话互相等待。</p> : null}
       {options.length > 0 ? (
-        <div className="ea-project-question-options">
-          {options.map(option => (
-            <button type="button" key={option.id} className={selected.includes(option.label) ? 'ea-btn ea-btn-primary' : 'ea-btn'} onClick={() => toggle(option.label)}>{option.label}</button>
-          ))}
-        </div>
+        <div className="ea-attention-context">{options.map(option => option.label).join(' / ')}</div>
       ) : null}
-      <Field label="补充回答"><TextArea value={custom} onChange={setCustom} rows={2} placeholder="也可以直接输入回答" /></Field>
+      <p className="ea-attention-context">该问题属于提问它的那一轮会话。请打开该会话，在原生提问卡里回答，Bot 才能把回答接回当前任务。</p>
       <div className="ea-control-actions">
-        {live
-          ? <button type="button" className="ea-btn ea-btn-primary" onClick={openInSession}>去会话中回答</button>
-          : <button type="button" className="ea-btn ea-btn-primary" disabled={pending === `attention-${item.id}` || !ready} onClick={submit}>{pending === `attention-${item.id}` ? '提交中…' : '提交回答'}</button>}
+        <button type="button" className="ea-btn ea-btn-primary" disabled={item.sessionId === undefined} onClick={openInSession}>去会话中回答</button>
       </div>
     </section>
   )

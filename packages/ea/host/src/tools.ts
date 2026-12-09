@@ -239,10 +239,36 @@ export function registerEaTools(deps: ToolDeps): void {
       }
       const waterfall = ctx.waterfall
       if (waterfall === undefined) throw new EaToolError('E_NO_QUESTIONS', 'user-questions answerer is unavailable.')
-      return await waterfall.call(ctx, scopeTarget(exec.agent, exec.agent), 'user-questions/request', {
-        questions, agent: exec.agent, ...(exec.signal === undefined ? {} : { signal: exec.signal }),
-        wait: { callId: String(exec.callId) },
-      }, () => Promise.reject(new Error('no user-questions answerer accepted the request')))
+      const linkedTask = scope.taskId === '' ? undefined : store.getTask(projectId, scope.taskId)
+      const durable = deps.attention?.create({
+        ...(projectId === '' ? {} : { projectId }),
+        ...(linkedTask === undefined ? {} : { taskId: linkedTask.id }),
+        ...(linkedTask === undefined ? { parentSessionId: scope.sessionId } : {}),
+        ...(scope.bot === undefined ? {} : { authorBotId: scope.bot.id }),
+        kind: 'decision',
+        question: questions.map(item => (item.header === undefined ? '' : item.header + '：') + item.question).join('\n'),
+        context: '该问题在提问后持久保存；Host 重启后仍可从待办回答。',
+        options: questions.flatMap(item => (item.options ?? []).map(option => ({
+          id: item.id + ':' + option.label,
+          label: (item.header === undefined ? item.question : item.header) + ' · ' + option.label,
+          description: option.description ?? '',
+        }))),
+        evidence: ['ask_user_question'],
+      })
+      let answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> } | undefined
+      try {
+        answer = await waterfall.call(ctx, scopeTarget(exec.agent, exec.agent), 'user-questions/request', {
+          questions, agent: exec.agent, ...(exec.signal === undefined ? {} : { signal: exec.signal }),
+          wait: { callId: String(exec.callId) },
+        }, () => Promise.reject(new Error('no user-questions answerer accepted the request'))) as { answers: Array<{ id: string; selected: string[]; custom?: string }> }
+      } finally {
+        if (durable !== undefined && answer !== undefined) {
+          deps.attention?.answer(durable.id, {
+            answer: answer.answers.map(item => item.id + '：' + (item.custom ?? item.selected.join('、'))).join('；'),
+          })
+        }
+      }
+      return answer
     })
   }
 

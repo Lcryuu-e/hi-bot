@@ -132,6 +132,22 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
         '请根据这个决定继续原任务：验收类用 task_review，澄清/阻塞用 task_steer 或 task_revise；不要自动把任务置为 done。',
       ].join('\n')
       try {
+        if (item.projectId !== undefined && item.taskId !== undefined) {
+          const project = store.getProject(item.projectId)
+          const task = project === undefined ? undefined : store.getTask(project.id, item.taskId)
+          const bot = task?.assigneeBotId === undefined ? undefined : store.getBot(task.assigneeBotId)
+          if (project !== undefined && task !== undefined && bot !== undefined) {
+            const worker = await orchestrator.ensureWorkerSession(project, task, bot)
+            const delivered = orchestrator.deliverSessionMessage(
+              worker.sessionId,
+              text,
+              'ea-attention-answer',
+              { attentionId: item.id, projectId: project.id, taskId: task.id },
+              true,
+            )
+            return delivered ? { delivered: true } : { delivered: false, error: 'worker 会话不可用' }
+          }
+        }
         if (item.projectId !== undefined) {
           const project = store.getProject(item.projectId)
           if (project === undefined) return { delivered: false, error: '关联项目不存在' }

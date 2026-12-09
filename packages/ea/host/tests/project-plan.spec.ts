@@ -107,6 +107,45 @@ describe('project execution plan', () => {
     expect(document).toContain('原型')
   })
 
+
+  it('runs the full stage chain with user stages and a final gate', async () => {
+    const { store, project, plan, first, second } = setup()
+    const gate = store.createTask(project.id, TaskSchema.parse({
+      id: 'task_gate', projectId: project.id, title: '最终验收', brief: '交付验收', kind: 'gate',
+      status: 'todo', dependsOn: [second.id], artifacts: [],
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    }))
+    const withGate = store.setProjectPlan({
+      ...plan,
+      status: 'approved',
+      stages: plan.stages.map((stage, index) => ({
+        ...stage,
+        // Stages 1-2 are lead-owned; the final gate stage is user-owned.
+        acceptanceBy: index === 1 ? 'user' : 'lead',
+      })).concat([{
+        id: 'ps_final', title: '交付验收', order: 2, taskIds: [gate.id],
+        dependsOn: [plan.stages[1]!.id], requiredCapabilities: [], deliverables: ['最终交付物'],
+        acceptance: ['全部节点完成'], acceptanceBy: 'user', reportRequired: true, status: 'planned',
+      }]),
+    })
+    store.updateTask(project.id, first.id, { status: 'done' })
+    refreshProjectPlan(store, project.id)
+    // Stage 1 is lead-owned and can be accepted by the lead.
+    acceptProjectStage(store, project.id, withGate.stages[0]!.id, 'lead')
+    // Stage 2 is user-owned: the lead cannot sign it.
+    store.updateTask(project.id, second.id, { status: 'done' })
+    refreshProjectPlan(store, project.id)
+    expect(() => acceptProjectStage(store, project.id, withGate.stages[1]!.id, 'lead')).toThrow('用户')
+    acceptProjectStage(store, project.id, withGate.stages[1]!.id, 'user')
+    // The final gate stage cannot be accepted by the lead before the user does.
+    const planNow = store.getProjectPlan(project.id)!
+    expect(planNow.stages.at(-1)?.acceptanceBy).toBe('user')
+    expect(() => acceptProjectStage(store, project.id, 'ps_final', 'lead')).toThrow('用户')
+    store.updateTask(project.id, gate.id, { status: 'done' })
+    const accepted = acceptProjectStage(store, project.id, 'ps_final', 'user')
+    expect(accepted.stages.every(stage => stage.status === 'accepted')).toBe(true)
+  })
+
   it('requires stage acceptance before the next stage', () => {
     const { store, project, plan, first, second } = setup()
     approveProjectPlan(store, project.id)

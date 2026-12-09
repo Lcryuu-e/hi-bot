@@ -175,7 +175,7 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
 export function AttentionInboxPanel({ sessionId }: { sessionId?: string } = {}): ReactNode {
   const toast = useToast()
   const { pending, run } = useMutate()
-  const attention = useApiData<Attention[]>('ea:attention:open', () => attentionApi.list({ status: 'open' }), { cacheMs: 3_000, pollMs: 15_000 })
+  const attention = useApiData<Attention[]>('ea:attention:open', () => attentionApi.list(), { cacheMs: 3_000, pollMs: 15_000 })
   const projects = useApiData<Project[]>('ea:attention:projects', projectsApi.list, { cacheMs: 20_000 })
   const [answer, setAnswer] = useState<Record<string, string>>({})
   const names = useMemo(() => new Map((projects.data ?? []).map(project => [project.id, project.name])), [projects.data])
@@ -194,7 +194,7 @@ export function AttentionInboxPanel({ sessionId }: { sessionId?: string } = {}):
     })
   }
 
-  const items = (attention.data ?? []).filter(item => item.kind !== 'decision')
+  const items = (attention.data ?? []).filter(item => item.kind !== 'decision' && item.status === 'open')
   const questionRecords = (attention.data ?? []).filter(item => item.kind === 'decision'
     && (item.status === 'open' || (item.status === 'answered' && item.deliveryStatus === 'failed')))
   return (

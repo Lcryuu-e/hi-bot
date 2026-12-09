@@ -21,6 +21,8 @@ export interface AttentionInput {
   callId?: string
   /** Session that asked the question. */
   sessionId?: string
+  /** Original question batch for structured answers. */
+  questions?: Array<Record<string, unknown>>
   kind: Attention['kind']
   question: string
   context?: string
@@ -82,6 +84,7 @@ export class AttentionService {
       ...(input.authorBotId === undefined ? {} : { authorBotId: input.authorBotId }),
       ...(input.callId === undefined ? {} : { callId: input.callId }),
       ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+      ...(input.questions === undefined ? {} : { questions: input.questions }),
       kind: input.kind,
       question: input.question,
       context: input.context ?? '',

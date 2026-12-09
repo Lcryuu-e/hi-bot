@@ -121,17 +121,39 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   })
   orchestrator.installEventHooks()
 
-  const questionAnswerHooks = new Map<string, (answer: string) => void>()
   const attention = new AttentionService({
     store,
     deliver: async (item: Attention, answer: AttentionAnswer) => {
-      const direct = item.callId === undefined ? undefined : questionAnswerHooks.get(item.callId)
-      if (direct !== undefined) {
-        // Resolve the waiting ask_user_question tool call instead of posting a
-        // new message, which would queue behind the turn that is blocked on it.
-        questionAnswerHooks.delete(item.callId!)
-        direct(answer.answer)
-        return { delivered: true }
+      // A live ask_user_question must be resolved through its own call. Posting a
+      // new message would queue behind the blocked turn and deadlock both sides.
+      if (item.callId !== undefined && item.sessionId !== undefined) {
+        const questions = (item.questions ?? []) as Array<{
+          id?: string
+          options?: Array<{ label?: string }>
+        }>
+        const picked = answer.answer.split('；').map(part => part.trim()).filter(Boolean)
+        const answers = questions.map((question) => {
+          const id = String(question.id ?? '')
+          const labels = (question.options ?? []).map(option => String(option.label ?? '')).filter(Boolean)
+          const selected = picked
+            .map(part => labels.find(label => part === label || part.endsWith(' · ' + label)))
+            .filter((label): label is string => label !== undefined)
+          const custom = picked
+            .filter(part => !labels.some(label => part === label || part.endsWith(' · ' + label)))
+            .filter(part => !part.startsWith(id + '：'))
+            .join('；')
+          return { id, selected: [...new Set(selected)], ...(custom === '' ? {} : { custom }) }
+        })
+        if (orchestrator.hasPendingQuestion(item.sessionId, item.callId)
+          && orchestrator.answerPendingQuestion(item.sessionId, item.callId, answers)) {
+          return { delivered: true }
+        }
+        if (orchestrator.hasPendingQuestion(item.sessionId, item.callId)) {
+          return {
+            delivered: false,
+            error: '该问题仍在等待原生提问卡；投递新消息会与会话互相等待，请在会话内的提问卡中提交。',
+          }
+        }
       }
       const text = [
         '[Attention 回答]',
@@ -364,8 +386,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     })
   }
   orchestrator.setApprovalHandler(approvalHandler)
-  orchestrator.setQuestionMirror((sessionId, rawQuestions, callId, onAnswer) => {
-    if (callId !== undefined) questionAnswerHooks.set(callId, onAnswer)
+  orchestrator.setQuestionMirror((sessionId, rawQuestions, callId, _onAnswer) => {
     const link = store.getSessionLink(sessionId)
     const project = link?.projectId === undefined ? undefined : store.getProject(link.projectId)
     const task = project !== undefined && link?.taskId !== undefined ? store.getTask(project.id, link.taskId) : undefined
@@ -392,6 +413,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
       evidence: ['ask_user_question'],
       ...(callId === undefined || callId === '' ? {} : { callId }),
       sessionId,
+      questions: questions as Array<Record<string, unknown>>,
     })
     return {
       id: record.id,

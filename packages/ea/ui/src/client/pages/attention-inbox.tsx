@@ -90,27 +90,45 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
   const submit = (): void => {
     if (busy || !ready) return
     setBusy(true)
-    const remote = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('remote') ?? ctx?.remote) as { userQuestions?: { answer?: (sessionId: string, callId: string, answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<unknown> } } | undefined
-    const submitAnswers = {
-      answers: questions.map(question => {
-        const value = valueOf(question.id)
-        return {
-          id: question.id,
-          selected: value.selected === '' ? [] : [value.selected],
-          ...(value.custom.trim() === '' ? {} : { custom: value.custom.trim() }),
-        }
-      }),
+    try {
+      const remote = ((ctx as { get?: (name: string) => unknown } | undefined)?.get?.('remote') ?? ctx?.remote) as { userQuestions?: { answer?: (sessionId: string, callId: string, answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => Promise<unknown> } } | undefined
+      const submitAnswers = {
+        answers: questions.map(question => {
+          const value = valueOf(question.id)
+          return {
+            id: question.id,
+            selected: value.selected === '' ? [] : [value.selected],
+            ...(value.custom.trim() === '' ? {} : { custom: value.custom.trim() }),
+          }
+        }),
+      }
+      const callId = pending.callId ?? pending.key?.split(':').at(-1) ?? ''
+      const hasRemote = remote?.userQuestions?.answer !== undefined
+    ;(window as unknown as { __eaAnswerDebug?: unknown }).__eaAnswerDebug = {
+        sessionId: pending.sessionId,
+        key: pending.key ?? null,
+        callId,
+        hasRemote,
+        hasLocalAnswer: pending.answer !== undefined,
+        answers: submitAnswers,
+      }
+      // The foreground card owns the live waterfall; answering it settles the
+      // Host request directly. The Remote path only applies to a continued card.
+      const request = pending.answer !== undefined
+        ? pending.answer(submitAnswers)
+        : hasRemote && callId !== ''
+          ? remote!.userQuestions!.answer!(pending.sessionId, callId, submitAnswers)
+          : Promise.reject(new Error('no answer channel'))
+      void request
+        .then((value: unknown) => { ;(window as unknown as { __eaAnswerResult?: unknown }).__eaAnswerResult = value })
+        .catch((error: unknown) => {
+          ;(window as unknown as { __eaQuestionError?: string }).__eaQuestionError = error instanceof Error ? error.message : String(error)
+        })
+        .finally(() => { setBusy(false); setAnswers({}) })
+    } catch (error) {
+      ;(window as unknown as { __eaQuestionError?: string }).__eaQuestionError = error instanceof Error ? error.message : String(error)
+      setBusy(false)
     }
-    const callId = pending.callId ?? pending.key?.split(':')[1] ?? ''
-    const request = remote?.userQuestions?.answer !== undefined && callId !== ''
-      ? remote.userQuestions.answer(pending.sessionId, callId, submitAnswers)
-      : pending.answer?.(submitAnswers)
-    void Promise.resolve(request)
-      .then((value) => { ;(window as unknown as { __eaAnswerResult?: unknown }).__eaAnswerResult = value })
-      .catch((error: unknown) => {
-        ;(window as unknown as { __eaQuestionError?: string }).__eaQuestionError = error instanceof Error ? error.message : String(error)
-      })
-      .finally(() => { setBusy(false); setAnswers({}) })
   }
   return (
     <section className="ea-attention-card ea-pending-question">

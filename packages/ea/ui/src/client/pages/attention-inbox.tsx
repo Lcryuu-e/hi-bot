@@ -222,8 +222,16 @@ export function AttentionInboxPanel({ sessionId }: { sessionId?: string } = {}):
   }
 
   const items = (attention.data ?? []).filter(item => item.kind !== 'decision' && item.status === 'open')
-  const questionRecords = (attention.data ?? []).filter(item => item.kind === 'decision'
-    && (item.status === 'open' || (item.status === 'answered' && item.deliveryStatus === 'failed')))
+  const ttlMs = 30 * 60_000
+  const questionRecords = (attention.data ?? []).filter(item => {
+    if (item.kind !== 'decision') return false
+    if (item.status === 'open' || (item.status === 'answered' && item.deliveryStatus === 'failed')) {
+      // A question belongs to the turn that asked it; a stale one has nowhere
+      // to deliver an answer, so it is hidden rather than offered.
+      return Date.now() - Date.parse(item.createdAt) <= ttlMs
+    }
+    return false
+  })
   return (
     <Page className="ea-page-scroll">
       <PageHeader title="待你决定" subtitle="跨项目的阻塞、验收异常、风险和停滞事项；普通进度不会出现在这里。" />

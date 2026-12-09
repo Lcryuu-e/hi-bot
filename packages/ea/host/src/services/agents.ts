@@ -73,6 +73,8 @@ export class AgentOrchestrator {
   private readonly leadWakeBuffer = new Map<string, { messages: string[]; sources: Set<string>; timer: ReturnType<typeof setTimeout> }>()
   private readonly lastUserSource = new Map<string, string>()
   private readonly pendingQuestions = new Map<string, string>()
+  private onQuestionSettled?: (callId: string) => void
+  private onTurnSettled?: (sessionId: string) => void
   private readonly steerBuffers = new Map<string, { messages: Array<{ message: string; actor: 'user' | 'lead' }>; timer: ReturnType<typeof setTimeout> }>()
   private approvalHandler?: (request: unknown) => Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>
   private questionMirror?: (
@@ -108,6 +110,22 @@ export class AgentOrchestrator {
    * Install a durable mirror for native user questions.
    * @param mirror - creates a persisted record and returns its settle hook.
    */
+  /**
+   * Observe a question call settling, so its durable record can be retired.
+   * @param handler - receives the settled call id.
+   */
+  setQuestionSettledHandler(handler: (callId: string) => void): void {
+    this.onQuestionSettled = handler
+  }
+
+  /**
+   * Observe a Session turn ending, so unanswered questions can be retired.
+   * @param handler - receives the Session id.
+   */
+  setTurnSettledHandler(handler: (sessionId: string) => void): void {
+    this.onTurnSettled = handler
+  }
+
   setQuestionMirror(mirror: (
     sessionId: string,
     questions: unknown,
@@ -275,9 +293,20 @@ export class AgentOrchestrator {
         })
       }
     }
+    if (event?.type === 'turn/end') {
+      // A question left unanswered when its turn ends can never be delivered:
+      // the conversation has moved on, so retire it instead of offering a
+      // decision that would be posted into a stale topic.
+      try { this.onTurnSettled?.(session.id) } catch (error) { this.log('turn question cleanup failed', error) }
+    }
     if (event?.type === 'tool/result') {
       const data = event.data as { toolCallId?: string } | undefined
-      if (data?.toolCallId !== undefined) this.pendingQuestions.delete(data.toolCallId)
+      if (data?.toolCallId !== undefined) {
+        const wasPending = this.pendingQuestions.delete(data.toolCallId)
+        if (wasPending) {
+          try { this.onQuestionSettled?.(data.toolCallId) } catch (error) { this.log('question settle cleanup failed', error) }
+        }
+      }
     }
     if (event?.type === 'tool/result' && link !== undefined && (link.kind === 'worker' || link.kind === 'delegated')) {
       const data = event.data as { message?: { isError?: boolean }; error?: { code?: string; name?: string } } | undefined

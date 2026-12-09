@@ -398,6 +398,19 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     })
   }
   orchestrator.setApprovalHandler(approvalHandler)
+  orchestrator.setQuestionSettledHandler((callId) => {
+    // The question was answered (or the turn moved on). Its durable record is
+    // no longer actionable; keeping it would offer a decision nothing can use.
+    const record = store.listAttention({ status: 'open' }).find(item => item.callId === callId)
+    if (record !== undefined) attention.expire(record.id, '该提问已在所属会话中处理，本条已失效')
+  })
+  orchestrator.setTurnSettledHandler((sessionId) => {
+    for (const record of store.listAttention({ status: 'open' })) {
+      if (record.kind !== 'decision' || record.sessionId !== sessionId || record.callId === undefined) continue
+      if (orchestrator.hasPendingQuestion(sessionId, record.callId)) continue
+      attention.expire(record.id, '所属会话本轮已结束，该提问已失效')
+    }
+  })
   orchestrator.setQuestionMirror((sessionId, rawQuestions, callId, _onAnswer) => {
     const link = store.getSessionLink(sessionId)
     const project = link?.projectId === undefined ? undefined : store.getProject(link.projectId)

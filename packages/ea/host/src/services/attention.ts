@@ -149,9 +149,35 @@ export class AttentionService {
     return this.store.updateAttention(id, { status: 'cancelled' })
   }
 
+  /**
+   * Retire a question record whose original turn or topic is gone.
+   * @param id - attention id.
+   * @param reason - why the record no longer applies.
+   * @returns the updated item, or undefined when it was already settled.
+   */
+  expire(id: string, reason: string): Attention | undefined {
+    const current = this.store.getAttention(id)
+    if (current === undefined) return undefined
+    if (current.status === 'cancelled') return current
+    return this.store.updateAttention(id, {
+      status: 'cancelled',
+      answer: reason,
+      answeredBy: 'system',
+      answeredAt: nowIso(),
+    })
+  }
+
   list(filter: { projectId?: string; status?: Attention['status']; parentSessionId?: string } = {}): Attention[] {
     const staleBefore = Date.now() - 7 * 24 * 60 * 60_000
+    // A question only makes sense inside the turn that asked it. Beyond a short
+    // window the conversation has moved on and the answer has no place to go.
+    const questionTtlMs = 30 * 60_000
     for (const item of this.store.listAttention({ status: 'open' })) {
+      if (item.kind === 'decision' && item.callId !== undefined
+        && Date.now() - Date.parse(item.createdAt) > questionTtlMs) {
+        this.expire(item.id, '提问已超过 30 分钟未回答，所属会话可能已继续，本条已失效')
+        continue
+      }
       if (Date.parse(item.createdAt) < staleBefore) {
         this.store.updateAttention(item.id, {
           status: 'cancelled',

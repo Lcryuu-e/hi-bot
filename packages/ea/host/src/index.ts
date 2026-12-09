@@ -293,6 +293,18 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   const approvals = new ApprovalService({
     store,
     audit,
+    onExpired: (approval) => {
+      attention.create({
+        ...(approval.projectId === undefined ? {} : { projectId: approval.projectId }),
+        ...(approval.taskId === undefined ? {} : { taskId: approval.taskId }),
+        ...(approval.botId === undefined ? {} : { authorBotId: approval.botId }),
+        kind: 'blocked',
+        question: '审批超过 10 分钟未处理：' + approval.action,
+        context: '任务仍在等待该审批。请到审批中心处理，或让主 Bot 改走其他方案。',
+        options: [],
+        evidence: [approval.id],
+      })
+    },
     onDecided: async (approval) => {
       const waiter = approvalWaiters.get(approval.id)
       if (waiter !== undefined) {

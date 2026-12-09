@@ -138,6 +138,23 @@ describe('delegation service', () => {
     expect(store.getDelegation(delegationId)?.status).toBe('running')
   })
 
+  it('gives the child a grace window before the idle watch can fail it', async () => {
+    const store = tempStore()
+    const { orchestrator } = recorder()
+    let idleCalls = 0
+    const watched = {
+      ...orchestrator,
+      whenSessionIdle: async () => { idleCalls += 1; return false },
+    }
+    const service = new DelegationsService({ store, orchestrator: watched as never })
+    const parentSessionId = parent(store)
+    const { delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '计划后继续', brief: '做一件事' })
+    await approvePlan(service, delegationId)
+    await new Promise(resolve => setTimeout(resolve, 2_400))
+    expect(store.getDelegation(delegationId)?.status).toBe('running')
+    expect(idleCalls).toBeGreaterThan(0)
+  })
+
   it('edits the intent only while planning', async () => {
     const store = tempStore()
     const { orchestrator } = recorder()

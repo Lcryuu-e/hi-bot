@@ -17,6 +17,10 @@ export interface AttentionInput {
   parentSessionId?: string
   routineId?: string
   authorBotId?: string
+  /** ask_user_question call this record mirrors, when known. */
+  callId?: string
+  /** Session that asked the question. */
+  sessionId?: string
   kind: Attention['kind']
   question: string
   context?: string
@@ -76,6 +80,8 @@ export class AttentionService {
       ...(input.parentSessionId === undefined ? {} : { parentSessionId: input.parentSessionId }),
       ...(input.routineId === undefined ? {} : { routineId: input.routineId }),
       ...(input.authorBotId === undefined ? {} : { authorBotId: input.authorBotId }),
+      ...(input.callId === undefined ? {} : { callId: input.callId }),
+      ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
       kind: input.kind,
       question: input.question,
       context: input.context ?? '',

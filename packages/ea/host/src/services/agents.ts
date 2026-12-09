@@ -74,7 +74,12 @@ export class AgentOrchestrator {
   private readonly lastUserSource = new Map<string, string>()
   private readonly steerBuffers = new Map<string, { messages: Array<{ message: string; actor: 'user' | 'lead' }>; timer: ReturnType<typeof setTimeout> }>()
   private approvalHandler?: (request: unknown) => Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>
-  private questionMirror?: (sessionId: string, questions: unknown) => { id: string; settle: (answer: string) => void } | undefined
+  private questionMirror?: (
+    sessionId: string,
+    questions: unknown,
+    callId: string | undefined,
+    onAnswer: (answer: string) => void,
+  ) => { id: string; settle: (answer: string) => void } | undefined
   private readonly toolErrorCounts = new Map<string, { count: number; tripped: boolean }>()
   private static readonly LEAD_WAKE_WINDOW_MS = 3_000
   private readonly ctx: CordisContextLike
@@ -102,7 +107,12 @@ export class AgentOrchestrator {
    * Install a durable mirror for native user questions.
    * @param mirror - creates a persisted record and returns its settle hook.
    */
-  setQuestionMirror(mirror: (sessionId: string, questions: unknown) => { id: string; settle: (answer: string) => void } | undefined): void {
+  setQuestionMirror(mirror: (
+    sessionId: string,
+    questions: unknown,
+    callId: string | undefined,
+    onAnswer: (answer: string) => void,
+  ) => { id: string; settle: (answer: string) => void } | undefined): void {
     this.questionMirror = mirror
   }
 
@@ -382,14 +392,51 @@ export class AgentOrchestrator {
         }
         if (this.questionMirror !== undefined && typeof ctx.on === 'function') {
           // Native ask_user_question requests bypass EA's tool, so mirror them
-          // here: a durable Todo record exists even across a Host restart.
+          // here. The mirror resolves the tool call directly when the user
+          // answers from the Todo tab; posting a new message would deadlock the
+          // turn that is waiting on this call.
           ;(ctx.on as (event: string, handler: (raw: unknown, next: unknown) => unknown) => unknown)('user-questions/request', (raw: unknown, nextArg: unknown) => {
             const next = nextArg as () => Promise<unknown>
-            const request = raw as { questions?: unknown }
+            const request = raw as {
+              questions?: unknown
+              wait?: { callId?: string }
+              signal?: AbortSignal
+              agent?: unknown
+            }
             const sessionId = (agent as unknown as { session?: { id?: string } }).session?.id ?? ''
-            const record = sessionId === '' ? undefined : this.questionMirror?.(sessionId, request.questions)
+            const callId = request.wait?.callId
+            if (sessionId === '' || callId === undefined) return next()
+            const questions = (Array.isArray(request.questions) ? request.questions : []) as Array<{
+              id?: string
+              options?: Array<{ label?: string; description?: string }>
+            }>
+            let resolveRemote: ((answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> }) => void) | undefined
+            const remoteAnswer = new Promise<{ answers: Array<{ id: string; selected: string[]; custom?: string }> }>((resolve) => {
+              resolveRemote = resolve
+            })
+            const record = this.questionMirror?.(sessionId, request.questions, callId, (answerText) => {
+              // Map the persisted answer back onto the original question ids and
+              // the option labels the user picked.
+              const picked = answerText.split('；').map(part => part.trim()).filter(Boolean)
+              const answers = questions.map((question) => {
+                const id = String(question.id ?? '')
+                const labels = (question.options ?? []).map(option => String(option.label ?? '')).filter(Boolean)
+                const matched = picked.filter(part => labels.some(label => part === label || part.endsWith(' · ' + label)))
+                  .map(part => labels.find(label => part === label || part.endsWith(' · ' + label)) ?? part)
+                const custom = picked.filter(part => !labels.some(label => part === label || part.endsWith(' · ' + label)))
+                  .filter(part => !part.startsWith(id + '：'))
+                const selected = matched.filter(label => labels.includes(label))
+                const freeText = custom.join('；')
+                return {
+                  id,
+                  selected,
+                  ...(freeText === '' ? {} : { custom: freeText }),
+                }
+              })
+              resolveRemote?.({ answers })
+            })
             if (record === undefined) return next()
-            return Promise.resolve(next()).then((answer) => {
+            const native = Promise.resolve(next()).then((answer) => {
               const answers = (answer as { answers?: Array<{ id: string; selected?: string[]; custom?: string }> })?.answers ?? []
               record.settle(answers.map(item => item.id + '：' + (item.custom ?? (item.selected ?? []).join('、'))).join('；'))
               return answer
@@ -397,6 +444,7 @@ export class AgentOrchestrator {
               record.settle('（提问已取消或超时）')
               throw error
             })
+            return Promise.race([native, remoteAnswer])
           })
         }
         if (this.approvalHandler !== undefined && typeof ctx.on === 'function') {

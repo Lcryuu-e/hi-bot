@@ -121,9 +121,18 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   })
   orchestrator.installEventHooks()
 
+  const questionAnswerHooks = new Map<string, (answer: string) => void>()
   const attention = new AttentionService({
     store,
     deliver: async (item: Attention, answer: AttentionAnswer) => {
+      const direct = item.callId === undefined ? undefined : questionAnswerHooks.get(item.callId)
+      if (direct !== undefined) {
+        // Resolve the waiting ask_user_question tool call instead of posting a
+        // new message, which would queue behind the turn that is blocked on it.
+        questionAnswerHooks.delete(item.callId!)
+        direct(answer.answer)
+        return { delivered: true }
+      }
       const text = [
         '[Attention 回答]',
         `问题：${item.question}`,
@@ -355,7 +364,8 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     })
   }
   orchestrator.setApprovalHandler(approvalHandler)
-  orchestrator.setQuestionMirror((sessionId, rawQuestions) => {
+  orchestrator.setQuestionMirror((sessionId, rawQuestions, callId, onAnswer) => {
+    if (callId !== undefined) questionAnswerHooks.set(callId, onAnswer)
     const link = store.getSessionLink(sessionId)
     const project = link?.projectId === undefined ? undefined : store.getProject(link.projectId)
     const task = project !== undefined && link?.taskId !== undefined ? store.getTask(project.id, link.taskId) : undefined
@@ -380,6 +390,8 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
         description: option.description ?? '',
       }))),
       evidence: ['ask_user_question'],
+      ...(callId === undefined || callId === '' ? {} : { callId }),
+      sessionId,
     })
     return {
       id: record.id,

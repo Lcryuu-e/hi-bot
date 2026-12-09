@@ -1218,7 +1218,6 @@ async function route(
               }
             }),
           } : {}),
-          reviewer: 'user',
         }))
         return
       }

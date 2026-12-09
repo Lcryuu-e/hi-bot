@@ -998,6 +998,10 @@ export const AttentionSchema = z.object({
   context: z.string().default(''),
   options: z.array(AttentionOptionSchema).default([]),
   evidence: z.array(z.string()).default([]),
+  /** Tool call that produced this question, when it came from ask_user_question. */
+  callId: z.string().optional(),
+  /** Session that asked the question. */
+  sessionId: z.string().optional(),
   status: AttentionStatus.default('open'),
   answer: z.string().optional(),
   answeredBy: z.string().optional(),

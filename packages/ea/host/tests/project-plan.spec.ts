@@ -121,7 +121,7 @@ describe('project execution plan', () => {
       stages: plan.stages.map((stage, index) => ({
         ...stage,
         // Stages 1-2 are lead-owned; the final gate stage is user-owned.
-        acceptanceBy: index === 1 ? 'user' : 'lead',
+        acceptanceBy: (index === 1 ? 'user' : 'lead') as 'user' | 'lead',
       })).concat([{
         id: 'ps_final', title: '交付验收', order: 2, taskIds: [gate.id],
         dependsOn: [plan.stages[1]!.id], requiredCapabilities: [], deliverables: ['最终交付物'],

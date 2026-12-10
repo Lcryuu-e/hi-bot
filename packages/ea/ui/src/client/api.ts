@@ -462,6 +462,8 @@ export const attentionApi = {
   answer: (id: string, input: { answer: string; optionId?: string }) =>
     post<Attention>(`/api/attention/${enc(id)}/answer`, input),
   cancel: (id: string) => post<Attention>(`/api/attention/${enc(id)}/cancel`, {}),
+  /** Retry delivery of an answer that was recorded but not received. */
+  deliver: (id: string) => post<Attention>(`/api/attention/${enc(id)}/deliver`, {}),
 }
 
 export const resultsApi = {

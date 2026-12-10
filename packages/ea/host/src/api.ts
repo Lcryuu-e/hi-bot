@@ -541,6 +541,14 @@ async function route(
       sendJson(res, 200, delivered)
       return
     }
+    if (segments.length === 4 && segments[3] === 'deliver' && method === 'POST') {
+      // Retry a recorded answer whose delivery failed; a question card is
+      // read-only in Todo, so this is the only way back to the Session.
+      const delivered = await deps.attention.deliver(segments[2]!)
+      if (delivered === undefined) throw new HttpError(404, 'ATTENTION_NOT_FOUND', 'Attention not found')
+      sendJson(res, 200, delivered)
+      return
+    }
     if (segments.length === 4 && segments[3] === 'cancel' && method === 'POST') {
       const updated = deps.attention.cancel(segments[2]!)
       if (updated === undefined) throw new HttpError(404, 'ATTENTION_NOT_FOUND', 'Attention not found')

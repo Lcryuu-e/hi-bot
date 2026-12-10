@@ -196,6 +196,17 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
           )
           return delivered ? { delivered: true } : { delivered: false, error: '主 Bot 会话不可用' }
         }
+        // A question asked in a personal or delegated Session goes back to that
+        // Session: the parent record is only its scope, not the delivery target.
+        if (item.sessionId !== undefined && orchestrator.deliverSessionMessage(
+          item.sessionId,
+          text,
+          'ea-attention-answer',
+          { attentionId: item.id, ...(item.delegationId === undefined ? {} : { delegationId: item.delegationId }) },
+          true,
+        )) {
+          return { delivered: true }
+        }
         if (item.parentSessionId !== undefined) {
           const delivered = orchestrator.deliverSessionMessage(
             item.parentSessionId,

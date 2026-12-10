@@ -65,6 +65,31 @@ export class AttentionService {
       const sameCall = this.store.listAttention().find(item => item.kind === 'decision' && item.callId === input.callId)
       if (sameCall !== undefined) return sameCall
     }
+    // A question is one conversation turn's ask: it must never inherit an older
+    // record's identity, or its answer would settle the wrong call.
+    if (input.kind === 'decision') {
+      const now = nowIso()
+      return this.store.setAttention(AttentionSchema.parse({
+        id: makeId('attn'),
+        ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+        ...(input.taskId === undefined ? {} : { taskId: input.taskId }),
+        ...(input.delegationId === undefined ? {} : { delegationId: input.delegationId }),
+        ...(input.parentSessionId === undefined ? {} : { parentSessionId: input.parentSessionId }),
+        ...(input.routineId === undefined ? {} : { routineId: input.routineId }),
+        ...(input.authorBotId === undefined ? {} : { authorBotId: input.authorBotId }),
+        ...(input.callId === undefined ? {} : { callId: input.callId }),
+        ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+        ...(input.questions === undefined ? {} : { questions: input.questions }),
+        kind: input.kind,
+        question: input.question,
+        context: input.context ?? '',
+        ...(input.options === undefined ? {} : { options: input.options }),
+        ...(input.evidence === undefined ? {} : { evidence: input.evidence }),
+        status: 'open',
+        createdAt: now,
+        updatedAt: now,
+      }))
+    }
     const existing = this.store.listAttention({ status: 'open' }).find(item =>
       item.kind === input.kind
       && (input.projectId === undefined ? item.projectId === undefined : item.projectId === input.projectId)

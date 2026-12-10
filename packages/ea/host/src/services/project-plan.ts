@@ -14,6 +14,8 @@ import {
   type ProjectPlanStage,
   type Task,
 } from '@ea/shared'
+import { existsSync } from 'node:fs'
+import { isAbsolute, resolve } from 'node:path'
 import { makeId, nowIso, type EnterpriseStore } from '../store.ts'
 import { writeProjectPlanDocument } from './project-plan-document.ts'
 import { syncPlanCalendar } from './project-plan-calendar.ts'
@@ -21,10 +23,12 @@ import { syncPlanCalendar } from './project-plan-calendar.ts'
 function stageStatus(plan: ProjectExecutionPlan, stage: ProjectPlanStage, tasks: readonly Task[]): ProjectPlanStage['status'] {
   if (stage.acceptedAt !== undefined) return 'accepted'
   const own = stage.taskIds.map(id => tasks.find(task => task.id === id)).filter((task): task is Task => task !== undefined)
-  if (own.length > 0 && own.every(task => task.status === 'done')) return 'awaiting_acceptance'
+  // A finished stage still waits for its upstream stages: accepting it early
+  // would skip the delivery order the plan approved.
+  const dependenciesAccepted = stage.dependsOn.every(id => plan.stages.find(item => item.id === id)?.status === 'accepted')
+  if (own.length > 0 && own.every(task => task.status === 'done') && dependenciesAccepted) return 'awaiting_acceptance'
   const gate = own.find(task => task.kind === 'gate')
   const work = own.filter(task => task.kind !== 'gate')
-  const dependenciesAccepted = stage.dependsOn.every(id => plan.stages.find(item => item.id === id)?.status === 'accepted')
   if (stage.acceptanceBy === 'user' && gate?.status === 'ready' && work.every(task => task.status === 'done') && dependenciesAccepted) {
     return 'awaiting_acceptance'
   }
@@ -202,16 +206,34 @@ export function approveProjectPlan(store: EnterpriseStore, projectId: string): P
 
 /** Accept one completed stage and release its dependants. */
 export function acceptProjectStage(store: EnterpriseStore, projectId: string, stageId: string, actor = 'user'): ProjectExecutionPlan {
-  const plan = store.getProjectPlan(projectId)
-  if (plan === undefined) throw new Error('项目还没有执行计划。')
-  if (plan.status !== 'approved') throw new Error('执行计划还没有确认。')
+  const stored = store.getProjectPlan(projectId)
+  if (stored === undefined) throw new Error('项目还没有执行计划。')
+  if (stored.status !== 'approved') throw new Error('执行计划还没有确认。')
+  // Recompute availability first: the caller may hold a stale snapshot, and a
+  // stage that is not yet awaiting acceptance must not be signed off early.
+  const plan = refreshProjectPlan(store, projectId) ?? stored
   const stage = plan.stages.find(item => item.id === stageId)
   if (stage === undefined) throw new Error('未知阶段。')
   if (stage.acceptanceBy === 'lead' && actor === 'user') throw new Error('该阶段由主 Bot 验收，不需要用户操作。')
   if (stage.acceptanceBy === 'user' && actor === 'lead') throw new Error('该阶段需要用户在项目执行计划中验收，主 Bot 不能代签。')
+  if (stage.acceptedAt !== undefined) throw new Error('阶段「' + stage.title + '」已经验收。')
+  const upstream = stage.dependsOn
+    .map(id => plan.stages.find(item => item.id === id))
+    .filter((item): item is ProjectPlanStage => item !== undefined)
+  const blocked = upstream.filter(item => item.acceptedAt === undefined)
+  if (blocked.length > 0) throw new Error('阶段「' + stage.title + '」的上游阶段尚未验收：' + blocked.map(item => item.title).join('、'))
   const tasks = store.listTasks(projectId)
   const own = stage.taskIds.map(id => tasks.find(task => task.id === id)).filter((task): task is Task => task !== undefined)
   if (own.length > 0 && !own.every(task => task.status === 'done')) throw new Error('阶段任务尚未全部完成。')
+  const gate = own.find(task => task.kind === 'gate')
+  if (gate !== undefined) {
+    if (gate.status !== 'done') throw new Error('阶段「' + stage.title + '」的最终 Gate 尚未通过。')
+    const gateArtifacts = [...(gate.result?.artifacts ?? []), ...gate.artifacts]
+      .map(path => isAbsolute(path) ? path : resolve(gate.workspacePath ?? store.getProject(projectId)?.workspacePath ?? '', path))
+    const missing = gateArtifacts.filter(path => !existsSync(path))
+    if (missing.length > 0) throw new Error('阶段「' + stage.title + '」的 Gate 产物缺失：' + missing.join('、'))
+  }
+  if (stage.status !== 'awaiting_acceptance') throw new Error('阶段「' + stage.title + '」当前不可验收（' + stage.status + '）。')
   const at = nowIso()
   const next = store.setProjectPlan({
     ...plan,

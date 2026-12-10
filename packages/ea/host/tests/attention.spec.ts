@@ -74,6 +74,27 @@ describe('attention', () => {
     expect(store.getAttention(item.id)?.answer).toBe('所属会话已不在等待该提问，本条已失效')
   })
 
+  it('retires the previous turn\'s question when a new user turn starts', () => {
+    const { store } = setup()
+    const attention = new AttentionService({ store })
+    const old = attention.create({ projectId: 'p1', kind: 'decision', sessionId: 's1', callId: 'call_old', question: '上一轮' })
+    const other = attention.create({ projectId: 'p2', kind: 'decision', sessionId: 's2', callId: 'call_other', question: '别的项目' })
+    const retired = attention.retireForNewTurn({ sessionId: 's1', projectId: 'p1', isLive: () => false })
+    expect(retired).toEqual([old.id])
+    expect(store.getAttention(old.id)?.status).toBe('cancelled')
+    expect(store.getAttention(other.id)?.status).toBe('open')
+  })
+
+  it('keeps a question that still has a foreground wait', () => {
+    const { store } = setup()
+    const attention = new AttentionService({ store })
+    const live = attention.create({ projectId: 'p1', kind: 'decision', sessionId: 's1', callId: 'call_live', question: '等待中' })
+    const stale = attention.create({ projectId: 'p2', kind: 'decision', sessionId: 's1', callId: 'call_stale', question: '已超时' })
+    attention.retireForNewTurn({ sessionId: 's1', projectId: 'p1', isLive: (_sessionId, callId) => callId === 'call_live' })
+    expect(store.getAttention(live.id)?.status).toBe('open')
+    expect(store.getAttention(stale.id)?.status).toBe('cancelled')
+  })
+
   it('expires a question after the 24 hour fallback', () => {
     const { store } = setup()
     const attention = new AttentionService({ store, isQuestionAnswerable: () => true })

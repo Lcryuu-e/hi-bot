@@ -168,6 +168,32 @@ export class AttentionService {
    * @returns the updated item, or undefined when it was already settled.
    */
   /**
+   * Retire earlier questions when the user starts a new turn.
+   * @param input.sessionId - Session that received the message.
+   * @param input.projectId - Project it speaks for, when the caller is user-facing.
+   * @param input.isLive - Whether one record still has a foreground wait.
+   * @returns ids of retired records.
+   */
+  retireForNewTurn(input: {
+    sessionId: string
+    projectId?: string
+    isLive: (sessionId: string, callId: string) => boolean
+  }): string[] {
+    const retired: string[] = []
+    for (const record of this.store.listAttention({ status: 'open' })) {
+      if (record.kind !== 'decision') continue
+      const sameSession = record.sessionId === input.sessionId
+      const sameProject = input.projectId !== undefined && record.projectId === input.projectId
+      if (!sameSession && !sameProject) continue
+      if (record.sessionId !== undefined && record.callId !== undefined
+        && input.isLive(record.sessionId, record.callId)) continue
+      this.expire(record.id, '用户已开启下一轮对话，该提问已失效')
+      retired.push(record.id)
+    }
+    return retired
+  }
+
+  /**
    * Retire a question when the next user turn starts in its Session.
    * @param sessionId - Session that asked.
    * @param reason - why the record no longer applies.

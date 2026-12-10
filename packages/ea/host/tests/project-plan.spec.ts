@@ -146,6 +146,38 @@ describe('project execution plan', () => {
     expect(accepted.stages.every(stage => stage.status === 'accepted')).toBe(true)
   })
 
+  it('refuses a stage whose upstream stages are not accepted yet', () => {
+    const { store, project, plan, first, second } = setup()
+    const gate = store.createTask(project.id, TaskSchema.parse({
+      id: 'task_gate_early', projectId: project.id, title: '最终验收', brief: '交付验收', kind: 'gate',
+      status: 'todo', dependsOn: [second.id], artifacts: [],
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    }))
+    store.setProjectPlan({
+      ...plan,
+      status: 'approved',
+      stages: plan.stages.map(stage => ({ ...stage, acceptanceBy: 'lead' as 'user' | 'lead' })).concat([{
+        id: 'ps_final_early', title: '交付验收', order: 2, taskIds: [gate.id],
+        dependsOn: [plan.stages[1]!.id], requiredCapabilities: [], deliverables: ['最终交付物'],
+        acceptance: ['全部节点完成'], acceptanceBy: 'user', reportRequired: true, status: 'planned',
+      }]),
+    })
+    // Every task of the final stage is done, but its upstream stage is not
+    // accepted: the gate must not be signed off early.
+    store.updateTask(project.id, gate.id, { status: 'done' })
+    refreshProjectPlan(store, project.id)
+    expect(() => acceptProjectStage(store, project.id, 'ps_final_early', 'user')).toThrow()
+    expect(store.getProjectPlan(project.id)?.stages.at(-1)?.acceptedAt).toBeUndefined()
+    // Accept in order: the same call then succeeds.
+    store.updateTask(project.id, first.id, { status: 'done' })
+    refreshProjectPlan(store, project.id)
+    acceptProjectStage(store, project.id, plan.stages[0]!.id, 'lead')
+    store.updateTask(project.id, second.id, { status: 'done' })
+    refreshProjectPlan(store, project.id)
+    acceptProjectStage(store, project.id, plan.stages[1]!.id, 'lead')
+    expect(() => acceptProjectStage(store, project.id, 'ps_final_early', 'user')).not.toThrow()
+  })
+
   it('requires stage acceptance before the next stage', () => {
     const { store, project, plan, first, second } = setup()
     approveProjectPlan(store, project.id)

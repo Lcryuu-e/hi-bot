@@ -269,6 +269,11 @@ export function registerEaTools(deps: ToolDeps): void {
           description: option.description ?? '',
         }))),
         evidence: ['ask_user_question'],
+        // Scope the record to the asking Session and call so it can be found
+        // again, retired at the turn boundary, and answered from Todo.
+        ...(exec.callId === undefined ? {} : { callId: String(exec.callId) }),
+        sessionId: scope.sessionId,
+        questions: questions as unknown as Array<Record<string, unknown>>,
       })
       let answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> } | undefined
       let pending = false

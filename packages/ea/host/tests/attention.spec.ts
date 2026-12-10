@@ -74,6 +74,18 @@ describe('attention', () => {
     expect(store.getAttention(item.id)?.answer).toBe('所属会话已不在等待该提问，本条已失效')
   })
 
+  it('gives a second personal question its own record', () => {
+    const { store } = setup()
+    const attention = new AttentionService({ store })
+    // Personal questions carry no project, task, or delegation: only the parent
+    // Session marks their scope, so an old open record must not be reused.
+    const first = attention.create({ kind: 'decision', parentSessionId: 's1', sessionId: 's1', callId: 'call_a', question: '时区？' })
+    const second = attention.create({ kind: 'decision', parentSessionId: 's1', sessionId: 's1', callId: 'call_b', question: '语言？' })
+    expect(second.id).not.toBe(first.id)
+    expect(store.getAttention(first.id)?.status).toBe('open')
+    expect(store.getAttention(second.id)?.callId).toBe('call_b')
+  })
+
   it('retires the previous turn\'s question when a new user turn starts', () => {
     const { store } = setup()
     const attention = new AttentionService({ store })

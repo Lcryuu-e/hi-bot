@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from '../src/store.ts'
 import { AttentionService } from '../src/services/attention.ts'
 
@@ -64,7 +64,7 @@ describe('attention', () => {
     let live = true
     const attention = new AttentionService({
       store,
-      isQuestionLive: (sessionId, callId) => live && sessionId === 's1' && callId === 'call_1',
+      isQuestionAnswerable: (sessionId, callId) => live && sessionId === 's1' && callId === 'call_1',
     })
     const item = attention.create({ projectId: 'p1', kind: 'decision', sessionId: 's1', callId: 'call_1', question: '选哪个？' })
     expect(attention.list({ status: 'open' }).map(row => row.id)).toContain(item.id)
@@ -72,5 +72,21 @@ describe('attention', () => {
     expect(attention.list({ status: 'open' }).map(row => row.id)).not.toContain(item.id)
     expect(store.getAttention(item.id)?.status).toBe('cancelled')
     expect(store.getAttention(item.id)?.answer).toBe('所属会话已不在等待该提问，本条已失效')
+  })
+
+  it('expires a question after the 24 hour fallback', () => {
+    const { store } = setup()
+    const attention = new AttentionService({ store, isQuestionAnswerable: () => true })
+    const item = attention.create({ projectId: 'p1', kind: 'decision', sessionId: 's1', callId: 'call_1', question: '选哪个？' })
+    const start = Date.now()
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(start + 25 * 60 * 60_000))
+      expect(attention.list({ status: 'open' }).map(row => row.id)).not.toContain(item.id)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(store.getAttention(item.id)?.status).toBe('cancelled')
+    expect(store.getAttention(item.id)?.answer).toBe('提问已超过 24 小时未回答，所属会话可能已继续，本条已失效')
   })
 })

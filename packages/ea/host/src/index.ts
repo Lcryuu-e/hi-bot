@@ -123,7 +123,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
 
   const attention = new AttentionService({
     store,
-    isQuestionLive: (sessionId, callId) => orchestrator.hasPendingQuestion(sessionId, callId),
+    isQuestionAnswerable: (sessionId, callId) => orchestrator.hasAnswerableQuestion(sessionId, callId),
     deliver: async (item: Attention, answer: AttentionAnswer) => {
       // A live ask_user_question must be resolved through its own call. Posting a
       // new message would queue behind the blocked turn and deadlock both sides.
@@ -145,11 +145,11 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
             .join('；')
           return { id, selected: [...new Set(selected)], ...(custom === '' ? {} : { custom }) }
         })
-        if (orchestrator.hasPendingQuestion(item.sessionId, item.callId)
+        if (orchestrator.hasAnswerableQuestion(item.sessionId, item.callId)
           && orchestrator.answerPendingQuestion(item.sessionId, item.callId, answers)) {
           return { delivered: true }
         }
-        if (orchestrator.hasPendingQuestion(item.sessionId, item.callId)) {
+        if (orchestrator.hasAnswerableQuestion(item.sessionId, item.callId)) {
           return {
             delivered: false,
             error: '该问题仍在等待原生提问卡；投递新消息会与会话互相等待，请在会话内的提问卡中提交。',
@@ -411,7 +411,9 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     // user directive retires that project's unanswered cards. A card still held
     // by its own live wait keeps settling through its card.
     const link = store.getSessionLink(sessionId)
-    const projectId = link?.projectId
+    // Only a user-facing Session speaks for the whole project: a Worker turn is
+    // an ordinary execution step and must not retire another task's cards.
+    const projectId = link?.kind === 'worker' || link?.kind === 'delegated' ? undefined : link?.projectId
     for (const record of store.listAttention({ status: 'open' })) {
       if (record.kind !== 'decision') continue
       const sameSession = record.sessionId === sessionId
@@ -421,6 +423,13 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
         && orchestrator.hasPendingQuestion(record.sessionId, record.callId)) continue
       attention.expire(record.id, '用户已开启下一轮对话，该提问已失效')
     }
+  })
+  orchestrator.setQuestionRepliedHandler((sessionId, callId) => {
+    // A late reply to a continued question already reached the agent as a user
+    // message; close the mirror so Todo stops showing it as still answerable.
+    const record = store.listAttention({ status: 'open' }).find(item =>
+      item.kind === 'decision' && item.sessionId === sessionId && item.callId === callId)
+    if (record !== undefined) attention.answer(record.id, { answer: '已在会话内的提问卡回答' })
   })
   orchestrator.setQuestionMirror((sessionId, rawQuestions, callId, _onAnswer) => {
     // One live question per turn: a new card supersedes the previous one, and a
@@ -433,7 +442,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     for (const stale of store.listAttention({ status: 'open' })) {
       if (stale.kind !== 'decision' || stale.callId === undefined) continue
       if (stale.sessionId === sessionId) continue
-      if (orchestrator.hasPendingQuestion(stale.sessionId ?? '', stale.callId)) continue
+      if (orchestrator.hasAnswerableQuestion(stale.sessionId ?? '', stale.callId)) continue
       attention.expire(stale.id, '所属会话已不在等待该提问，本条已失效')
     }
     const link = store.getSessionLink(sessionId)

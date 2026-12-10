@@ -1,0 +1,120 @@
+/** A timed-out question stays answerable until the Session's next turn. */
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createStore } from '../src/store.ts'
+import { AgentOrchestrator } from '../src/services/agents.ts'
+
+const roots: string[] = []
+
+afterEach(() => {
+  while (roots.length > 0) {
+    const root = roots.pop()
+    if (root !== undefined) rmSync(root, { recursive: true, force: true })
+  }
+})
+
+type Handler = (first: unknown, second?: unknown) => unknown
+
+function setup(): {
+  orchestrator: AgentOrchestrator
+  handlers: Map<string, Handler>
+  settled: string[]
+} {
+  const root = mkdtempSync(join(tmpdir(), 'ea-question-'))
+  roots.push(root)
+  const store = createStore(root)
+  const handlers = new Map<string, Handler>()
+  const ctx = {
+    on: (name: string, handler: Handler) => { handlers.set(name, handler) },
+    get: () => undefined,
+  }
+  const orchestrator = new AgentOrchestrator({
+    ctx: ctx as never,
+    store,
+    memory: {} as never,
+    log: () => {},
+  })
+  const settled: string[] = []
+  orchestrator.setQuestionMirror(() => ({ id: 'attn-test', settle: (answer) => { settled.push(answer) } }))
+  orchestrator.installEventHooks()
+  return { orchestrator, handlers, settled }
+}
+
+/** Ask through the installed waterfall, as the Host does for one call. */
+async function ask(
+  handlers: Map<string, Handler>,
+  sessionId: string,
+  callId: string,
+  next: () => Promise<unknown>,
+): Promise<unknown> {
+  const handler = handlers.get('user-questions/request')
+  if (handler === undefined) throw new Error('question waterfall is not installed')
+  return handler({ questions: [{ id: 'q1' }], wait: { callId }, agent: { session: { id: sessionId } } }, next)
+}
+
+function timeoutError(): Error & { code: string } {
+  return Object.assign(new Error('ask_user_question timed out'), { code: 'ASK_TIMED_OUT' })
+}
+
+describe('question lifecycle', () => {
+  it('keeps a timed-out question answerable instead of settling it', async () => {
+    const { orchestrator, handlers, settled } = setup()
+    await expect(ask(handlers, 's1', 'call_1', () => Promise.reject(timeoutError()))).rejects.toThrow()
+    expect(settled).toEqual([])
+    expect(orchestrator.hasPendingQuestion('s1', 'call_1')).toBe(false)
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(true)
+  })
+
+  it('does not drop a continued question when the pending tool result lands', async () => {
+    const { orchestrator, handlers } = setup()
+    await expect(ask(handlers, 's1', 'call_1', () => Promise.reject(timeoutError()))).rejects.toThrow()
+    const onSession = handlers.get('session/event')
+    onSession?.({ id: 's1' }, { type: 'tool/result', data: { toolCallId: 'call_1' } })
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(true)
+  })
+
+  it('closes a continued question when its late reply arrives', async () => {
+    const { orchestrator, handlers } = setup()
+    await expect(ask(handlers, 's1', 'call_1', () => Promise.reject(timeoutError()))).rejects.toThrow()
+    let replied: string[] | undefined
+    orchestrator.setQuestionRepliedHandler((sessionId, callId) => { replied = [sessionId, callId] })
+    const onSession = handlers.get('session/event')
+    onSession?.({ id: 's1' }, {
+      type: 'user/message',
+      data: { role: 'user', source: { kind: 'user-question-reply', callId: 'call_1', outcome: 'answered' } },
+    })
+    expect(replied).toEqual(['s1', 'call_1'])
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(false)
+  })
+
+  it('lets the next queued user message retire a continued question', async () => {
+    const { orchestrator, handlers } = setup()
+    await expect(ask(handlers, 's1', 'call_1', () => Promise.reject(timeoutError()))).rejects.toThrow()
+    // Continued, not blocking: the turn-boundary handler is allowed to retire it.
+    expect(orchestrator.hasPendingQuestion('s1', 'call_1')).toBe(false)
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(true)
+    let retired: string | undefined
+    orchestrator.setNewUserTurnHandler((sessionId) => { retired = sessionId })
+    const onSession = handlers.get('session/event')
+    onSession?.({ id: 's1' }, {
+      type: 'agent/inbox/spliced',
+      data: { target: 'next-turn', inserted: [{ source: { kind: 'user' } }] },
+    })
+    expect(retired).toBe('s1')
+  })
+
+  it('settles a real answer and a cancelled wait', async () => {
+    const { orchestrator, handlers, settled } = setup()
+    const answer = await ask(handlers, 's1', 'call_1', () => Promise.resolve({ answers: [{ id: 'q1', selected: ['A'] }] }))
+    expect(answer).toMatchObject({ answers: [{ id: 'q1', selected: ['A'] }] })
+    expect(settled).toEqual(['q1：A'])
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(false)
+
+    const aborted = Object.assign(new Error('aborted'), { code: 'ASK_ABORTED' })
+    await expect(ask(handlers, 's1', 'call_2', () => Promise.reject(aborted))).rejects.toThrow()
+    expect(settled).toEqual(['q1：A', '（提问已取消）'])
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_2')).toBe(false)
+  })
+})

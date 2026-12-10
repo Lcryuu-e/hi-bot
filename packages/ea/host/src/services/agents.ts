@@ -73,7 +73,9 @@ export class AgentOrchestrator {
   private readonly leadWakeBuffer = new Map<string, { messages: string[]; sources: Set<string>; timer: ReturnType<typeof setTimeout> }>()
   private readonly lastUserSource = new Map<string, string>()
   private readonly pendingQuestions = new Map<string, string>()
+  private readonly continuedQuestions = new Map<string, string>()
   private onNewUserTurn?: (sessionId: string) => void
+  private onQuestionReplied?: (sessionId: string, callId: string) => void
   private readonly steerBuffers = new Map<string, { messages: Array<{ message: string; actor: 'user' | 'lead' }>; timer: ReturnType<typeof setTimeout> }>()
   private approvalHandler?: (request: unknown) => Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>
   private questionMirror?: (
@@ -117,6 +119,14 @@ export class AgentOrchestrator {
     this.onNewUserTurn = handler
   }
 
+  /**
+   * Observe a reply to a timed-out question that stays answerable in its Session.
+   * @param handler - receives the Session id and the answered call id.
+   */
+  setQuestionRepliedHandler(handler: (sessionId: string, callId: string) => void): void {
+    this.onQuestionReplied = handler
+  }
+
   setQuestionMirror(mirror: (
     sessionId: string,
     questions: unknown,
@@ -153,14 +163,25 @@ export class AgentOrchestrator {
   }
 
   /**
-   * Whether a Session still has a live ask_user_question wait for one call.
+   * Whether a Session still blocks on one ask_user_question call.
    * @param sessionId - owning Session.
    * @param callId - tool call identity.
-   * @returns true when the native card is still waiting.
+   * @returns true while the foreground wait is open.
    */
   hasPendingQuestion(sessionId: string, callId: string): boolean {
-    const pending = this.pendingQuestions.get(callId)
-    return pending !== undefined && pending === sessionId
+    return this.pendingQuestions.get(callId) === sessionId
+  }
+
+  /**
+   * Whether one question can still be answered in its Session: the foreground
+   * wait is open, or it timed out and the question stays answerable as a
+   * continued card until the next user turn.
+   * @param sessionId - owning Session.
+   * @param callId - tool call identity.
+   * @returns true while an answer can still reach the original call.
+   */
+  hasAnswerableQuestion(sessionId: string, callId: string): boolean {
+    return this.pendingQuestions.get(callId) === sessionId || this.continuedQuestions.get(callId) === sessionId
   }
 
   private installQuestionMirror(): void {
@@ -214,8 +235,16 @@ export class AgentOrchestrator {
         clear()
         return answer
       }, (error: unknown) => {
-        record.settle('（提问已取消或超时）')
-        clear()
+        // A timed-out wait leaves the question answerable as a continued card:
+        // move it out of the blocking set instead of closing its record.
+        const code = (error as { code?: string } | undefined)?.code
+        if (code === 'ASK_TIMED_OUT') {
+          this.pendingQuestions.delete(callId)
+          this.continuedQuestions.set(callId, sessionId)
+        } else {
+          record.settle('（提问已取消）')
+          clear()
+        }
         throw error
       })
       return Promise.race([native, remoteAnswer])
@@ -284,6 +313,16 @@ export class AgentOrchestrator {
         })
       }
     }
+    if (event?.type === 'user/message') {
+      const replySource = (event.data as { source?: { kind?: string; callId?: string } } | undefined)?.source
+      if (replySource?.kind === 'user-question-reply' && replySource.callId !== undefined) {
+        // A late reply to a continued question settles it in the Session; the
+        // durable record must close too, or Todo keeps offering it.
+        this.pendingQuestions.delete(replySource.callId)
+        this.continuedQuestions.delete(replySource.callId)
+        try { this.onQuestionReplied?.(session.id, replySource.callId) } catch (error) { this.log('question reply cleanup failed', error) }
+      }
+    }
     if (event?.type === 'user/message' || event?.type === 'agent/inbox/spliced') {
       // A question stays valid through the turn that asked it, including after
       // the Bot already answered. The user's next message starts a new topic —
@@ -302,14 +341,6 @@ export class AgentOrchestrator {
         : (data?.inserted ?? []).some(item => isUserMessage(item.source?.kind))
       if (!startsNewTurn) return
       try { this.onNewUserTurn?.(session.id) } catch (error) { this.log('question turn cleanup failed', error) }
-    }
-    if (event?.type === 'tool/result') {
-      const data = event.data as { toolCallId?: string } | undefined
-      if (data?.toolCallId !== undefined) {
-        // The call settling does not retire the card: the user may still answer
-        // it until they start the next turn.
-        this.pendingQuestions.delete(data.toolCallId)
-      }
     }
     if (event?.type === 'tool/result' && link !== undefined && (link.kind === 'worker' || link.kind === 'delegated')) {
       const data = event.data as { message?: { isError?: boolean }; error?: { code?: string; name?: string } } | undefined

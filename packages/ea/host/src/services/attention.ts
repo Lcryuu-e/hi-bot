@@ -40,17 +40,17 @@ export interface AttentionDelivery {
 export class AttentionService {
   private readonly store: EnterpriseStore
   private readonly deliverAnswer?: (attention: Attention, answer: AttentionAnswer) => Promise<AttentionDelivery>
-  private readonly isQuestionLive?: (sessionId: string, callId: string) => boolean
+  private readonly isQuestionAnswerable?: (sessionId: string, callId: string) => boolean
 
   constructor(options: {
     store: EnterpriseStore
     deliver?: (attention: Attention, answer: AttentionAnswer) => Promise<AttentionDelivery>
-    /** Whether a Session still waits on one question call. */
-    isQuestionLive?: (sessionId: string, callId: string) => boolean
+    /** Whether one question call can still be answered in its Session. */
+    isQuestionAnswerable?: (sessionId: string, callId: string) => boolean
   }) {
     this.store = options.store
     this.deliverAnswer = options.deliver
-    this.isQuestionLive = options.isQuestionLive
+    this.isQuestionAnswerable = options.isQuestionAnswerable
   }
 
   /**
@@ -194,7 +194,7 @@ export class AttentionService {
     const questionTtlMs = 24 * 60 * 60_000
     for (const item of this.store.listAttention({ status: 'open' })) {
       if (item.kind === 'decision' && item.callId !== undefined && item.sessionId !== undefined
-        && this.isQuestionLive !== undefined && !this.isQuestionLive(item.sessionId, item.callId)) {
+        && this.isQuestionAnswerable !== undefined && !this.isQuestionAnswerable(item.sessionId, item.callId)) {
         // Reading the inbox heals itself: a card whose Session no longer waits
         // can never be answered, no matter when it was created.
         this.expire(item.id, '所属会话已不在等待该提问，本条已失效')

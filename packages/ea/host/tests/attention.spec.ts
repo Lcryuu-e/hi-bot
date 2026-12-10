@@ -74,6 +74,17 @@ describe('attention', () => {
     expect(store.getAttention(item.id)?.answer).toBe('所属会话已不在等待该提问，本条已失效')
   })
 
+  it('does not retire another task\'s question when no project scope is given', () => {
+    const { store } = setup()
+    const attention = new AttentionService({ store })
+    // A Worker turn passes no project scope: only its own Session may be retired.
+    const mine = attention.create({ projectId: 'p1', taskId: 't1', kind: 'decision', sessionId: 'worker-a', callId: 'call_a', question: 'A' })
+    const theirs = attention.create({ projectId: 'p1', taskId: 't2', kind: 'decision', sessionId: 'worker-b', callId: 'call_b', question: 'B' })
+    attention.retireForNewTurn({ sessionId: 'worker-a', isLive: () => false })
+    expect(store.getAttention(mine.id)?.status).toBe('cancelled')
+    expect(store.getAttention(theirs.id)?.status).toBe('open')
+  })
+
   it('gives a second personal question its own record', () => {
     const { store } = setup()
     const attention = new AttentionService({ store })

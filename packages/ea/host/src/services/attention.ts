@@ -59,6 +59,12 @@ export class AttentionService {
    * @returns the existing or newly created item.
    */
   create(input: AttentionInput): Attention {
+    // One record per question call: repeated mirror events and re-renders must
+    // not multiply cards for the same ask.
+    if (input.callId !== undefined) {
+      const sameCall = this.store.listAttention().find(item => item.kind === 'decision' && item.callId === input.callId)
+      if (sameCall !== undefined) return sameCall
+    }
     const existing = this.store.listAttention({ status: 'open' }).find(item =>
       item.kind === input.kind
       && (input.projectId === undefined ? item.projectId === undefined : item.projectId === input.projectId)
@@ -142,7 +148,9 @@ export class AttentionService {
     const result = await this.deliverAnswer(current, answer)
     return this.store.updateAttention(id, {
       deliveryStatus: result.delivered ? 'delivered' : 'failed',
-      ...(result.error === undefined ? {} : { deliveryError: result.error }),
+      // A later success must not keep the earlier failure text: it would read
+      // as an error on a record that actually went through.
+      deliveryError: result.delivered ? '' : (result.error ?? ''),
       ...(result.delivered ? { deliveredAt: nowIso() } : {}),
     })
   }

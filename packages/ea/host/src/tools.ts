@@ -206,6 +206,10 @@ export function registerEaTools(deps: ToolDeps): void {
           },
         }, ['id', 'question']),
       },
+      timeout: {
+        type: 'number',
+        description: '可选：等待秒数。超时后问题仍可在会话内补答，工具返回 pending；默认 120，传 -1 表示永不超时。',
+      },
     }, ['questions']), async (args, exec) => {
       if (exec.agent === undefined) throw new EaToolError('E_NO_AGENT', 'ask_user_question requires a live agent.')
       if (exec.callId === undefined) throw new EaToolError('E_NO_CALL', 'ask_user_question requires a tool call id.')
@@ -239,6 +243,17 @@ export function registerEaTools(deps: ToolDeps): void {
       }
       const waterfall = ctx.waterfall
       if (waterfall === undefined) throw new EaToolError('E_NO_QUESTIONS', 'user-questions answerer is unavailable.')
+      const rawTimeout = args.timeout
+      const timeoutSec = typeof rawTimeout === 'number' ? rawTimeout : 120
+      const timed = timeoutSec !== -1
+      const questionService = ctx.get?.('userQuestions') as {
+        askTimed?: (request: unknown, callId: string, timeoutMs: number) => Promise<
+          { answers: Array<{ id: string; selected: string[]; custom?: string }> } | { pending: true; callId: string }
+        >
+      } | undefined
+      if (timed && questionService?.askTimed === undefined) {
+        throw new EaToolError('E_NO_QUESTIONS', '定时提问服务不可用；请等待用户回答或改用手动确认。')
+      }
       const linkedTask = scope.taskId === '' ? undefined : store.getTask(projectId, scope.taskId)
       const durable = deps.attention?.create({
         ...(projectId === '' ? {} : { projectId }),
@@ -256,17 +271,41 @@ export function registerEaTools(deps: ToolDeps): void {
         evidence: ['ask_user_question'],
       })
       let answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> } | undefined
+      let pending = false
       try {
-        answer = await waterfall.call(ctx, scopeTarget(exec.agent, exec.agent), 'user-questions/request', {
-          questions, agent: exec.agent, ...(exec.signal === undefined ? {} : { signal: exec.signal }),
-          wait: { callId: String(exec.callId) },
-        }, () => Promise.reject(new Error('no user-questions answerer accepted the request'))) as { answers: Array<{ id: string; selected: string[]; custom?: string }> }
+        if (timed) {
+          const result = await questionService!.askTimed!(
+            {
+              questions,
+              agent: exec.agent,
+              ...(exec.signal === undefined ? {} : { signal: exec.signal }),
+              wait: { callId: String(exec.callId), timed: true },
+            },
+            String(exec.callId),
+            timeoutSec * 1000,
+          )
+          if ('pending' in result) {
+            pending = true
+          } else {
+            answer = result
+          }
+        } else {
+          answer = await waterfall.call(ctx, scopeTarget(exec.agent, exec.agent), 'user-questions/request', {
+            questions, agent: exec.agent, ...(exec.signal === undefined ? {} : { signal: exec.signal }),
+            wait: { callId: String(exec.callId) },
+          }, () => Promise.reject(new Error('no user-questions answerer accepted the request'))) as { answers: Array<{ id: string; selected: string[]; custom?: string }> }
+        }
       } finally {
         if (durable !== undefined && answer !== undefined) {
           deps.attention?.answer(durable.id, {
             answer: answer.answers.map(item => item.id + '：' + (item.custom ?? item.selected.join('、'))).join('；'),
           })
         }
+      }
+      if (pending) {
+        // The wait expired but the question stays answerable as a continued
+        // card; the durable record must stay open so Todo keeps it.
+        return { pending: true, callId: String(exec.callId), message: '提问已超时，仍可在会话内补答；补答后我会继续。' }
       }
       return answer
     })

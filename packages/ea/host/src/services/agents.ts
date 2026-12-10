@@ -230,6 +230,13 @@ export class AgentOrchestrator {
       if (record === undefined) return next()
       const clear = (): void => { this.pendingQuestions.delete(callId) }
       const native = Promise.resolve(next()).then((answer) => {
+        // A timed wait resolves with pending instead of throwing: the question
+        // is still answerable, so the durable record must stay open.
+        if ((answer as { pending?: boolean } | undefined)?.pending === true) {
+          this.pendingQuestions.delete(callId)
+          this.continuedQuestions.set(callId, sessionId)
+          return answer
+        }
         const answers = (answer as { answers?: Array<{ id: string; selected?: string[]; custom?: string }> })?.answers ?? []
         record.settle(answers.map(item => item.id + '：' + (item.custom ?? (item.selected ?? []).join('、'))).join('；'))
         clear()

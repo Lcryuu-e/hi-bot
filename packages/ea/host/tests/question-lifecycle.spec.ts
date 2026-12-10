@@ -122,6 +122,24 @@ describe('question lifecycle', () => {
     expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(true)
   })
 
+  it('reads the tool envelope so a pending result still clears the wait', async () => {
+    const { orchestrator, handlers } = setup()
+    const onSession = handlers.get('session/event')
+    onSession?.({ id: 's1' }, { type: 'tool/call', data: { name: 'ask_user_question', callId: 'call_env', arguments: '{"questions":[]}' } })
+    expect(orchestrator.hasPendingQuestion('s1', 'call_env')).toBe(true)
+    onSession?.({ id: 's1' }, {
+      type: 'tool/result',
+      data: {
+        message: {
+          toolCallId: 'call_env',
+          content: [{ type: 'text', text: JSON.stringify({ ok: true, data: { pending: true, callId: 'call_env' } }) }],
+        },
+      },
+    })
+    expect(orchestrator.hasPendingQuestion('s1', 'call_env')).toBe(false)
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_env')).toBe(true)
+  })
+
   it('closes the record when the tool result carries a real answer', async () => {
     const { orchestrator, handlers } = setup()
     let resolved: string | undefined

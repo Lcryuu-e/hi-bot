@@ -400,16 +400,19 @@ export class AgentOrchestrator {
     if (event?.type === 'tool/result') {
       const data = event.data as {
         toolCallId?: string
-        message?: { content?: Array<{ type?: string; text?: string }> }
+        message?: { toolCallId?: string; content?: Array<{ type?: string; text?: string }> }
       } | undefined
-      const callId = data?.toolCallId
+      const callId = data?.toolCallId ?? data?.message?.toolCallId
       if (callId !== undefined && (this.pendingQuestions.has(callId) || this.continuedQuestions.has(callId))) {
         // The tool result is the authoritative outcome, so the two sets move
         // together here rather than depending on which mirror path ran first.
         const raw = data?.message?.content?.find(item => item.type === 'text')?.text
         let parsed: unknown
         try { parsed = raw === undefined ? undefined : JSON.parse(raw) } catch { parsed = undefined }
-        this.settleQuestionResult(session.id, callId, parsed)
+        // Tool results are wrapped in the tool envelope; the payload EA reads is
+        // its data field.
+        const payload = (parsed as { data?: unknown } | undefined)?.data ?? parsed
+        this.settleQuestionResult(session.id, callId, payload)
       }
     }
     if (event?.type === 'tool/result' && link !== undefined && (link.kind === 'worker' || link.kind === 'delegated')) {

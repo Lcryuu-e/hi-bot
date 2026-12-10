@@ -46,6 +46,13 @@
                   headChars: 4096
                   tailChars: 1024
 
+# Worker presets mount the blocking native ask tool; EA needs the timed form so
+# a question becomes answerable-as-continued instead of blocking a turn forever.
+- id: tool-ask-user
+  config:
+    mode: timed
+    timeout: 120
+
 - insert:
     - id: ea-host
       name: '@ea/host'

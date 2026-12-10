@@ -58,4 +58,19 @@ describe('attention', () => {
     expect(attention.answer(item.id, { answer: 'A' })?.status).toBe('answered')
     expect(attention.answer(item.id, { answer: 'B' })).toBeUndefined()
   })
+
+  it('keeps a live question and retires a dead one when the inbox is read', () => {
+    const { store } = setup()
+    let live = true
+    const attention = new AttentionService({
+      store,
+      isQuestionLive: (sessionId, callId) => live && sessionId === 's1' && callId === 'call_1',
+    })
+    const item = attention.create({ projectId: 'p1', kind: 'decision', sessionId: 's1', callId: 'call_1', question: '选哪个？' })
+    expect(attention.list({ status: 'open' }).map(row => row.id)).toContain(item.id)
+    live = false
+    expect(attention.list({ status: 'open' }).map(row => row.id)).not.toContain(item.id)
+    expect(store.getAttention(item.id)?.status).toBe('cancelled')
+    expect(store.getAttention(item.id)?.answer).toBe('所属会话已不在等待该提问，本条已失效')
+  })
 })

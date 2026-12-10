@@ -9,8 +9,52 @@ import { AlertIcon } from '../icons.ts'
 
 // Stable identity: a fresh Map on every getSnapshot would loop React.
 const EMPTY_SESSION_STATUS = new Map<string, any>()
-const EMPTY_QUESTION_SNAPSHOT = { active: [] as Array<{ callId: string; questions: Array<{ id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }> }> }
-const EMPTY_SESSION_LIST = { byId: {} as Record<string, unknown> }
+
+/** Services a question card needs to route its answer back to the Session. */
+type QuestionJumpContext = {
+  uiWorkspace?: { openSession?: (id: string) => unknown }
+  uiConversation?: { binding?: (id: string) => { activate?: (view: string) => void } }
+  userQuestionPanels?: { reveal?: (sessionId: string, callId: string) => boolean }
+  get?: (name: string) => unknown
+}
+
+/** Pick the Chat tab of the Session on screen when it is not already selected. */
+function selectChatTab(): void {
+  // ui-conversation is intentionally untouched by this fork and exposes no View
+  // selection API, so the Chat tab is chosen through its own tab button. Chat is
+  // the fixed first tab whenever the tab strip renders.
+  const tab = document.querySelector<HTMLElement>('[data-conversation-tabs] [role="tab"]')
+  if (tab === null || tab.getAttribute('aria-selected') === 'true') return
+  tab.click()
+}
+
+/**
+ * Put one question back in front of the user: open its Session, show the Chat
+ * View, and reveal the native panel that owns the answer.
+ * @param ctx - client context carrying the workspace, conversation, and panel services.
+ * @param sessionId - Session that asked the question.
+ * @param callId - `ask_user_question` call id, when the record still carries it.
+ */
+function jumpToQuestion(ctx: QuestionJumpContext | undefined, sessionId: string, callId: string | undefined): void {
+  // Only ctx.get() is safe here: reading a service the plugin does not inject
+  // throws, and userQuestionPanels is not in this plugin's inject list.
+  function service<T>(name: string): T | undefined { return ctx?.get?.(name) as T | undefined }
+  const workspace = service<QuestionJumpContext['uiWorkspace']>('uiWorkspace')
+  const conversation = service<QuestionJumpContext['uiConversation']>('uiConversation')
+  const panels = service<QuestionJumpContext['userQuestionPanels']>('userQuestionPanels')
+  // A record can outlive its Session; the jump then has nowhere to go.
+  try { workspace?.openSession?.(sessionId) } catch (_error: unknown) { return }
+  const step = (): void => {
+    // activate() assembles the View's data; selecting the tab is what the user sees.
+    try { conversation?.binding?.(sessionId)?.activate?.('chat') } catch (_error: unknown) { /* stale binding */ }
+    selectChatTab()
+    if (callId === undefined) return
+    try { panels?.reveal?.(sessionId, callId) } catch (_error: unknown) { /* no panel left to reveal */ }
+  }
+  // The Session view mounts asynchronously; retry instead of one fixed delay so
+  // a slow first paint still lands on the panel.
+  for (const delay of [0, 200, 500, 1000, 1800]) window.setTimeout(step, delay)
+}
 
 const KIND_LABEL: Record<Attention['kind'], string> = {
   decision: '待决策', blocked: '阻塞', acceptance: '待验收', risk: '风险', stalled: '停滞', budget: '预算',
@@ -18,43 +62,14 @@ const KIND_LABEL: Record<Attention['kind'], string> = {
 
 /** Read-only mirror of a question that can only be answered in its own Session. */
 function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
-  const ctxRef = useDsh() as {
-    uiWorkspace?: { openSession?: (id: string) => unknown }
-    uiConversation?: { binding?: (id: string) => { activate?: (view: string) => void } }
-    userQuestionPanels?: { reveal?: (sessionId: string, callId: string) => boolean }
-    get?: (name: string) => unknown
-  } | undefined
+  const ctxRef = useDsh() as QuestionJumpContext | undefined
   const options = item.options ?? []
   // Only the original tool call can settle this question. The card carries
   // context and routes the user to that Session instead of faking a submission.
   const openInSession = (): void => {
     const sessionId = item.sessionId
-    const callId = item.callId
     if (sessionId === undefined) return
-    const uiWorkspace = (ctxRef?.uiWorkspace
-      ?? (ctxRef?.get?.('uiWorkspace') as { openSession?: (id: string) => unknown } | undefined)) as
-      | { openSession?: (id: string) => unknown }
-      | undefined
-    uiWorkspace?.openSession?.(sessionId)
-    // A jump to the Session already on screen changes nothing; force its Chat
-    // view so the composer shows the question again.
-    const conversation = (ctxRef?.uiConversation
-      ?? (ctxRef?.get?.('uiConversation') as { binding?: (id: string) => { activate?: (view: string) => void } } | undefined)) as
-      | { binding?: (id: string) => { activate?: (view: string) => void } }
-      | undefined
-    const panels = (ctxRef?.userQuestionPanels
-      ?? (ctxRef?.get?.('userQuestionPanels') as { reveal?: (sessionId: string, callId: string) => boolean } | undefined)) as
-      | { reveal?: (sessionId: string, callId: string) => boolean }
-      | undefined
-    if (callId === undefined) return
-    // The Session view mounts asynchronously; retry a few times instead of one
-    // fixed delay so a slow first paint still lands on the panel.
-    for (const delay of [200, 500, 1000, 1800]) {
-      window.setTimeout(() => {
-        conversation?.binding?.(sessionId)?.activate?.('chat')
-        panels?.reveal?.(sessionId, callId)
-      }, delay)
-    }
+    jumpToQuestion(ctxRef, sessionId, item.callId)
   }
   return (
     <section className="ea-attention-card ea-pending-question" role="group">
@@ -73,14 +88,16 @@ function DurableQuestionCard({ item }: { item: Attention }): ReactNode {
 
 /** Live question in Todo: read-only, with one jump back to its Session. */
 function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
-  const ctx = useDsh() as {
-    uiWorkspace?: { openSession?: (id: string) => unknown }
-    uiConversation?: { binding?: (id: string) => { activate?: (view: string) => void } }
-    userQuestionPanels?: { reveal?: (sessionId: string, callId: string) => boolean }
-    get?: (name: string) => unknown
-  } | undefined
+  const ctx = useDsh() as (QuestionJumpContext & {
+    uiSession?: {
+      sessionStatus: {
+        subscribe: (listener: () => void) => () => void
+        getSnapshot: () => Map<string, { pendingInteraction?: { kind: string; callId?: string; questions: Question[] } }>
+      }
+    }
+  }) | undefined
   type Question = { id: string; question: string; header?: string; options?: Array<{ label: string; description?: string }> }
-  const uiSession = ((ctx?.get?.('uiSession') ?? (ctx as { uiSession?: unknown } | undefined)?.uiSession) as {
+  const uiSession = (ctx?.get?.('uiSession') as {
     sessionStatus: {
       subscribe: (listener: () => void) => () => void
       getSnapshot: () => Map<string, { pendingInteraction?: { kind: string; callId?: string; questions: Question[] } }>
@@ -103,26 +120,7 @@ function PendingQuestionCard({ sessionId }: { sessionId: string }): ReactNode {
     return undefined
   })()
   if (entry === undefined) return null
-  const open = (): void => {
-    const workspace = (ctx?.uiWorkspace ?? (ctx?.get?.('uiWorkspace') as { openSession?: (id: string) => unknown } | undefined)) as
-      | { openSession?: (id: string) => unknown }
-      | undefined
-    workspace?.openSession?.(entry.sessionId)
-    // A same-Session jump changes nothing by itself; force the Chat view so the
-    // composer carries the question panel again.
-    const conversation = (ctx?.uiConversation
-      ?? (ctx?.get?.('uiConversation') as { binding?: (id: string) => { activate?: (view: string) => void } } | undefined)) as
-      | { binding?: (id: string) => { activate?: (view: string) => void } }
-      | undefined
-    window.setTimeout(() => {
-      conversation?.binding?.(entry.sessionId)?.activate?.('chat')
-      const panels = (ctx?.userQuestionPanels
-        ?? (ctx?.get?.('userQuestionPanels') as { reveal?: (sessionId: string, callId: string) => boolean } | undefined)) as
-        | { reveal?: (sessionId: string, callId: string) => boolean }
-        | undefined
-      if (entry.callId !== undefined) panels?.reveal?.(entry.sessionId, entry.callId)
-    }, 250)
-  }
+  const open = (): void => { jumpToQuestion(ctx, entry.sessionId, entry.callId) }
   return (
     <section className="ea-attention-card ea-pending-question" role="group">
       <div className="ea-attention-card-head"><Badge tone="warn">待回答</Badge><span className="ea-attention-time">本轮有效</span></div>

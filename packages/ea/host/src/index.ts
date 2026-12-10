@@ -438,12 +438,8 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
   })
   orchestrator.setQuestionResolvedHandler((sessionId, callId, answer) => {
     // The answer already settled the live call in its Session; close the durable
-    // record so Todo stops offering a question that has been answered.
-    for (const record of store.listAttention({ status: 'open' })) {
-      if (record.kind !== 'decision' || record.callId !== callId) continue
-      if (record.sessionId !== sessionId) continue
-      attention.answer(record.id, { answer })
-    }
+    // record without re-delivering it as a message.
+    attention.resolveQuestion(sessionId, callId, answer)
   })
   orchestrator.setQuestionMirror((sessionId, rawQuestions, callId, _onAnswer) => {
     // One live question per turn: a new card supersedes the previous one, and a

@@ -224,6 +224,25 @@ export class AttentionService {
    * @param reason - why the record no longer applies.
    * @returns how many records were retired.
    */
+  /**
+   * Close a question whose answer already reached its Session.
+   * @param sessionId - Session that asked.
+   * @param callId - tool call identity.
+   * @param answer - formatted answer text.
+   * @returns the resolved item, if one was still open.
+   */
+  resolveQuestion(sessionId: string, callId: string, answer: string): Attention | undefined {
+    const record = this.store.listAttention({ status: 'open' })
+      .find(item => item.kind === 'decision' && item.callId === callId && item.sessionId === sessionId)
+    if (record === undefined) return undefined
+    return this.store.updateAttention(record.id, {
+      status: 'answered',
+      answer,
+      answeredBy: 'user',
+      answeredAt: nowIso(),
+    })
+  }
+
   expireSessionQuestions(sessionId: string, reason: string): number {
     let count = 0
     for (const item of this.store.listAttention({ status: 'open' })) {

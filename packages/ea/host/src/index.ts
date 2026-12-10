@@ -149,7 +149,10 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
           && orchestrator.answerPendingQuestion(item.sessionId, item.callId, answers)) {
           return { delivered: true }
         }
-        if (orchestrator.hasAnswerableQuestion(item.sessionId, item.callId)) {
+        // Only a question whose foreground wait is still open would deadlock on
+        // a posted message. A timed-out (continued) question is answered in its
+        // Session like any other message, so fall through and deliver it.
+        if (orchestrator.hasPendingQuestion(item.sessionId, item.callId)) {
           return {
             delivered: false,
             error: '该问题仍在等待原生提问卡；投递新消息会与会话互相等待，请在会话内的提问卡中提交。',

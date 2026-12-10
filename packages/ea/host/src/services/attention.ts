@@ -227,6 +227,12 @@ export class AttentionService {
     // Session that is never used again.
     const questionTtlMs = 24 * 60 * 60_000
     for (const item of this.store.listAttention({ status: 'open' })) {
+      if (item.kind === 'decision' && (item.callId === undefined || item.sessionId === undefined)) {
+        // Without a call and Session an answer has nowhere to go: such a card
+        // can never be submitted, so it must not stay open.
+        this.expire(item.id, '提问缺少会话定位信息，无法回答，本条已失效')
+        continue
+      }
       if (item.kind === 'decision' && item.callId !== undefined && item.sessionId !== undefined
         && this.isQuestionAnswerable !== undefined && !this.isQuestionAnswerable(item.sessionId, item.callId)) {
         // Reading the inbox heals itself: a card whose Session no longer waits

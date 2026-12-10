@@ -240,9 +240,11 @@ export class AttentionService {
     if (current.status === 'cancelled') return current
     return this.store.updateAttention(id, {
       status: 'cancelled',
-      answer: reason,
-      answeredBy: 'system',
-      answeredAt: nowIso(),
+      // A real answer outranks the retirement note; only an unanswered record
+      // takes the reason as its visible text.
+      ...((current.answer ?? '').trim() === '' ? { answer: reason } : {}),
+      answeredBy: current.answeredBy ?? 'system',
+      answeredAt: current.answeredAt ?? nowIso(),
     })
   }
 

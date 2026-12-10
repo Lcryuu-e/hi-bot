@@ -76,6 +76,7 @@ export class AgentOrchestrator {
   private readonly continuedQuestions = new Map<string, string>()
   private onNewUserTurn?: (sessionId: string) => void
   private onQuestionReplied?: (sessionId: string, callId: string) => void
+  private onQuestionResolved?: (sessionId: string, callId: string, answer: string) => void
   private readonly steerBuffers = new Map<string, { messages: Array<{ message: string; actor: 'user' | 'lead' }>; timer: ReturnType<typeof setTimeout> }>()
   private approvalHandler?: (request: unknown) => Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>
   private questionMirror?: (
@@ -127,6 +128,14 @@ export class AgentOrchestrator {
     this.onQuestionReplied = handler
   }
 
+  /**
+   * Observe a question call settling with a real answer from its tool result.
+   * @param handler - receives the Session, call, and formatted answer.
+   */
+  setQuestionResolvedHandler(handler: (sessionId: string, callId: string, answer: string) => void): void {
+    this.onQuestionResolved = handler
+  }
+
   setQuestionMirror(mirror: (
     sessionId: string,
     questions: unknown,
@@ -169,7 +178,46 @@ export class AgentOrchestrator {
    * @returns true while the foreground wait is open.
    */
   hasPendingQuestion(sessionId: string, callId: string): boolean {
+    // The two states are exclusive: once a wait times out the question is a
+    // continued card, and posting a message no longer deadlocks it.
+    if (this.continuedQuestions.get(callId) === sessionId) return false
     return this.pendingQuestions.get(callId) === sessionId
+  }
+
+  /**
+   * Move one question call from the blocking set to the continued set.
+   * @param sessionId - owning Session.
+   * @param callId - tool call identity.
+   */
+  private markQuestionContinued(sessionId: string, callId: string): void {
+    this.pendingQuestions.delete(callId)
+    this.continuedQuestions.set(callId, sessionId)
+  }
+
+  /**
+   * Record the durable outcome of one question call from its tool result.
+   * @param sessionId - owning Session.
+   * @param callId - tool call identity.
+   * @param result - model-facing tool result payload.
+   */
+  private settleQuestionResult(sessionId: string, callId: string, result: unknown): void {
+    const value = result as { pending?: boolean; answers?: Array<{ id: string; selected?: string[]; custom?: string }> } | undefined
+    if (value === undefined) return
+    if (value.pending === true) {
+      // The foreground wait expired; the question stays answerable in its
+      // Session until the next user turn.
+      this.markQuestionContinued(sessionId, callId)
+      return
+    }
+    const answers = value.answers
+    if (!Array.isArray(answers) || answers.length === 0) return
+    this.pendingQuestions.delete(callId)
+    this.continuedQuestions.delete(callId)
+    try {
+      this.onQuestionResolved?.(sessionId, callId, answers.map(item => item.id + '：' + (item.custom ?? (item.selected ?? []).join('、'))).join('；'))
+    } catch (error) {
+      this.log('question result settle failed', error)
+    }
   }
 
   /**
@@ -349,6 +397,21 @@ export class AgentOrchestrator {
       if (!startsNewTurn) return
       try { this.onNewUserTurn?.(session.id) } catch (error) { this.log('question turn cleanup failed', error) }
     }
+    if (event?.type === 'tool/result') {
+      const data = event.data as {
+        toolCallId?: string
+        message?: { content?: Array<{ type?: string; text?: string }> }
+      } | undefined
+      const callId = data?.toolCallId
+      if (callId !== undefined && (this.pendingQuestions.has(callId) || this.continuedQuestions.has(callId))) {
+        // The tool result is the authoritative outcome, so the two sets move
+        // together here rather than depending on which mirror path ran first.
+        const raw = data?.message?.content?.find(item => item.type === 'text')?.text
+        let parsed: unknown
+        try { parsed = raw === undefined ? undefined : JSON.parse(raw) } catch { parsed = undefined }
+        this.settleQuestionResult(session.id, callId, parsed)
+      }
+    }
     if (event?.type === 'tool/result' && link !== undefined && (link.kind === 'worker' || link.kind === 'delegated')) {
       const data = event.data as { message?: { isError?: boolean }; error?: { code?: string; name?: string } } | undefined
       if (data?.message?.isError !== true) {
@@ -382,7 +445,11 @@ export class AgentOrchestrator {
       if (data?.name === 'ask_user_question' && data.callId !== undefined && this.questionMirror !== undefined) {
         let questions: unknown = []
         try { questions = (JSON.parse(data.arguments ?? '{}') as { questions?: unknown }).questions ?? [] } catch { questions = [] }
-        this.pendingQuestions.set(data.callId, session.id)
+        // A repeated tool/call must not resurrect a question that already timed
+        // out: the continued state owns the call until its turn ends.
+        if (this.continuedQuestions.get(data.callId) !== session.id) {
+          this.pendingQuestions.set(data.callId, session.id)
+        }
         try { this.questionMirror(session.id, questions, data.callId, () => {}) } catch (error) { this.log('question mirror failed', error) }
       }
     }

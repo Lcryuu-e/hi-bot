@@ -149,9 +149,8 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
           && orchestrator.answerPendingQuestion(item.sessionId, item.callId, answers)) {
           return { delivered: true }
         }
-        // Only a question whose foreground wait is still open would deadlock on
-        // a posted message. A timed-out (continued) question is answered in its
-        // Session like any other message, so fall through and deliver it.
+        // A deadlock needs an actually blocked turn. A question that timed out is
+        // a continued card: its answer travels as an ordinary Session message.
         if (orchestrator.hasPendingQuestion(item.sessionId, item.callId)) {
           return {
             delivered: false,
@@ -436,6 +435,15 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     const record = store.listAttention({ status: 'open' }).find(item =>
       item.kind === 'decision' && item.sessionId === sessionId && item.callId === callId)
     if (record !== undefined) attention.answer(record.id, { answer: '已在会话内的提问卡回答' })
+  })
+  orchestrator.setQuestionResolvedHandler((sessionId, callId, answer) => {
+    // The answer already settled the live call in its Session; close the durable
+    // record so Todo stops offering a question that has been answered.
+    for (const record of store.listAttention({ status: 'open' })) {
+      if (record.kind !== 'decision' || record.callId !== callId) continue
+      if (record.sessionId !== sessionId) continue
+      attention.answer(record.id, { answer })
+    }
   })
   orchestrator.setQuestionMirror((sessionId, rawQuestions, callId, _onAnswer) => {
     // One live question per turn: a new card supersedes the previous one, and a

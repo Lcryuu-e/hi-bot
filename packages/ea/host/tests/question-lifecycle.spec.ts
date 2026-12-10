@@ -105,6 +105,41 @@ describe('question lifecycle', () => {
     expect(retired).toBe('s1')
   })
 
+  it('clears the blocking state when the tool result reports pending', async () => {
+    const { orchestrator, handlers } = setup()
+    await expect(ask(handlers, 's1', 'call_1', () => Promise.reject(timeoutError()))).rejects.toThrow()
+    // Simulate the tool/call hook having re-registered the call while the
+    // pending result lands: the continued state must win.
+    const onSession = handlers.get('session/event')
+    onSession?.({ id: 's1' }, {
+      type: 'tool/result',
+      data: {
+        toolCallId: 'call_1',
+        message: { content: [{ type: 'text', text: JSON.stringify({ pending: true, callId: 'call_1' }) }] },
+      },
+    })
+    expect(orchestrator.hasPendingQuestion('s1', 'call_1')).toBe(false)
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(true)
+  })
+
+  it('closes the record when the tool result carries a real answer', async () => {
+    const { orchestrator, handlers } = setup()
+    let resolved: string | undefined
+    orchestrator.setQuestionResolvedHandler((sessionId, callId, answer) => { resolved = sessionId + ':' + callId + ':' + answer })
+    const onSession = handlers.get('session/event')
+    // The call is tracked from its tool/call event, as it is in a real turn.
+    onSession?.({ id: 's1' }, { type: 'tool/call', data: { name: 'ask_user_question', callId: 'call_1', arguments: '{"questions":[]}' } })
+    onSession?.({ id: 's1' }, {
+      type: 'tool/result',
+      data: {
+        toolCallId: 'call_1',
+        message: { content: [{ type: 'text', text: JSON.stringify({ answers: [{ id: 'q1', selected: ['G'] }] }) }] },
+      },
+    })
+    expect(resolved).toBe('s1:call_1:q1：G')
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(false)
+  })
+
   it('settles a real answer and a cancelled wait', async () => {
     const { orchestrator, handlers, settled } = setup()
     const answer = await ask(handlers, 's1', 'call_1', () => Promise.resolve({ answers: [{ id: 'q1', selected: ['A'] }] }))

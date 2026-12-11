@@ -118,6 +118,20 @@ describe('attention', () => {
     expect(store.getAttention(stale.id)?.status).toBe('cancelled')
   })
 
+  it('retires an escalation card once its approval is decided', () => {
+    const { store } = setup()
+    const attention = new AttentionService({ store })
+    const card = attention.create({ projectId: 'p1', kind: 'blocked', question: '审批超过 10 分钟未处理：tool:bash', evidence: ['appr_1'] })
+    const other = attention.create({ projectId: 'p2', kind: 'blocked', question: '另一件事', evidence: ['appr_2'] })
+    for (const item of store.listAttention({ status: 'open' })) {
+      if (!Array.isArray(item.evidence) || !item.evidence.includes('appr_1')) continue
+      attention.expire(item.id, '审批已处理（rejected），本条已失效')
+    }
+    expect(store.getAttention(card.id)?.status).toBe('cancelled')
+    expect(store.getAttention(card.id)?.answer).toContain('rejected')
+    expect(store.getAttention(other.id)?.status).toBe('open')
+  })
+
   it('expires a question after the 24 hour fallback', () => {
     const { store } = setup()
     const attention = new AttentionService({ store, isQuestionAnswerable: () => true })

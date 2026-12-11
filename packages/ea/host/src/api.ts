@@ -1006,7 +1006,12 @@ async function route(
         return
       }
       if (segments.length === 5 && segments[3] === 'plan' && segments[4] === 'approve' && method === 'POST') {
-        sendJson(res, 200, approveProjectPlan(deps.store, project.id))
+        try {
+          sendJson(res, 200, approveProjectPlan(deps.store, project.id))
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          throw new HttpError(409, 'E_STATE', message)
+        }
         return
       }
       if (segments.length === 7 && segments[3] === 'plan' && segments[4] === 'stages' && segments[5] && segments[6] === 'accept' && method === 'POST') {
@@ -1264,6 +1269,11 @@ async function route(
     }
     if (segments.length === 4 && segments[3] === 'decide' && method === 'POST') {
       const input = parse(ApprovalDecisionSchema, await readBody(req)) as never
+      const current = deps.approvals.get(segments[2]!)
+      if (current === undefined) throw new HttpError(404, 'APPROVAL_NOT_FOUND', 'Unknown approval')
+      if (current.status !== 'pending') {
+        throw new HttpError(409, 'E_STATE', '审批已处理（' + current.status + '），不能重复决定。')
+      }
       sendJson(res, 200, await deps.approvals.decide(segments[2]!, input))
       return
     }

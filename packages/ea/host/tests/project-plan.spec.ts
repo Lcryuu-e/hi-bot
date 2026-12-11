@@ -178,6 +178,13 @@ describe('project execution plan', () => {
     expect(() => acceptProjectStage(store, project.id, 'ps_final_early', 'user')).not.toThrow()
   })
 
+  it('refuses to re-approve the plan of a delivered project', () => {
+    const { store, project } = setup()
+    approveProjectPlan(store, project.id)
+    store.updateProject(project.id, { status: 'completed' })
+    expect(() => approveProjectPlan(store, project.id)).toThrow('项目已完成')
+  })
+
   it('requires stage acceptance before the next stage', () => {
     const { store, project, plan, first, second } = setup()
     approveProjectPlan(store, project.id)

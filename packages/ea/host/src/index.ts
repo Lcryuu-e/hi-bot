@@ -326,6 +326,12 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
       })
     },
     onDecided: async (approval) => {
+      // The escalation card exists only while the decision is pending; once the
+      // approval is decided it would keep asking for something already settled.
+      for (const item of store.listAttention({ status: 'open' })) {
+        if (!Array.isArray(item.evidence) || !item.evidence.includes(approval.id)) continue
+        attention.expire(item.id, '审批已处理（' + approval.status + '），本条已失效')
+      }
       const waiter = approvalWaiters.get(approval.id)
       if (waiter !== undefined) {
         approvalWaiters.delete(approval.id)

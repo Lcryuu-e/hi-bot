@@ -72,6 +72,7 @@ export class AgentOrchestrator {
   private readonly taskGenerations = new Map<string, number>()
   private readonly leadWakeBuffer = new Map<string, { messages: string[]; sources: Set<string>; timer: ReturnType<typeof setTimeout> }>()
   private readonly lastUserSource = new Map<string, string>()
+  private readonly lastUserMessage = new Map<string, { text: string; at: number }>()
   private readonly pendingQuestions = new Map<string, string>()
   private readonly continuedQuestions = new Map<string, string>()
   private onNewUserTurn?: (sessionId: string) => void
@@ -169,6 +170,35 @@ export class AgentOrchestrator {
       this.log('question answer failed', callId, error)
       return false
     }
+  }
+
+  /**
+   * Whether a question was settled by the user starting a new turn instead of
+   * answering it. The native card forwards an unrelated message as a custom
+   * answer, which must not become the recorded decision.
+   * @param sessionId - Session that asked.
+   * @param answer - answer batch the native card produced.
+   * @returns true when the answer only echoes a newer user message.
+   */
+  isSupersededAnswer(
+    sessionId: string,
+    answer: { answers: Array<{ id: string; selected: string[]; custom?: string }> },
+  ): boolean {
+    const last = this.lastUserMessage.get(sessionId)
+    if (last === undefined) return false
+    const customs = answer.answers
+      .map(item => (item.custom ?? '').trim())
+      .filter(text => text !== '')
+    if (customs.length === 0) return false
+    // Any option selection is a deliberate answer, never a drive-by message.
+    if (answer.answers.some(item => item.selected.length > 0)) return false
+    const normalize = (value: string): string => value.replace(/\s+/gu, ' ').trim()
+    const message = normalize(last.text)
+    if (message === '') return false
+    return customs.every(text => {
+      const normalized = normalize(text)
+      return normalized === message || normalized.includes(message) || message.includes(normalized)
+    })
   }
 
   /**
@@ -464,8 +494,14 @@ export class AgentOrchestrator {
       }
       const text = textOf(data.content).trim()
       if (text !== '') {
+        const kind = data.source?.kind ?? 'user'
+        // Remember the user's own words so a question settled by a new turn can
+        // be told apart from a real answer.
+        if (kind !== 'time-context' && kind !== 'runtime-context' && kind !== 'user-question-reply') {
+          this.lastUserMessage.set(session.id, { text, at: Date.now() })
+        }
         try {
-          this.onUserMessage?.({ sessionId: session.id, text, sourceKind: data.source?.kind ?? 'user' })
+          this.onUserMessage?.({ sessionId: session.id, text, sourceKind: kind })
         } catch (error) {
           this.log('topic observation failed', error)
         }

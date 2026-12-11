@@ -158,6 +158,18 @@ describe('question lifecycle', () => {
     expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(false)
   })
 
+  it('treats a drive-by message as a superseded question, not an answer', () => {
+    const { orchestrator, handlers } = setup()
+    const onSession = handlers.get('session/event')
+    onSession?.({ id: 's1' }, { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '现在时间' }], source: { kind: 'user' } } })
+    // The native card forwards that message as a free-text answer.
+    expect(orchestrator.isSupersededAnswer('s1', { answers: [{ id: 'q1', selected: [], custom: '现在时间' }] })).toBe(true)
+    // A real option choice is never superseded.
+    expect(orchestrator.isSupersededAnswer('s1', { answers: [{ id: 'q1', selected: ['A'] }] })).toBe(false)
+    // Unrelated text is a genuine custom answer.
+    expect(orchestrator.isSupersededAnswer('s1', { answers: [{ id: 'q1', selected: [], custom: '用一个完全不同的回答' }] })).toBe(false)
+  })
+
   it('settles a real answer and a cancelled wait', async () => {
     const { orchestrator, handlers, settled } = setup()
     const answer = await ask(handlers, 's1', 'call_1', () => Promise.resolve({ answers: [{ id: 'q1', selected: ['A'] }] }))

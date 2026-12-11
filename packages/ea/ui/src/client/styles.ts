@@ -52,6 +52,10 @@ body[data-ea-mode="projects"] button[aria-label*="新建会话"] { display: none
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* The Session composer is a sticky seat above the content column; without
+     this reserve the last card's controls sit underneath it and cannot be
+     clicked even though they are visible after scrolling. */
+  padding-bottom: calc(48px + var(--dsh-composer-height, 128px));
 }
 .ea-page *, .ea-overlay *, .ea-toasts *, .ea-settings-page *, .ea-flow-overlay * { box-sizing: border-box; }
 .ea-page h1, .ea-page h2, .ea-page h3, .ea-page p, .ea-page ul, .ea-page ol { margin: 0; }

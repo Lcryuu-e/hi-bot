@@ -188,6 +188,9 @@ export function buildFlowPlan(store: EnterpriseStore, project: Project, flow: Bu
 export function approveProjectPlan(store: EnterpriseStore, projectId: string): ProjectExecutionPlan {
   const plan = store.getProjectPlan(projectId)
   if (plan === undefined) throw new Error('项目还没有执行计划。')
+  // A delivered project has nothing left to approve; reopening it is an
+  // explicit product action, not a side effect of confirming a plan.
+  if (store.getProject(projectId)?.status === 'completed') throw new Error('项目已完成，计划不能再次确认；如需继续请先重新开启项目。')
   if (plan.status === 'approved') return refreshProjectPlan(store, projectId) ?? plan
   const at = nowIso()
   const approved = store.setProjectPlan({

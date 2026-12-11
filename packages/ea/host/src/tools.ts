@@ -302,9 +302,19 @@ export function registerEaTools(deps: ToolDeps): void {
         }
       } finally {
         if (durable !== undefined && answer !== undefined) {
-          deps.attention?.answer(durable.id, {
-            answer: answer.answers.map(item => item.id + '：' + (item.custom ?? item.selected.join('、'))).join('；'),
-          })
+          // A user who starts a new turn instead of answering arrives here as a
+          // free-text "custom" answer. Recording that would settle the question
+          // with the new instruction, so such a card is retired instead.
+          const record = store.getAttention(durable.id)
+          const superseded = record !== undefined
+            && deps.orchestrator.isSupersededAnswer(record.sessionId ?? scope.sessionId, answer)
+          if (superseded) {
+            deps.attention?.expire(durable.id, '用户未回答该提问即开启新一轮对话，本条已失效')
+          } else {
+            deps.attention?.answer(durable.id, {
+              answer: answer.answers.map(item => item.id + '：' + (item.custom ?? item.selected.join('、'))).join('；'),
+            })
+          }
         }
       }
       if (pending) {

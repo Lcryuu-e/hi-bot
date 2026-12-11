@@ -307,6 +307,12 @@ export class TaskService {
     if (planBlocker !== undefined) throw new Error(planBlocker)
     if (original.kind === 'gate') throw new Error('Gate 由主 Bot 验收，不能派给工作 Bot')
     if (original.status === 'done' || original.status === 'cancelled') throw new Error(`Cannot assign a ${original.status} task`)
+    // Re-dispatching a task that is already in flight starts a second worker run
+    // on the same task; a late duplicate completion then reopens accepted work.
+    if (original.assigneeBotId === botId
+      && (original.status === 'planning' || original.status === 'running' || original.status === 'waiting_input')) {
+      return original
+    }
     const maxActive = this.maxActiveTasks?.()
     if (maxActive !== undefined) {
       const active = this.list(project).filter(item => item.status === 'planning' || item.status === 'running' || item.status === 'waiting_input').length
@@ -933,6 +939,10 @@ export class TaskService {
   ): Promise<Task> {
     const task = this.require(project, taskId)
     if (task.kind === 'gate') throw new Error('Gate 只能由主 Bot 通过 task_review 验收')
+    // A late duplicate delivery must not reopen an accepted task: doing so drops
+    // it out of done, and stage acceptance then sees an unfinished task.
+    if (task.status === 'done') throw new Error('任务已通过验收，不能再次提交完成。')
+    if (task.status === 'cancelled') throw new Error('任务已取消，不能提交完成。')
     if (this.store.getProjectPlan(project.id) !== undefined && this.store.getTaskPlan(taskId)?.status !== 'approved') {
       throw new Error('任务计划尚未获主 Bot 批准，不能提交完成。')
     }

@@ -29,6 +29,28 @@ function setup() {
 }
 
 describe('task plans', () => {
+  it('refuses a duplicate completion after the task was accepted', async () => {
+    const { store, project, task, tasks } = setup()
+    store.setProjectPlan(ProjectExecutionPlanSchema.parse({
+      id: 'plan', projectId: project.id, status: 'approved',
+      baseline: { goal: '验证' }, stages: [{ id: 'stage', title: 'PRD', order: 0, taskIds: [task.id] }],
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    }))
+    await tasks.submitTaskPlan(project, task, { understanding: '写 PRD', inputs: [], outputs: ['PRD'], steps: ['写'], assumptions: [], risks: [], outOfScope: [], acceptanceMapping: ['覆盖'], driftFlags: [], questions: [] }, 'bot_worker')
+    await tasks.reviewTaskPlan(project, tasks.get(project, task.id)!, { decision: 'approved', feedback: '按此执行' }, 'bot_lead')
+    mkdirSync(project.workspacePath, { recursive: true })
+    const file = join(project.workspacePath, 'prd.md')
+    writeFileSync(file, '# PRD\n')
+    await tasks.complete(project, task.id, { summary: 'done', output: '', evidence: [], artifacts: [file], status: 'completed' }, 'bot_worker')
+    const reviewing = tasks.get(project, task.id)!
+    expect(reviewing.status).toBe('review')
+    await tasks.review(project, task.id, { decision: 'accepted', summary: 'ok', reviewer: 'lead' })
+    expect(tasks.get(project, task.id)?.status).toBe('done')
+    // A duplicate worker completion would otherwise drop the task back to review.
+    await expect(tasks.complete(project, task.id, { summary: 'again', output: '', evidence: [], artifacts: [file], status: 'completed' }, 'bot_worker')).rejects.toThrow('不能再次提交完成')
+    expect(tasks.get(project, task.id)?.status).toBe('done')
+  })
+
   it('submits a plan and releases execution only after approval', async () => {
     const { project, task, tasks, store } = setup()
     const plan = await tasks.submitTaskPlan(project, task, { understanding: '写一份 PRD', inputs: [], outputs: ['PRD'], steps: ['澄清', '撰写'], assumptions: [], risks: [], outOfScope: [], acceptanceMapping: ['覆盖目标'], driftFlags: [], questions: [] }, 'bot_worker')

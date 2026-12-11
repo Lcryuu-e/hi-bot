@@ -42,16 +42,16 @@ body[data-ea-mode="projects"] button[aria-label*="新建会话"] { display: none
   font-size: 13px;
   line-height: 1.55;
   position: relative;
+  /* The conversation skeleton paints full-height column resize strips at
+     z-index 0 across the content column. A product page is not a resize
+     target, so it must own a higher layer; otherwise those strips swallow
+     clicks on its own controls and the buttons look dead. */
+  z-index: 1;
 }
 .ea-page-scroll {
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* The conversation skeleton paints its resize strips at z-index 0 across the
-     content column. A product page is not a resize target, so it must own a
-     higher layer or those strips swallow clicks on its own controls. */
-  position: relative;
-  z-index: 1;
 }
 .ea-page *, .ea-overlay *, .ea-toasts *, .ea-settings-page *, .ea-flow-overlay * { box-sizing: border-box; }
 .ea-page h1, .ea-page h2, .ea-page h3, .ea-page p, .ea-page ul, .ea-page ol { margin: 0; }

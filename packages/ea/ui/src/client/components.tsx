@@ -6,6 +6,7 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { errorText } from './api.ts'
 import { formatDateTime, relativeTime, useHostHealth } from './data.ts'
 import {
@@ -571,7 +572,10 @@ export function Drawer({
   }, [open, onClose])
 
   if (!open) return null
-  return (
+  // The Session header clips its title cluster (overflow: clip + mask), and a
+  // fixed overlay cannot escape that box. Rendering at the document root keeps
+  // the drawer visible from every host seat.
+  const content = (
     <div className="ea-overlay" onMouseDown={onClose}>
       <aside className="ea-drawer" style={{ width }} onMouseDown={event => event.stopPropagation()} aria-label={typeof title === 'string' ? title : '详情'}>
         <header className="ea-drawer-head">
@@ -588,6 +592,7 @@ export function Drawer({
       </aside>
     </div>
   )
+  return typeof document === 'undefined' ? content : createPortal(content, document.body)
 }
 
 export function Modal({

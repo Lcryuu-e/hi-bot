@@ -123,7 +123,11 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
 
   const attention = new AttentionService({
     store,
-    isQuestionAnswerable: (sessionId, callId) => orchestrator.hasAnswerableQuestion(sessionId, callId),
+    // A Host restart drops the in-memory wait, but the Session (and the user's
+    // decision) is still there: keep the card so the answer can be delivered
+    // once the Session is resumed. Only a Session whose link is gone expires.
+    isQuestionAnswerable: (sessionId, callId) =>
+      orchestrator.hasAnswerableQuestion(sessionId, callId) || store.getSessionLink(sessionId) !== undefined,
     deliver: async (item: Attention, answer: AttentionAnswer) => {
       // A live ask_user_question must be resolved through its own call. Posting a
       // new message would queue behind the blocked turn and deadlock both sides.

@@ -61,15 +61,24 @@ const KIND_LABEL: Record<Attention['kind'], string> = {
 }
 
 /** Read-only mirror of a question that can only be answered in its own Session. */
-function DurableQuestionCard({ item, onRetry, retrying }: {
+function DurableQuestionCard({ item, onRetry, retrying, onAnswer, submitting }: {
   item: Attention
   /** Retry a recorded answer whose delivery failed. */
   onRetry: (item: Attention) => void
   retrying: boolean
+  /** Submit an answer for a question whose Session is no longer blocked. */
+  onAnswer: (item: Attention, text: string) => void
+  submitting: boolean
 }): ReactNode {
   const ctxRef = useDsh() as QuestionJumpContext | undefined
   const options = item.options ?? []
   const failed = item.status === 'answered' && item.deliveryStatus === 'failed'
+  const [selected, setSelected] = useState<string[]>([])
+  const [custom, setCustom] = useState('')
+  const toggle = (label: string): void => {
+    setSelected(current => current.includes(label) ? current.filter(value => value !== label) : [...current, label])
+  }
+  const ready = selected.length > 0 || custom.trim() !== ''
   // Only the original tool call can settle this question. The card carries
   // context and routes the user to that Session instead of faking a submission.
   const openInSession = (): void => {
@@ -92,14 +101,41 @@ function DurableQuestionCard({ item, onRetry, retrying }: {
             <button type="button" className="ea-btn ea-btn-primary" disabled={retrying} onClick={() => onRetry(item)}>{retrying ? '重试中…' : '重试投递'}</button>
           </div>
         </>
-      ) : (
+      ) : item.blocking === true ? (
         <>
           {options.length > 0 ? (
             <div className="ea-attention-context">{options.map(option => option.label).join(' / ')}</div>
           ) : null}
-          <p className="ea-attention-context">该问题在你开启下一轮对话前一直有效。请打开该会话，在原生提问卡里回答；即使 Bot 已先给出回答，你补答后它仍会按这条信息再回复一轮。</p>
+          <p className="ea-attention-context">该问题正在会话里等待，只能在那个会话的提问卡上回答；在这里提交会与会话互相等待。</p>
           <div className="ea-control-actions">
             <button type="button" className="ea-btn ea-btn-primary" disabled={item.sessionId === undefined} onClick={openInSession}>去会话中回答</button>
+          </div>
+        </>
+      ) : (
+        <>
+          {options.length > 0 ? (
+            <div className="ea-project-question-options">
+              {options.map(option => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={selected.includes(option.label) ? 'ea-btn ea-btn-primary' : 'ea-btn'}
+                  onClick={() => toggle(option.label)}
+                >{option.label}</button>
+              ))}
+            </div>
+          ) : null}
+          <Field label="补充回答">
+            <TextArea value={custom} onChange={setCustom} rows={2} placeholder="也可以直接输入回答" />
+          </Field>
+          <p className="ea-attention-context">该问题在你开启下一轮对话前一直有效；提交后会作为一条答复送回会话。</p>
+          <div className="ea-control-actions">
+            <button
+              type="button"
+              className="ea-btn ea-btn-primary"
+              disabled={submitting || !ready}
+              onClick={() => onAnswer(item, [...selected, custom.trim()].filter(Boolean).join('；'))}
+            >{submitting ? '提交中…' : '提交回答'}</button>
           </div>
         </>
       )}
@@ -145,13 +181,9 @@ function PendingQuestionCard({ sessionId, records }: {
     return undefined
   })()
   if (entry === undefined) return null
-  // A Session projection can still list a question whose durable mirror was
-  // already retired (aborted turn, answered card). Do not offer a jump that can
-  // only open a Session with no answer panel left.
-  if (entry.callId !== undefined) {
-    const record = records.get(`${entry.sessionId}:${entry.callId}`)
-    if (record !== undefined && record.status !== 'open') return null
-  }
+  // The durable mirror is the card for this question: with a record present the
+  // live projection would render a second identical card in Todo.
+  if (entry.callId !== undefined && records.has(`${entry.sessionId}:${entry.callId}`)) return null
   const open = (): void => { jumpToQuestion(ctx, entry.sessionId, entry.callId) }
   return (
     <section className="ea-attention-card ea-pending-question" role="group">
@@ -186,6 +218,18 @@ export function AttentionInboxPanel({ sessionId }: { sessionId?: string } = {}):
     }
     return index
   }, [attention.data])
+
+  const answerQuestion = (item: Attention, text: string): void => {
+    if (text.trim() === '') return
+    void run(`attention-${item.id}`, () => attentionApi.answer(item.id, { answer: text }), {
+      onSuccess: (updated) => {
+        attention.refresh()
+        if (updated.deliveryStatus === 'failed') toast.push('err', updated.deliveryError ?? '已记录，但会话未收到')
+        else toast.push('ok', '已回答；Bot 会按这条信息继续')
+      },
+      onError: message => toast.push('err', message),
+    })
+  }
 
   const retryDelivery = (item: Attention) => {
     void run(`deliver-${item.id}`, () => attentionApi.deliver(item.id), {
@@ -233,6 +277,8 @@ export function AttentionInboxPanel({ sessionId }: { sessionId?: string } = {}):
           item={item}
           onRetry={retryDelivery}
           retrying={pending === `deliver-${item.id}`}
+          onAnswer={answerQuestion}
+          submitting={pending === `attention-${item.id}`}
         />
       ))}
       {sessionId === undefined ? null : <PendingQuestionCard sessionId={sessionId} records={questionRecordIndex} />}

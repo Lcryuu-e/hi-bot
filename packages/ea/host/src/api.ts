@@ -48,6 +48,7 @@ import type { DelegationsService } from './services/delegations.ts'
 import type { CalendarService } from './services/calendar.ts'
 import { BOT_IMPORT_TEMPLATE, BotImportError, importBotMarkdown, parseBotMarkdown } from './services/bot-import.ts'
 import { acceptProjectStage, approveProjectPlan, refreshProjectPlan } from './services/project-plan.ts'
+import { SteerInputError } from './services/tasks.ts'
 import { writeProjectPlanDocument } from './services/project-plan-document.ts'
 import { syncPlanCalendar } from './services/project-plan-calendar.ts'
 import type { AttentionService } from './services/attention.ts'
@@ -521,12 +522,19 @@ async function route(
       const projectId = query.get('projectId') ?? undefined
       const status = query.get('status')
       const parentSessionId = query.get('parentSessionId') ?? undefined
+      const items = deps.attention.list({
+        ...(projectId === undefined ? {} : { projectId }),
+        ...(parentSessionId === undefined ? {} : { parentSessionId }),
+        ...(status === null ? {} : { status: status as 'open' | 'answered' | 'cancelled' }),
+      })
       sendJson(res, 200, {
-        items: deps.attention.list({
-          ...(projectId === undefined ? {} : { projectId }),
-          ...(parentSessionId === undefined ? {} : { parentSessionId }),
-          ...(status === null ? {} : { status: status as 'open' | 'answered' | 'cancelled' }),
-        }),
+        // A question whose foreground wait is open can only be settled by its
+        // own card; everything else is safe to answer from Todo.
+        items: items.map(item => item.kind === 'decision'
+          && item.sessionId !== undefined && item.callId !== undefined
+          && deps.orchestrator.hasPendingQuestion(item.sessionId, item.callId)
+          ? { ...item, blocking: true }
+          : item),
       })
       return
     }
@@ -680,9 +688,9 @@ async function route(
         }
       }
     }
-    if (!allowed) throw new HttpError(404, 'ARTIFACT_NOT_FOUND', 'Artifact is not registered or no longer exists')
+    if (!allowed) throw new HttpError(404, 'ARTIFACT_NOT_FOUND', '产物文件未登记或已不存在')
     let size = 0
-    try { size = statSync(requested).size } catch { throw new HttpError(404, 'ARTIFACT_NOT_FOUND', 'Artifact not found') }
+    try { size = statSync(requested).size } catch { throw new HttpError(404, 'ARTIFACT_NOT_FOUND', '产物文件不存在') }
     if (size > 20 * 1024 * 1024) throw new HttpError(413, 'ARTIFACT_TOO_LARGE', 'Artifact exceeds 20 MB')
     const extension = extname(requested).toLowerCase()
     const type = extension === '.png' ? 'image/png'
@@ -978,6 +986,11 @@ async function route(
         const body = parse(ProjectPlanPatchSchema, await readBody(req)) as Record<string, unknown>
         const current = deps.store.getProjectPlan(project.id)
         if (current === undefined) throw new HttpError(404, 'PLAN_NOT_FOUND', 'Project plan not found')
+        // A delivered project is frozen: approve and task creation already
+        // refuse, so editing dates here would leave the state machine split.
+        if (project.status === 'completed') {
+          throw new HttpError(409, 'E_STATE', '项目已完成，执行计划不能再修改；如需继续请先重新开启项目。')
+        }
         const patch = body as { baseline?: Record<string, unknown>; stages?: Array<Record<string, unknown>> }
         const next = deps.store.setProjectPlan({
           ...current,
@@ -1209,7 +1222,12 @@ async function route(
       }
       if (action === 'steer' && method === 'POST') {
         const input = parse(TaskSteerSchema, await readBody(req)) as never
-        sendJson(res, 200, await deps.tasks.steer(project, task.id, input))
+        try {
+          sendJson(res, 200, await deps.tasks.steer(project, task.id, input))
+        } catch (error) {
+          if (error instanceof SteerInputError) throw new HttpError(400, 'E_INPUT', error.message)
+          throw error
+        }
         return
       }
       if (action === 'revise' && method === 'POST') {

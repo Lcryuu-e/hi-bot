@@ -85,9 +85,14 @@ export class ProjectService {
     const workspacePath = join(this.store.paths.projectsDir, id)
     mkdirSync(workspacePath, { recursive: true })
     mkdirSync(join(workspacePath, 'artifacts'), { recursive: true })
-    const memberBotIds = (input.memberBotIds ?? []).filter(
-      botId => botId !== lead.id && Boolean(this.store.getBot(botId)),
-    )
+    // A project created without an explicit roster starts with every enabled
+    // worker: an empty member list would silently skip the membership check at
+    // assignment time.
+    const requested = input.memberBotIds
+    const memberBotIds = (requested === undefined || requested.length === 0
+      ? this.store.listBots().filter(bot => bot.kind === 'worker' && bot.enabled).map(bot => bot.id)
+      : requested
+    ).filter(botId => botId !== lead.id && Boolean(this.store.getBot(botId)))
     const now = nowIso()
     const flow = input.flowId === undefined ? undefined : this.store.getFlow(input.flowId)
     if (input.flowId !== undefined && flow === undefined) throw new Error(`Unknown business flow: ${input.flowId}`)

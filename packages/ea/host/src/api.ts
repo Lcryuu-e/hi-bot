@@ -522,19 +522,12 @@ async function route(
       const projectId = query.get('projectId') ?? undefined
       const status = query.get('status')
       const parentSessionId = query.get('parentSessionId') ?? undefined
-      const items = deps.attention.list({
-        ...(projectId === undefined ? {} : { projectId }),
-        ...(parentSessionId === undefined ? {} : { parentSessionId }),
-        ...(status === null ? {} : { status: status as 'open' | 'answered' | 'cancelled' }),
-      })
       sendJson(res, 200, {
-        // A question whose foreground wait is open can only be settled by its
-        // own card; everything else is safe to answer from Todo.
-        items: items.map(item => item.kind === 'decision'
-          && item.sessionId !== undefined && item.callId !== undefined
-          && deps.orchestrator.hasPendingQuestion(item.sessionId, item.callId)
-          ? { ...item, blocking: true }
-          : item),
+        items: deps.attention.list({
+          ...(projectId === undefined ? {} : { projectId }),
+          ...(parentSessionId === undefined ? {} : { parentSessionId }),
+          ...(status === null ? {} : { status: status as 'open' | 'answered' | 'cancelled' }),
+        }),
       })
       return
     }

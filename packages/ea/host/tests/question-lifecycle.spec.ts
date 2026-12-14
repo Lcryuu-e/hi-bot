@@ -170,6 +170,23 @@ describe('question lifecycle', () => {
     expect(orchestrator.isSupersededAnswer('s1', { answers: [{ id: 'q1', selected: [], custom: '用一个完全不同的回答' }] })).toBe(false)
   })
 
+  it('retires a timed-out question instead of keeping it answerable', () => {
+    const { orchestrator, handlers } = setup()
+    const onSession = handlers.get('session/event')
+    const timedOut: string[] = []
+    orchestrator.setQuestionTimedOutHandler((sessionId, callId) => { timedOut.push(sessionId + ':' + callId) })
+    onSession?.({ id: 's1' }, { type: 'tool/call', data: { name: 'ask_user_question', callId: 'call_to', arguments: '{"questions":[]}' } })
+    onSession?.({ id: 's1' }, {
+      type: 'tool/result',
+      data: { message: { toolCallId: 'call_to', content: [{ type: 'text', text: JSON.stringify({ ok: true, data: { pending: true, callId: 'call_to' } }) }] } },
+    })
+    expect(timedOut).toEqual(['s1:call_to'])
+    // A late answer must not look possible any more.
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_to')).toBe(true)
+    expect(orchestrator.hasPendingQuestion('s1', 'call_to')).toBe(false)
+    expect(handlers.get('session/event')).toBeDefined()
+  })
+
   it('settles a real answer and a cancelled wait', async () => {
     const { orchestrator, handlers, settled } = setup()
     const answer = await ask(handlers, 's1', 'call_1', () => Promise.resolve({ answers: [{ id: 'q1', selected: ['A'] }] }))

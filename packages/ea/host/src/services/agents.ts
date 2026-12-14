@@ -77,6 +77,7 @@ export class AgentOrchestrator {
   private readonly continuedQuestions = new Map<string, string>()
   private onNewUserTurn?: (sessionId: string) => void
   private onQuestionReplied?: (sessionId: string, callId: string) => void
+  private onQuestionTimedOut?: (sessionId: string, callId: string) => void
   private onQuestionResolved?: (sessionId: string, callId: string, answer: string) => void
   private readonly steerBuffers = new Map<string, { messages: Array<{ message: string; actor: 'user' | 'lead' }>; timer: ReturnType<typeof setTimeout> }>()
   private approvalHandler?: (request: unknown) => Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>
@@ -127,6 +128,14 @@ export class AgentOrchestrator {
    */
   setQuestionRepliedHandler(handler: (sessionId: string, callId: string) => void): void {
     this.onQuestionReplied = handler
+  }
+
+  /**
+   * Observe a question whose wait expired unanswered.
+   * @param handler - receives the Session and call id.
+   */
+  setQuestionTimedOutHandler(handler: (sessionId: string, callId: string) => void): void {
+    this.onQuestionTimedOut = handler
   }
 
   /**
@@ -234,9 +243,10 @@ export class AgentOrchestrator {
     const value = result as { pending?: boolean; answers?: Array<{ id: string; selected?: string[]; custom?: string }> } | undefined
     if (value === undefined) return
     if (value.pending === true) {
-      // The foreground wait expired; the question stays answerable in its
-      // Session until the next user turn.
+      // The foreground wait expired. The call is already settled, so a later
+      // answer cannot reach it: retire the durable card instead of offering it.
       this.markQuestionContinued(sessionId, callId)
+      try { this.onQuestionTimedOut?.(sessionId, callId) } catch (error) { this.log('question timeout cleanup failed', error) }
       return
     }
     const answers = value.answers

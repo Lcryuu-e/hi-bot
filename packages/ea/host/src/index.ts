@@ -123,11 +123,10 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
 
   const attention = new AttentionService({
     store,
-    // A Host restart drops the in-memory wait, but the Session (and the user's
-    // decision) is still there: keep the card so the answer can be delivered
-    // once the Session is resumed. Only a Session whose link is gone expires.
-    isQuestionAnswerable: (sessionId, callId) =>
-      orchestrator.hasAnswerableQuestion(sessionId, callId) || store.getSessionLink(sessionId) !== undefined,
+    // A card is only actionable while its Session still blocks on the call. A
+    // timed-out (or restart-orphaned) question cannot consume an answer, so it
+    // retires instead of sitting in Todo as a dead entry.
+    isQuestionAnswerable: (sessionId, callId) => orchestrator.hasPendingQuestion(sessionId, callId),
     deliver: async (item: Attention, answer: AttentionAnswer) => {
       // A live ask_user_question must be resolved through its own call. Posting a
       // new message would queue behind the blocked turn and deadlock both sides.
@@ -445,6 +444,10 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     const record = store.listAttention({ status: 'open' }).find(item =>
       item.kind === 'decision' && item.sessionId === sessionId && item.callId === callId)
     if (record !== undefined) attention.answer(record.id, { answer: '已在会话内的提问卡回答' })
+  })
+  orchestrator.setQuestionTimedOutHandler((sessionId, callId) => {
+    // The wait expired: nothing can consume a late answer through this call.
+    attention.expireQuestion(sessionId, callId, '提问已超时未回答，本条已失效')
   })
   orchestrator.setQuestionResolvedHandler((sessionId, callId, answer) => {
     // The answer already settled the live call in its Session; close the durable

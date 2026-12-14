@@ -225,6 +225,23 @@ export class AttentionService {
    * @returns how many records were retired.
    */
   /**
+   * Retire a question whose wait expired without an answer.
+   *
+   * A timed-out question can no longer settle the call that asked it, so the
+   * card must disappear rather than invite an answer nothing can consume.
+   * @param sessionId - Session that asked.
+   * @param callId - tool call identity.
+   * @param reason - user-visible explanation.
+   * @returns the retired item, if it was still open.
+   */
+  expireQuestion(sessionId: string, callId: string, reason: string): Attention | undefined {
+    const record = this.store.listAttention({ status: 'open' })
+      .find(item => item.kind === 'decision' && item.callId === callId && item.sessionId === sessionId)
+    if (record === undefined) return undefined
+    return this.expire(record.id, reason)
+  }
+
+  /**
    * Close a question whose answer already reached its Session.
    * @param sessionId - Session that asked.
    * @param callId - tool call identity.

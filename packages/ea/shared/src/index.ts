@@ -1006,8 +1006,6 @@ export const AttentionSchema = z.object({
   sessionId: z.string().optional(),
   /** Original question batch, so a durable card can answer with real ids. */
   questions: z.array(z.record(z.string(), z.unknown())).optional(),
-  /** Computed on read: the asking Session still blocks on this call. Not persisted. */
-  blocking: z.boolean().optional(),
   status: AttentionStatus.default('open'),
   answer: z.string().optional(),
   answeredBy: z.string().optional(),

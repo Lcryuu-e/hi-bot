@@ -97,7 +97,10 @@ export function buildManualPlan(
     requiredCapabilities: [...stage.requiredCapabilities],
     deliverables: [...stage.deliverables],
     acceptance: [...stage.acceptance],
-    acceptanceBy: 'user',
+    // Same split as a business flow: the lead signs the intermediate stages and
+    // the user signs the final delivery, so a manual plan does not need an
+    // acceptance-owner editor.
+    acceptanceBy: index === stages.length - 1 ? 'user' : 'lead',
     reportRequired: true,
     status: 'planned',
   }))

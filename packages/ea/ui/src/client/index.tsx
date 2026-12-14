@@ -78,7 +78,6 @@ export const inject = [
 ]
 
 /** Global panel id of the project page. */
-const PROJECT_PANEL = 'ea-project'
 
 /** Global panel id of the approvals page behind the header inbox. */
 const APPROVALS_PANEL = 'ea-approvals'
@@ -102,21 +101,17 @@ function installStyles(ctx: ClientContext): void {
 /** Shell navigation handed to every panel and the project page. */
 function navigationFor(ctx: ClientContext, shell: ShellStore): EaNavigation {
   return {
-    openProjectPage: (projectId) => {
-      shell.enterProjects(projectId)
-      ctx.layout.selectPanel(PROJECT_PANEL as never)
-    },
+
     openProjectConversation: (projectId) => {
       shell.enterProjects(projectId)
       void projectsApi.sessions(projectId).then((rows) => {
         const lead = rows.find(row => row.kind === 'lead')
-        if (lead === undefined) {
-          ctx.layout.selectPanel(PROJECT_PANEL as never)
-          return
-        }
+        // A project without a lead Session has no conversation to open; the
+        // deleted detail page is not a fallback we keep alive.
+        if (lead === undefined) return
         shell.setSession(lead.sessionId)
         openSession(ctx, lead.sessionId)
-      }).catch(() => { ctx.layout.selectPanel(PROJECT_PANEL as never) })
+      }).catch(() => { /* the project row stays selectable; nothing to open */ })
     },
     closeProject: () => {
       shell.enterHome()
@@ -605,7 +600,7 @@ function installSettings(ctx: ClientContext): void {
   ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
     name: 'conversation.view',
     id: 'ea-tasks',
-    order: 10,
+    order: 5,
     label: () => '任务视图',
   }, ((props: { sessionId?: string }) => (
     <TaskView
@@ -620,7 +615,7 @@ function installSettings(ctx: ClientContext): void {
   ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
     name: 'conversation.view',
     id: 'ea-project-plan',
-    order: 25,
+    order: 7,
     label: () => '执行计划',
   }, ((props: { sessionId?: string }) => <ProjectPlanView sessionId={props.sessionId ?? ''} />) as never)), 'ea-ui: project plan view')
   // The plan tab belongs to project Sessions only; the slot registry is global, so
@@ -659,7 +654,7 @@ function installSettings(ctx: ClientContext): void {
   ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
     name: 'conversation.view',
     id: 'ea-todo',
-    order: 20,
+    order: 6,
     label: () => '待办',
   }, ((props: { sessionId?: string }) => (
     <DshProvider ctx={ctx as never}>

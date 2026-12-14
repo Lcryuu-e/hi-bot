@@ -14,8 +14,6 @@ import { useSyncExternalStore } from 'react'
 export interface EaNavigation {
   /** Open one project at the second level and show its lead conversation. */
   openProjectConversation: (projectId: string) => void
-  /** Open one project's page (conversation/tasks/memory tabs). */
-  openProjectPage: (projectId: string) => void
   /** Return to the first level. */
   closeProject: () => void
   /** Open a Session in the conversation column. */

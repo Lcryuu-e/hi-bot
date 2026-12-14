@@ -30,6 +30,17 @@ export function ProjectConfigDialog({ project, open, onClose }: { project: Proje
     setFlowId(project.flowId ?? '')
   }, [open, project])
 
+  const reopen = (): void => {
+    if (busy) return
+    setBusy(true)
+    void projectsApi.reopen(project.id).then(() => {
+      toast.push('ok', '项目已重新开启；最后一段重新进入待验收')
+      onClose()
+    }).catch((error: unknown) => {
+      toast.push('err', error instanceof Error ? error.message : String(error))
+    }).finally(() => { setBusy(false) })
+  }
+
   const save = (): void => {
     if (busy) return
     setBusy(true)
@@ -56,6 +67,7 @@ export function ProjectConfigDialog({ project, open, onClose }: { project: Proje
       footer={(
         <>
           <button type="button" className="ea-btn" onClick={onClose} disabled={busy}>取消</button>
+          {project.status === 'completed' ? <button type="button" className="ea-btn" onClick={reopen} disabled={busy}>重新开启项目</button> : null}
           <button type="button" className="ea-btn ea-btn-primary" onClick={save} disabled={busy}>{busy ? '保存中…' : '保存配置'}</button>
         </>
       )}

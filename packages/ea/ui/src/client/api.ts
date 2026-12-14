@@ -369,6 +369,8 @@ export const projectsApi = {
   get: (id: string) => get<Project>(`/api/projects/${enc(id)}`),
   create: (input: ProjectCreate) => post<Project>('/api/projects', input),
   patch: (id: string, input: ProjectPatch) => patch<Project>(`/api/projects/${enc(id)}`, input),
+  /** Reopen a delivered project so more work can be dispatched into it. */
+  reopen: (id: string) => post<Project>(`/api/projects/${enc(id)}/reopen`, {}),
   members: async (id: string) => normalizeList(await get<ListResponse<Bot>>(`/api/projects/${enc(id)}/members`)),
   plan: (id: string) => get<ProjectExecutionPlan | null>(`/api/projects/${enc(id)}/plan`),
   patchPlan: (id: string, input: ProjectPlanPatch) => patch<ProjectExecutionPlan>(`/api/projects/${enc(id)}/plan`, input),

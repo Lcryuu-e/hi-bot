@@ -276,6 +276,35 @@ export class ProjectService {
     return true
   }
 
+  /**
+   * Reopen a delivered project so work can continue.
+   *
+   * The last accepted stage goes back to awaiting acceptance: otherwise the
+   * next read of the project would see every stage accepted and immediately
+   * mark it completed again.
+   * @param projectId - project to reopen.
+   * @returns the reopened project.
+   */
+  reopen(projectId: string): Project {
+    const project = this.store.getProject(projectId)
+    if (project === undefined) throw new Error('未知项目。')
+    if (project.status !== 'completed') throw new Error('只有已完成的项目需要重新开启。')
+    const plan = this.store.getProjectPlan(projectId)
+    if (plan !== undefined) {
+      const stages = [...plan.stages]
+      for (let index = stages.length - 1; index >= 0; index -= 1) {
+        const stage = stages[index]
+        if (stage === undefined || stage.acceptedAt === undefined) continue
+        stages[index] = { ...stage, status: 'awaiting_acceptance', acceptedAt: undefined, acceptedBy: undefined }
+        break
+      }
+      this.store.setProjectPlan({ ...plan, stages, updatedAt: nowIso() })
+    }
+    const next = this.store.updateProject(projectId, { status: 'active', deliveredAt: undefined })
+    if (next === undefined) throw new Error('项目无法重新开启。')
+    return next
+  }
+
   async update(project: Project, patch: ProjectPatch): Promise<Project> {
     const flow = patch.flowId === undefined ? undefined : this.store.getFlow(patch.flowId)
     if (patch.flowId !== undefined && flow === undefined) throw new Error(`Unknown business flow: ${patch.flowId}`)

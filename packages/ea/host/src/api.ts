@@ -1061,6 +1061,15 @@ async function route(
         }
         return
       }
+      if (segments.length === 4 && segments[3] === 'reopen' && method === 'POST') {
+        try {
+          sendJson(res, 200, deps.projects.reopen(project.id))
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          throw new HttpError(409, 'E_STATE', message)
+        }
+        return
+      }
       if (segments.length === 4 && segments[3] === 'attention' && method === 'GET') {
         sendJson(res, 200, { items: deps.attention.list({ projectId: project.id }) })
         return

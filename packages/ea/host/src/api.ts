@@ -990,7 +990,13 @@ async function route(
           baseline: patch.baseline === undefined ? current.baseline : { ...current.baseline, ...patch.baseline } as never,
           stages: current.stages.map(stage => {
             const update = patch.stages?.find(item => item.id === stage.id)
-            return update === undefined ? stage : {
+            if (update === undefined) return stage
+            // Changing the owner of a stage that is already accepted would
+            // rewrite who signed it; the acceptance record stays as delivered.
+            if (update.acceptanceBy !== undefined && stage.acceptedAt !== undefined && update.acceptanceBy !== stage.acceptanceBy) {
+              throw new HttpError(409, 'E_STATE', '阶段「' + stage.title + '」已验收，不能再改验收人。')
+            }
+            return {
               ...stage,
               ...(update.acceptanceDate === undefined ? {} : { acceptanceDate: String(update.acceptanceDate) }),
               ...(update.earliestStartDate === undefined ? {} : { earliestStartDate: String(update.earliestStartDate) }),

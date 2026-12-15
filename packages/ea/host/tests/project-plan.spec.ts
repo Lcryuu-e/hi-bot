@@ -185,6 +185,23 @@ describe('project execution plan', () => {
     expect(() => approveProjectPlan(store, project.id)).toThrow('项目已完成')
   })
 
+  it('honours an explicit acceptance owner on a manual plan stage', () => {
+    const { store } = setup()
+    const project = ProjectSchema.parse({ id: 'proj_manual_owner', name: '手工计划', goal: '验证验收人', leadBotId: 'bot_lead', workspacePath: '/tmp/manual-owner', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' })
+    store.createProject(project)
+    const task = store.createTask(project.id, TaskSchema.parse({
+      id: 'manual_owner_task', projectId: project.id, title: '需求', brief: '写需求', status: 'ready',
+      dependsOn: [], artifacts: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    }))
+    const plan = buildManualPlan(store, project, [
+      { title: '需求', brief: '写需求', requiredCapabilities: [], deliverables: ['d'], acceptance: ['a'], dependsOn: [], acceptanceBy: 'lead' },
+      { title: '交付', brief: '交付', requiredCapabilities: [], deliverables: ['d'], acceptance: ['a'], dependsOn: [0] },
+    ], [task])
+    expect(plan.stages[0]?.acceptanceBy).toBe('lead')
+    // Without an explicit owner the last stage still belongs to the user.
+    expect(plan.stages[1]?.acceptanceBy).toBe('user')
+  })
+
   it('requires stage acceptance before the next stage', () => {
     const { store, project, plan, first, second } = setup()
     approveProjectPlan(store, project.id)

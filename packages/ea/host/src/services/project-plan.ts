@@ -76,6 +76,8 @@ export interface ManualPlanStage {
   deliverables: string[]
   acceptance: string[]
   dependsOn: number[]
+  /** Who signs this stage; defaults to the flow split (lead, last stage user). */
+  acceptanceBy?: 'user' | 'lead'
 }
 
 /** Build a plan and stage skeleton from the lead's own requirement breakdown. */
@@ -97,10 +99,8 @@ export function buildManualPlan(
     requiredCapabilities: [...stage.requiredCapabilities],
     deliverables: [...stage.deliverables],
     acceptance: [...stage.acceptance],
-    // Same split as a business flow: the lead signs the intermediate stages and
-    // the user signs the final delivery, so a manual plan does not need an
-    // acceptance-owner editor.
-    acceptanceBy: index === stages.length - 1 ? 'user' : 'lead',
+    // Same split as a business flow unless the stage names its own owner.
+    acceptanceBy: stage.acceptanceBy ?? (index === stages.length - 1 ? 'user' : 'lead'),
     reportRequired: true,
     status: 'planned',
   }))

@@ -499,6 +499,7 @@ export function registerEaTools(deps: ToolDeps): void {
           deliverables: arr('交付物'),
           acceptance: arr('验收标准'),
           dependsOn: { type: 'array', description: '前置阶段下标，从 0 开始', items: { type: 'number' } },
+          acceptanceBy: { type: 'string', enum: ['user', 'lead'], description: '验收人，可选：user=用户，lead=主 Bot；缺省中间阶段 lead、最后阶段 user' },
         }, ['title', 'brief']),
       },
     }),
@@ -516,6 +517,7 @@ export function registerEaTools(deps: ToolDeps): void {
           deliverables: Array.isArray(value.deliverables) ? value.deliverables.map(String) : [],
           acceptance: Array.isArray(value.acceptance) ? value.acceptance.map(String) : [],
           dependsOn: Array.isArray(value.dependsOn) ? value.dependsOn.map(Number) : [],
+          ...(value.acceptanceBy === 'user' ? { acceptanceBy: 'user' as const } : value.acceptanceBy === 'lead' ? { acceptanceBy: 'lead' as const } : {}),
         }
       })
       return ok(await deps.projects.startPlan(project, stages))

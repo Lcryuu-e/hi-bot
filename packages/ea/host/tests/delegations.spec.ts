@@ -5,7 +5,7 @@
  * contract (scope, limits, handoffs, completion notices) without booting DSH
  * agents.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -191,9 +191,12 @@ describe('delegation service', () => {
     const { childSessionId, delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '查资料', brief: '查 X' })
     await approvePlan(service, delegationId)
 
+    const reportPath = join(store.paths.botWorkspacesDir, 'bot_researcher', 'report.md')
+    mkdirSync(join(store.paths.botWorkspacesDir, 'bot_researcher'), { recursive: true })
+    writeFileSync(reportPath, 'report')
     const updated = await service.complete(childSessionId, {
       summary: '结论是 Y',
-      artifacts: [{ name: 'report.md', path: '/tmp/report.md' }],
+      artifacts: [{ name: 'report.md', path: reportPath }],
     })
 
     expect(updated?.status).toBe('done')
@@ -214,7 +217,10 @@ describe('delegation service', () => {
     const parentSessionId = parent(store)
     const { childSessionId, delegationId } = await service.dispatch({ parentSessionId, botId: 'bot_researcher', title: '写文档', brief: '写初稿' })
     await approvePlan(service, delegationId)
-    await service.complete(childSessionId, { summary: '初稿', artifacts: [{ name: 'doc.md', path: '/tmp/doc.md' }] })
+    const docPath = join(store.paths.botWorkspacesDir, 'bot_researcher', 'doc.md')
+    mkdirSync(join(store.paths.botWorkspacesDir, 'bot_researcher'), { recursive: true })
+    writeFileSync(docPath, 'draft')
+    await service.complete(childSessionId, { summary: '初稿', artifacts: [{ name: 'doc.md', path: docPath }] })
 
     const revised = await service.revise(delegationId, { message: '第二段改短', acceptance: ['内容准确'] })
 

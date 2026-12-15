@@ -147,4 +147,37 @@ describe('attention', () => {
     expect(store.getAttention(item.id)?.status).toBe('cancelled')
     expect(store.getAttention(item.id)?.answer).toBe('提问已超过 24 小时未回答，所属会话可能已继续，本条已失效')
   })
+
+  it('expires one question by its call and leaves the others open', () => {
+    const { store } = setup()
+    const attention = new AttentionService({ store, isQuestionAnswerable: () => true })
+    const one = attention.create({ projectId: 'p1', kind: 'decision', sessionId: 's1', callId: 'call_a', question: 'A？' })
+    const two = attention.create({ projectId: 'p1', kind: 'decision', sessionId: 's1', callId: 'call_b', question: 'B？' })
+    const expired = attention.expireQuestion('s1', 'call_a', '提问已超时未回答，本条已失效')
+    expect(expired?.id).toBe(one.id)
+    expect(store.getAttention(one.id)?.status).toBe('cancelled')
+    expect(store.getAttention(two.id)?.status).toBe('open')
+    // A second expiry for the same call is a no-op that leaves the cancelled record alone.
+    expect(attention.expireQuestion('s1', 'call_a', '重复')).toBeUndefined()
+    expect(store.getAttention(one.id)?.status).toBe('cancelled')
+  })
+
+  it('keeps a still-waiting question open past the 24 hour fallback', () => {
+    const { store } = setup()
+    const attention = new AttentionService({
+      store,
+      isQuestionAnswerable: () => true,
+      isQuestionWaiting: () => true,
+    })
+    const item = attention.create({ projectId: 'p1', kind: 'decision', sessionId: 's1', callId: 'call_wait', question: '选哪个？' })
+    const start = Date.now()
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(start + 25 * 60 * 60_000))
+      expect(attention.list({ status: 'open' }).map(row => row.id)).toContain(item.id)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(store.getAttention(item.id)?.status).toBe('open')
+  })
 })

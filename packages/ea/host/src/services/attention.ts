@@ -41,16 +41,20 @@ export class AttentionService {
   private readonly store: EnterpriseStore
   private readonly deliverAnswer?: (attention: Attention, answer: AttentionAnswer) => Promise<AttentionDelivery>
   private readonly isQuestionAnswerable?: (sessionId: string, callId: string) => boolean
+  private readonly isQuestionWaiting?: (sessionId: string, callId: string) => boolean
 
   constructor(options: {
     store: EnterpriseStore
     deliver?: (attention: Attention, answer: AttentionAnswer) => Promise<AttentionDelivery>
     /** Whether one question call can still be answered in its Session. */
     isQuestionAnswerable?: (sessionId: string, callId: string) => boolean
+    /** Whether the Session still blocks on one question call. */
+    isQuestionWaiting?: (sessionId: string, callId: string) => boolean
   }) {
     this.store = options.store
     this.deliverAnswer = options.deliver
     this.isQuestionAnswerable = options.isQuestionAnswerable
+    this.isQuestionWaiting = options.isQuestionWaiting
   }
 
   /**
@@ -248,16 +252,6 @@ export class AttentionService {
     })
   }
 
-  expireSessionQuestions(sessionId: string, reason: string): number {
-    let count = 0
-    for (const item of this.store.listAttention({ status: 'open' })) {
-      if (item.kind !== 'decision' || item.sessionId !== sessionId) continue
-      this.expire(item.id, reason)
-      count += 1
-    }
-    return count
-  }
-
   expire(id: string, reason: string): Attention | undefined {
     const current = this.store.getAttention(id)
     if (current === undefined) return undefined
@@ -292,7 +286,10 @@ export class AttentionService {
         continue
       }
       if (item.kind === 'decision' && item.callId !== undefined
+        && this.isQuestionWaiting?.(item.sessionId ?? '', item.callId) !== true
         && Date.now() - Date.parse(item.createdAt) > questionTtlMs) {
+        // A foreground wait keeps the card valid for as long as the turn asks;
+        // the TTL only retires records whose Session is not waiting any more.
         this.expire(item.id, '提问已超过 24 小时未回答，所属会话可能已继续，本条已失效')
         continue
       }

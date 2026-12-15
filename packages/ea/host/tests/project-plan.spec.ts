@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BusinessFlowSchema, ProjectSchema, TaskSchema } from '@ea/shared'
-import { acceptProjectStage, approveProjectPlan, buildFlowPlan, buildManualPlan, refreshProjectPlan, taskAssignmentBlocker } from '../src/services/project-plan.ts'
+import { acceptProjectStage, approveProjectPlan, buildFlowPlan, buildManualPlan, PlanStateError, refreshProjectPlan, taskAssignmentBlocker } from '../src/services/project-plan.ts'
 import { projectPlanPath, writeProjectPlanDocument } from '../src/services/project-plan-document.ts'
 import { StageReminderService } from '../src/services/stage-reminders.ts'
 import { createStore } from '../src/store.ts'
@@ -200,6 +200,30 @@ describe('project execution plan', () => {
     expect(plan.stages[0]?.acceptanceBy).toBe('lead')
     // Without an explicit owner the last stage still belongs to the user.
     expect(plan.stages[1]?.acceptanceBy).toBe('user')
+  })
+
+  it('defaults a three-stage manual plan to lead/user/user without an explicit owner', () => {
+    const { store } = setup()
+    const project = ProjectSchema.parse({ id: 'proj_manual_three', name: '三阶段', goal: '验证默认', leadBotId: 'bot_lead', workspacePath: '/tmp/manual-three', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' })
+    store.createProject(project)
+    const plan = buildManualPlan(store, project, [1, 2, 3].map((order) => ({
+      title: '阶段' + order, brief: '说明', requiredCapabilities: [], deliverables: ['d'], acceptance: ['a'], dependsOn: [],
+    })), [])
+    expect(plan.stages.map(stage => stage.acceptanceBy)).toEqual(['lead', 'lead', 'user'])
+  })
+
+  it('types state failures so the API can answer 409 instead of 500', () => {
+    const { store } = setup()
+    expect(() => acceptProjectStage(store, 'proj_missing', 'ps_1')).toThrow(PlanStateError)
+  })
+
+  it('refuses to let one actor sign a stage owned by the other', () => {
+    const { store, project, plan } = setup()
+    approveProjectPlan(store, project.id)
+    const userStage = plan.stages.find(stage => stage.acceptanceBy === 'user')
+    const leadStage = plan.stages.find(stage => stage.acceptanceBy === 'lead')
+    if (userStage !== undefined) expect(() => acceptProjectStage(store, project.id, userStage.id, 'lead')).toThrow('不能代签')
+    if (leadStage !== undefined) expect(() => acceptProjectStage(store, project.id, leadStage.id, 'user')).toThrow('不需要用户操作')
   })
 
   it('requires stage acceptance before the next stage', () => {

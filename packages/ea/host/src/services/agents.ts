@@ -123,7 +123,7 @@ export class AgentOrchestrator {
   }
 
   /**
-   * Observe a reply to a timed-out question that stays answerable in its Session.
+   * Observe a reply to a timed-out question so its mirror can close.
    * @param handler - receives the Session id and the answered call id.
    */
   setQuestionRepliedHandler(handler: (sessionId: string, callId: string) => void): void {
@@ -217,14 +217,14 @@ export class AgentOrchestrator {
    * @returns true while the foreground wait is open.
    */
   hasPendingQuestion(sessionId: string, callId: string): boolean {
-    // The two states are exclusive: once a wait times out the question is a
-    // continued card, and posting a message no longer deadlocks it.
+    // The two states are exclusive: once a wait times out the call is retired,
+    // and a duplicate tool/call must not resurrect it.
     if (this.continuedQuestions.get(callId) === sessionId) return false
     return this.pendingQuestions.get(callId) === sessionId
   }
 
   /**
-   * Move one question call from the blocking set to the continued set.
+   * Move one question call from the blocking set to the retired set.
    * @param sessionId - owning Session.
    * @param callId - tool call identity.
    */
@@ -261,15 +261,14 @@ export class AgentOrchestrator {
   }
 
   /**
-   * Whether one question can still be answered in its Session: the foreground
-   * wait is open, or it timed out and the question stays answerable as a
-   * continued card until the next user turn.
+   * Whether one question can still be answered in its Session. A timed-out
+   * call is already settled, so only an open foreground wait counts.
    * @param sessionId - owning Session.
    * @param callId - tool call identity.
    * @returns true while an answer can still reach the original call.
    */
   hasAnswerableQuestion(sessionId: string, callId: string): boolean {
-    return this.pendingQuestions.get(callId) === sessionId || this.continuedQuestions.get(callId) === sessionId
+    return this.pendingQuestions.get(callId) === sessionId
   }
 
   private installQuestionMirror(): void {
@@ -321,8 +320,8 @@ export class AgentOrchestrator {
         // A timed wait resolves with pending instead of throwing: the question
         // is still answerable, so the durable record must stay open.
         if ((answer as { pending?: boolean } | undefined)?.pending === true) {
-          this.pendingQuestions.delete(callId)
-          this.continuedQuestions.set(callId, sessionId)
+          this.markQuestionContinued(sessionId, callId)
+          try { this.onQuestionTimedOut?.(sessionId, callId) } catch (error) { this.log('question timeout cleanup failed', error) }
           return answer
         }
         const answers = (answer as { answers?: Array<{ id: string; selected?: string[]; custom?: string }> })?.answers ?? []
@@ -330,12 +329,12 @@ export class AgentOrchestrator {
         clear()
         return answer
       }, (error: unknown) => {
-        // A timed-out wait leaves the question answerable as a continued card:
-        // move it out of the blocking set instead of closing its record.
+        // A timed-out wait retires the question: move the call out of the
+        // blocking set so a duplicate tool/call cannot resurrect it.
         const code = (error as { code?: string } | undefined)?.code
         if (code === 'ASK_TIMED_OUT') {
-          this.pendingQuestions.delete(callId)
-          this.continuedQuestions.set(callId, sessionId)
+          this.markQuestionContinued(sessionId, callId)
+          try { this.onQuestionTimedOut?.(sessionId, callId) } catch (error) { this.log('question timeout cleanup failed', error) }
         } else {
           record.settle('（提问已取消）')
           clear()
@@ -411,8 +410,8 @@ export class AgentOrchestrator {
     if (event?.type === 'user/message') {
       const replySource = (event.data as { source?: { kind?: string; callId?: string } } | undefined)?.source
       if (replySource?.kind === 'user-question-reply' && replySource.callId !== undefined) {
-        // A late reply to a continued question settles it in the Session; the
-        // durable record must close too, or Todo keeps offering it.
+        // A late reply to a timed-out question clears any remaining call state
+        // so its mirror can close.
         this.pendingQuestions.delete(replySource.callId)
         this.continuedQuestions.delete(replySource.callId)
         try { this.onQuestionReplied?.(session.id, replySource.callId) } catch (error) { this.log('question reply cleanup failed', error) }

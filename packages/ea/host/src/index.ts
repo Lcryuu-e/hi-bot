@@ -123,10 +123,11 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
 
   const attention = new AttentionService({
     store,
-    // A card is only actionable while its Session still blocks on the call. A
-    // timed-out (or restart-orphaned) question cannot consume an answer, so it
-    // retires instead of sitting in Todo as a dead entry.
-    isQuestionAnswerable: (sessionId, callId) => orchestrator.hasPendingQuestion(sessionId, callId),
+    // A live wait can be answered; a Session that still exists keeps its card
+    // across a Host restart until the next user turn retires it.
+    isQuestionAnswerable: (sessionId, callId) =>
+      orchestrator.hasAnswerableQuestion(sessionId, callId) || store.getSessionLink(sessionId) !== undefined,
+    isQuestionWaiting: (sessionId, callId) => orchestrator.hasPendingQuestion(sessionId, callId),
     deliver: async (item: Attention, answer: AttentionAnswer) => {
       // A live ask_user_question must be resolved through its own call. Posting a
       // new message would queue behind the blocked turn and deadlock both sides.
@@ -226,7 +227,13 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     },
   })
 
-  const approvalSweep = setInterval(() => { approvals.sweepExpired() }, 60_000)
+  const approvalSweep = setInterval(() => {
+    try {
+      approvals.sweepExpired()
+    } catch (error) {
+      logger.warn('approval sweep failed', error)
+    }
+  }, 60_000)
   approvalSweep.unref?.()
   if (typeof ctx.effect === 'function') {
     ctx.effect(() => () => { clearInterval(approvalSweep) }, 'ea-approval-expiry')
@@ -465,7 +472,7 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
     for (const stale of store.listAttention({ status: 'open' })) {
       if (stale.kind !== 'decision' || stale.callId === undefined) continue
       if (stale.sessionId === sessionId) continue
-      if (orchestrator.hasAnswerableQuestion(stale.sessionId ?? '', stale.callId)) continue
+      if (orchestrator.hasPendingQuestion(stale.sessionId ?? '', stale.callId)) continue
       attention.expire(stale.id, '所属会话已不在等待该提问，本条已失效')
     }
     const link = store.getSessionLink(sessionId)

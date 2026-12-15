@@ -2,6 +2,8 @@
 import {
   Component,
   useEffect,
+  useId,
+  useRef,
   type CSSProperties,
   type ErrorInfo,
   type ReactNode,
@@ -371,6 +373,8 @@ export function Segmented({ items, value, onChange }: { items: Array<{ key: stri
       {items.map(item => (
         <button
           key={item.key}
+          type="button"
+          aria-pressed={item.key === value}
           className={`ea-segment${item.key === value ? ' ea-segment-active' : ''}`}
           onClick={() => onChange(item.key)}
         >
@@ -545,6 +549,59 @@ export function SearchInput({ value, onChange, placeholder }: { value: string; o
 /* overlays                                                            */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Keep a dialog reachable by keyboard: move focus in, trap Tab, close on Escape,
+ * and return focus to the trigger on close.
+ * @param open - whether the panel is rendered.
+ * @param onClose - close callback.
+ * @returns the ref to attach to the dialog element.
+ */
+function useDialogFocus<T extends HTMLElement>(open: boolean, onClose: () => void) {
+  const panelRef = useRef<T | null>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    if (!open) return undefined
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const panel = panelRef.current
+    const focusables = (): HTMLElement[] => panel === null
+      ? []
+      : [...panel.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+        .filter(element => !element.hasAttribute('disabled') && element.offsetParent !== null)
+    const first = focusables()[0]
+    ;(first ?? panel)?.focus()
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeRef.current()
+        return
+      }
+      if (event.key !== 'Tab' || panel === null) return
+      const items = focusables()
+      if (items.length === 0) {
+        event.preventDefault()
+        panel.focus()
+        return
+      }
+      const head = items[0]!
+      const tail = items[items.length - 1]!
+      if (event.shiftKey && document.activeElement === head) {
+        event.preventDefault()
+        tail.focus()
+      } else if (!event.shiftKey && document.activeElement === tail) {
+        event.preventDefault()
+        head.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      previous?.focus()
+    }
+  }, [open])
+  return panelRef
+}
+
 export function Drawer({
   open,
   title,
@@ -562,14 +619,8 @@ export function Drawer({
   footer?: ReactNode
   width?: number
 }): ReactNode {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const titleId = useId()
+  const panelRef = useDialogFocus<HTMLElement>(open, onClose)
 
   if (!open) return null
   // The Session header clips its title cluster (overflow: clip + mask), and a
@@ -577,10 +628,10 @@ export function Drawer({
   // the drawer visible from every host seat.
   const content = (
     <div className="ea-overlay" onMouseDown={onClose}>
-      <aside className="ea-drawer" style={{ width }} onMouseDown={event => event.stopPropagation()} aria-label={typeof title === 'string' ? title : '详情'}>
+      <aside className="ea-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} style={{ width }} onMouseDown={event => event.stopPropagation()} aria-label={typeof title === 'string' ? title : '详情'}>
         <header className="ea-drawer-head">
           <div>
-            <h2 className="ea-drawer-title">{title}</h2>
+            <h2 className="ea-drawer-title" id={titleId}>{title}</h2>
             {subtitle ? <div className="ea-drawer-sub">{subtitle}</div> : null}
           </div>
           <button className="ea-icon-btn" onClick={onClose} aria-label="关闭">
@@ -612,22 +663,16 @@ export function Modal({
   footer?: ReactNode
   width?: number
 }): ReactNode {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const titleId = useId()
+  const panelRef = useDialogFocus<HTMLDivElement>(open, onClose)
 
   if (!open) return null
   return (
     <div className="ea-overlay ea-overlay-center" onMouseDown={onClose}>
-      <div className="ea-modal" style={{ width }} onMouseDown={event => event.stopPropagation()} role="dialog" aria-modal="true">
+      <div className="ea-modal" ref={panelRef} tabIndex={-1} style={{ width }} onMouseDown={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-head">
           <div>
-            <h2 className="ea-drawer-title">{title}</h2>
+            <h2 className="ea-drawer-title" id={titleId}>{title}</h2>
             {subtitle ? <div className="ea-drawer-sub">{subtitle}</div> : null}
           </div>
           <button className="ea-icon-btn" onClick={onClose} aria-label="关闭">

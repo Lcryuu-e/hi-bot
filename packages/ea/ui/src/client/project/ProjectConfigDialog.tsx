@@ -34,7 +34,7 @@ export function ProjectConfigDialog({ project, open, onClose }: { project: Proje
     if (busy) return
     setBusy(true)
     void projectsApi.reopen(project.id).then(() => {
-      toast.push('ok', '项目已重新开启；最后一段重新进入待验收')
+      toast.push('ok', '项目已重新开启；最后一个阶段重新进入待验收')
       onClose()
     }).catch((error: unknown) => {
       toast.push('err', error instanceof Error ? error.message : String(error))
@@ -45,6 +45,7 @@ export function ProjectConfigDialog({ project, open, onClose }: { project: Proje
     if (busy) return
     setBusy(true)
     void projectsApi.patch(project.id, {
+      expectedUpdatedAt: project.updatedAt,
       name: name.trim(),
       goal: goal.trim(),
       scope,

@@ -8,7 +8,7 @@
  * @module @deepseek-ai/dsh-ea-host/delegations
  */
 import { existsSync, mkdirSync, statSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 import { DelegationPlanSchema, TaskPlanSubmitSchema, type Bot, type Delegation, type DelegationArtifact, type DelegationIntent, type TaskPlanReview, type TaskPlanSubmit, type TaskReview } from '@ea/shared'
 import type { AttentionService } from './attention.ts'
 import type { WorkspaceService } from './workspaces.ts'
@@ -214,9 +214,15 @@ export class DelegationsService {
    * @returns the updated delegation, or undefined when the Session is not delegated.
    */
   private artifactMetadata(delegation: Delegation, artifacts: readonly DelegationArtifact[] | undefined): DelegationArtifact[] {
+    const root = resolve(delegation.workspacePath ?? join(this.store.paths.botWorkspacesDir, delegation.botId))
     return (artifacts ?? []).map(artifact => {
       if (artifact.path === undefined) return artifact
-      const path = isAbsolute(artifact.path) ? artifact.path : resolve(delegation.workspacePath ?? process.cwd(), artifact.path)
+      const path = resolve(isAbsolute(artifact.path) ? artifact.path : resolve(root, artifact.path))
+      // A child report may only register files inside its own workspace: an
+      // arbitrary absolute path would turn the artifact endpoint into a reader.
+      if (path !== root && !path.startsWith(root + sep)) {
+        throw new DelegationError('E_INPUT', '产物必须位于当前任务的工作区内：' + artifact.name)
+      }
       if (!existsSync(path)) return { ...artifact, path }
       const size = statSync(path).size
       const sizeLabel = size < 1024 ? size + ' B' : size < 1024 * 1024 ? (size / 1024).toFixed(1) + ' KB' : (size / 1024 / 1024).toFixed(1) + ' MB'

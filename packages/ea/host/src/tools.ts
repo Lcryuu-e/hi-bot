@@ -105,6 +105,17 @@ function ok<T>(data: T) {
   return { ok: true as const, data }
 }
 
+/**
+ * Validate one stage's acceptance owner from model input.
+ * @param value - raw value supplied by the model.
+ * @returns the normalized field, or an empty object when omitted.
+ */
+function normalizeAcceptanceBy(value: unknown): { acceptanceBy?: 'user' | 'lead' } {
+  if (value === undefined || value === null) return {}
+  if (value === 'user' || value === 'lead') return { acceptanceBy: value }
+  throw new EaToolError('E_INPUT', 'acceptanceBy 只能是 user 或 lead。')
+}
+
 async function guard(fn: () => Promise<unknown> | unknown): Promise<Record<string, unknown>> {
   try {
     return { ok: true, data: await fn() }
@@ -208,7 +219,7 @@ export function registerEaTools(deps: ToolDeps): void {
       },
       timeout: {
         type: 'number',
-        description: '可选：等待秒数。超时后问题仍可在会话内补答，工具返回 pending；默认 120，传 -1 表示永不超时。',
+        description: '可选：等待秒数。超时后该提问失效、工具返回 pending；默认 120，传 -1 表示永不超时。',
       },
     }, ['questions']), async (args, exec) => {
       if (exec.agent === undefined) throw new EaToolError('E_NO_AGENT', 'ask_user_question requires a live agent.')
@@ -318,9 +329,9 @@ export function registerEaTools(deps: ToolDeps): void {
         }
       }
       if (pending) {
-        // The wait expired but the question stays answerable as a continued
-        // card; the durable record must stay open so Todo keeps it.
-        return { pending: true, callId: String(exec.callId), message: '提问已超时，仍可在会话内补答；补答后我会继续。' }
+        // The wait expired: the record was retired when the timeout settled,
+        // so a late answer has nothing to consume.
+        return { pending: true, callId: String(exec.callId), message: '提问已超时，本条已失效；如需继续请重新提问。' }
       }
       return answer
     })
@@ -517,9 +528,12 @@ export function registerEaTools(deps: ToolDeps): void {
           deliverables: Array.isArray(value.deliverables) ? value.deliverables.map(String) : [],
           acceptance: Array.isArray(value.acceptance) ? value.acceptance.map(String) : [],
           dependsOn: Array.isArray(value.dependsOn) ? value.dependsOn.map(Number) : [],
-          ...(value.acceptanceBy === 'user' ? { acceptanceBy: 'user' as const } : value.acceptanceBy === 'lead' ? { acceptanceBy: 'lead' as const } : {}),
+          ...(normalizeAcceptanceBy(value.acceptanceBy)),
         }
       })
+      if (stages !== undefined && stages.at(-1)?.acceptanceBy === 'lead') {
+        throw new EaToolError('E_INPUT', '最后一个阶段必须由用户验收，acceptanceBy 不能为 lead。')
+      }
       return ok(await deps.projects.startPlan(project, stages))
     },
   )
@@ -715,6 +729,14 @@ export function registerEaTools(deps: ToolDeps): void {
       const stage = plan?.stages.find(item => item.id === String(args.stageId))
       if (stage === undefined) throw new EaToolError('E_STAGE_NOT_FOUND', '未知阶段。')
       if (stage.acceptanceBy !== 'lead') throw new EaToolError('E_USER_ACCEPTANCE', '该阶段需要用户在项目执行计划中验收。')
+      // A lead-owned stage can settle its own ready gate; otherwise the stage
+      // would wait for a separate task_review call forever.
+      const own = stage.taskIds.map(id => store.getTask(project.id, id)).filter((task): task is NonNullable<typeof task> => task !== undefined)
+      const gate = own.find(task => task.kind === 'gate' && task.status === 'ready')
+      const workDone = own.filter(task => task.kind !== 'gate').every(task => task.status === 'done')
+      if (gate !== undefined && workDone) {
+        await deps.tasks.review(project, gate.id, { decision: 'accepted', summary: '主 Bot 阶段验收通过', reviewer: 'lead' })
+      }
       const accepted = acceptProjectStage(store, project.id, stage.id, 'lead')
       deps.projects.completeIfDone(project.id)
       const acceptedStage = accepted.stages.find(item => item.id === stage.id) ?? stage

@@ -77,8 +77,6 @@ export const inject = [
   'slots', 'layout', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs', 'uiConversation', 'sessions', 'contextMenus',
 ]
 
-/** Global panel id of the project page. */
-
 /** Global panel id of the approvals page behind the header inbox. */
 const APPROVALS_PANEL = 'ea-approvals'
 const ATTENTION_PANEL = 'ea-attention'
@@ -170,22 +168,37 @@ function installProjectRows(ctx: ClientContext, shell: ShellStore): void {
       for (const row of document.querySelectorAll<HTMLElement>('[class*="projectRow"]')) {
         if (bound.has(row)) continue
         bound.add(row)
+        // The native tree puts a project row and its session rows in the same
+        // group section; the row's own parent is only the row wrapper.
+        const openConversation = (): void => {
+          const target = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
+          if (target === '' || target === '工作区' || target === '未分组') return
+          const attempt = (left: number): void => {
+            const scope = row.closest<HTMLElement>('[class*="groupSection"]') ?? row.parentElement
+            const sessions = [...(scope?.querySelectorAll<HTMLElement>('[class*="sessionRow"]') ?? [])]
+            const session = sessions.find(item => {
+              const sessionTitle = item.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
+              return sessionTitle === target || sessionTitle.includes(target)
+            })
+            if (session !== undefined) { session.click(); return }
+            if (left > 0) window.setTimeout(() => { attempt(left - 1) }, 60)
+          }
+          // Let the native row expand, then follow its first Session row. The
+          // tree can render asynchronously, so retry briefly instead of one
+          // fixed delay.
+          window.setTimeout(() => { attempt(25) }, 120)
+        }
         row.addEventListener('click', (event) => {
           if (event.button !== 0) return
           const target = event.target as HTMLElement | null
           if (target === null || target.closest('button') !== null) return
-          const title = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
-          if (title === '' || title === '工作区' || title === '未分组') return
-          // Let the native row expand, then follow its first Session row. This
-          // keeps the native tree's own navigation and avoids a second route.
-          window.setTimeout(() => {
-            const sessions = [...(row.parentElement?.querySelectorAll<HTMLElement>('[class*="sessionRow"]') ?? [])]
-            const session = sessions.find(item => {
-              const sessionTitle = item.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
-              return sessionTitle === title || sessionTitle.includes(title)
-            })
-            session?.click()
-          }, 120)
+          openConversation()
+        })
+        row.addEventListener('keydown', (event) => {
+          if (event.target !== row || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          event.preventDefault()
+          row.click()
         })
       }
     }

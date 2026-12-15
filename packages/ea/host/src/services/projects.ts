@@ -21,6 +21,14 @@ import { buildFlowPlan, buildManualPlan, refreshProjectPlan, type ManualPlanStag
 import { writeProjectPlanDocument } from './project-plan-document.ts'
 import { syncPlanCalendar } from './project-plan-calendar.ts'
 
+/** A project request conflicts with the project's current state. */
+export class ProjectStateError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ProjectStateError'
+  }
+}
+
 export interface ProjectServiceOptions {
   ctx: CordisContextLike
   store: EnterpriseStore
@@ -287,9 +295,10 @@ export class ProjectService {
    */
   reopen(projectId: string): Project {
     const project = this.store.getProject(projectId)
-    if (project === undefined) throw new Error('未知项目。')
-    if (project.status !== 'completed') throw new Error('只有已完成的项目需要重新开启。')
+    if (project === undefined) throw new ProjectStateError('未知项目。')
+    if (project.status !== 'completed') throw new ProjectStateError('只有已完成的项目需要重新开启。')
     const plan = this.store.getProjectPlan(projectId)
+    let reopened: ProjectExecutionPlan | undefined
     if (plan !== undefined) {
       const stages = [...plan.stages]
       for (let index = stages.length - 1; index >= 0; index -= 1) {
@@ -298,10 +307,22 @@ export class ProjectService {
         stages[index] = { ...stage, status: 'awaiting_acceptance', acceptedAt: undefined, acceptedBy: undefined }
         break
       }
-      this.store.setProjectPlan({ ...plan, stages, updatedAt: nowIso() })
+      reopened = this.store.setProjectPlan({ ...plan, stages, version: plan.version + 1, updatedAt: nowIso() })
     }
     const next = this.store.updateProject(projectId, { status: 'active', deliveredAt: undefined })
-    if (next === undefined) throw new Error('项目无法重新开启。')
+    if (next === undefined) throw new ProjectStateError('项目无法重新开启。')
+    if (reopened !== undefined) {
+      const refreshed = refreshProjectPlan(this.store, projectId) ?? reopened
+      writeProjectPlanDocument(next, refreshed, this.store.listTasks(projectId))
+      syncPlanCalendar(this.store, next, refreshed)
+    }
+    this.audit.append({
+      actorType: 'user',
+      projectId,
+      action: 'project.reopen',
+      decision: 'executed',
+      result: next.name,
+    })
     return next
   }
 

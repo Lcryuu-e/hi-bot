@@ -71,6 +71,7 @@ export function ProjectPlanPanel({ projectId, tasks }: { readonly projectId: str
   const save = (): void => {
     if (data === null || data === undefined) return
     act(() => projectsApi.patchPlan(projectId, {
+      version: data.version,
       baseline: {
         goal,
         scope,
@@ -172,7 +173,7 @@ export function ProjectPlanPanel({ projectId, tasks }: { readonly projectId: str
                   <label>验收人
                     <select
                       value={draft.acceptanceBy}
-                      disabled={stage.status === 'accepted'}
+                      disabled={stage.status === 'accepted' || index === data.stages.length - 1 || stageTasks.some(task => task.kind === 'gate')}
                       onChange={event => setDraft(stage.id, { acceptanceBy: event.target.value as 'user' | 'lead' })}
                     >
                       <option value="user">用户</option>

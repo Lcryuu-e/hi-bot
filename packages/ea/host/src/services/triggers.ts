@@ -92,9 +92,11 @@ export class TriggerService {
 
   start(): void {
     if (this.timer) return
-    this.timer = setInterval(() => void this.tick(), 30_000)
+    this.timer = setInterval(() => {
+      this.tick().catch(error => { this.deps.log?.('trigger tick failed', error) })
+    }, 30_000)
     if (typeof this.timer.unref === 'function') this.timer.unref()
-    void this.tick()
+    this.tick().catch(error => { this.deps.log?.('trigger tick failed', error) })
   }
 
   stop(): void {

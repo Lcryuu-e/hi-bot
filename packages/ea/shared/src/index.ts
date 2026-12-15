@@ -703,6 +703,8 @@ export const ProjectPatchSchema = z.object({
   ontologyDomain: z.string().optional(),
   /** Apply or change the business flow; applying instantiates its tasks once. */
   flowId: Id.optional(),
+  /** Optimistic concurrency guard: the updatedAt the edit was based on. */
+  expectedUpdatedAt: z.string().optional(),
 })
 export type ProjectPatch = z.infer<typeof ProjectPatchSchema>
 
@@ -1633,6 +1635,8 @@ export type ProjectPlanStagePatch = z.infer<typeof ProjectPlanStagePatchSchema>
 export const ProjectPlanPatchSchema = z.object({
   baseline: ProjectPlanBaselineSchema.partial().optional(),
   stages: z.array(ProjectPlanStagePatchSchema).optional(),
+  /** Version the patch was based on; a stale version is refused. */
+  version: z.number().int().positive().optional(),
 })
 export type ProjectPlanPatch = z.infer<typeof ProjectPlanPatchSchema>
 

@@ -443,7 +443,7 @@ body[data-ea-mode="projects"] button[aria-label*="新建会话"] { display: none
 
 
 /* ---------- overlays ---------- */
-.ea-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(16, 20, 28, 0.32); display: flex; justify-content: flex-end; }
+.ea-overlay { position: fixed; inset: 0; z-index: 1200; background: rgba(16, 20, 28, 0.32); display: flex; justify-content: flex-end; }
 .ea-overlay-center { justify-content: center; align-items: center; padding: 32px; }
 .ea-drawer, .ea-modal {
   background: var(--ea-elev); color: var(--ea-text);
@@ -464,7 +464,7 @@ body[data-ea-mode="projects"] button[aria-label*="新建会话"] { display: none
 
 /* ---------- toasts ---------- */
 .ea-toasts {
-  position: fixed; right: 22px; bottom: 22px; z-index: 90; display: flex; flex-direction: column; gap: 8px; max-width: 380px;
+  position: fixed; right: 22px; bottom: 22px; z-index: 1300; display: flex; flex-direction: column; gap: 8px; max-width: 380px;
   font-family: var(--dsh-font-family-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
 }
 .ea-toast { display: flex; align-items: flex-start; gap: 8px; background: #ffffff; color: #1a1d23; border: 1px solid #e5e7eb; border-radius: 10px; padding: 9px 12px; font-size: 12.5px; line-height: 1.55; box-shadow: 0 8px 24px rgba(16, 24, 40, 0.14); animation: ea-toast-in 160ms ease; }
@@ -538,7 +538,7 @@ body[data-ea-mode="projects"] button[aria-label*="新建会话"] { display: none
 .ea-im-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .ea-im-error { color: var(--dsw-alias-state-error-primary, #ff6b6b); font-size: 12px; margin: 0; }
 body.ea-child-session [class*="composerStack"] { display: none !important; }
-[class*="viewsMore"] { display: none !important; }
+body.ea-child-session [class*="viewsMore"] { display: none !important; }
 .ea-child-artifacts { display: flex; align-items: center; gap: 4px; max-width: 360px; overflow: hidden; }
 .ea-child-artifact {
   display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 5px;
@@ -1173,8 +1173,6 @@ body[data-ea-board-focus] button[aria-label="收起侧边栏"] { display: none !
 .ea-v4-project-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-top: auto; margin-bottom: auto; }
 .ea-v4-big-number { font-size: 64px; line-height: .95; font-weight: 700; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
 .ea-v4-big-number small { font-size: 24px; letter-spacing: -.02em; }
-.ea-v4-project-detail { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-bottom: 3px; }
-.ea-v4-project-detail > span:first-child { font-size: 11px; opacity: .72; white-space: nowrap; }
 .ea-v4-gate-track-light i { background: rgba(0,0,0,.14); }
 .ea-v4-gate-track-light i.is-done { background: #2a1513; opacity: .72; }
 .ea-v4-blue .ea-v4-gate-track-light i.is-done, .ea-v4-blue .ea-v4-gate-track i.is-done { background: #10252b; opacity: .65; }

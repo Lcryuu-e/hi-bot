@@ -154,7 +154,7 @@ function PendingQuestionCard({ sessionId, records }: {
           {entry.questions.flatMap(question => (question.options ?? []).map(option => option.label)).join(' / ')}
         </div>
       ) : null}
-      <p className="ea-attention-context">该问题在你开启下一轮对话前一直有效。请打开该会话，在原生提问卡里回答；即使 Bot 已先给出回答，你补答后它仍会按这条信息再回复一轮。</p>
+      <p className="ea-attention-context">该问题正在所属会话里等待回答，请打开该会话，在原生提问卡里作答。</p>
       <div className="ea-control-actions">
         <button type="button" className="ea-btn ea-btn-primary" onClick={open}>去会话中回答</button>
       </div>

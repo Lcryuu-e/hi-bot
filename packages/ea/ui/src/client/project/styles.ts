@@ -10,7 +10,6 @@ export const projectStyles = String.raw`
 .ea-project-config { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
 .ea-project-config .ea-field { margin: 0; }
 .ea-config-note { margin-top: 8px; }
-.ea-project-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .ea-project-empty {
   margin: auto; padding: 24px; max-width: 320px; text-align: center;
   font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-tertiary, #7c8590);
@@ -63,7 +62,7 @@ export const projectStyles = String.raw`
 .ea-plan-form label, .ea-plan-date-form label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }
 .ea-plan-form textarea, .ea-plan-form input, .ea-plan-date-form input, .ea-plan-date-form select { width: 100%; box-sizing: border-box; border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); border-radius: 7px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); color: var(--dsw-alias-label-primary, #20242a); padding: 6px 8px; font: inherit; font-size: 11.5px; }
 .ea-plan-form textarea { resize: vertical; }
-.ea-plan-date-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 9px; }
+.ea-plan-date-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 9px; }
 .ea-plan-date-form .ea-plan-check { flex-direction: row; align-items: center; gap: 5px; align-self: end; padding-bottom: 5px; }
 .ea-plan-date-form .ea-plan-check input { width: auto; }
 .ea-plan-native-hint { font-size: 10.5px; color: var(--dsw-alias-label-tertiary, #7c8590); }

@@ -78,9 +78,11 @@ export class RouterService {
 
   start(): void {
     if (this.timer) return
-    this.timer = setInterval(() => void this.tick(), this.currentIntervalMs())
+    this.timer = setInterval(() => {
+      this.tick().catch(error => { this.options.log?.('router tick failed', error) })
+    }, this.currentIntervalMs())
     if (typeof this.timer.unref === 'function') this.timer.unref()
-    void this.tick()
+    this.tick().catch(error => { this.options.log?.('router tick failed', error) })
   }
 
   stop(): void {
@@ -99,14 +101,18 @@ export class RouterService {
     }
     for (const delegation of this.options.store.listDelegations({ status: 'running' })) {
       if (Date.now() - Date.parse(delegation.updatedAt) <= this.currentStallMs()) continue
-      this.options.attention?.create({
-        parentSessionId: delegation.parentSessionId,
-        delegationId: delegation.id,
-        authorBotId: delegation.botId,
-        kind: 'stalled',
-        question: `个人委派「${delegation.title}」超过 ${Math.round(this.currentStallMs() / 60_000)} 分钟没有更新。`,
-        context: delegation.summary ?? delegation.brief,
-      })
+      try {
+        this.options.attention?.create({
+          parentSessionId: delegation.parentSessionId,
+          delegationId: delegation.id,
+          authorBotId: delegation.botId,
+          kind: 'stalled',
+          question: `个人委派「${delegation.title}」超过 ${Math.round(this.currentStallMs() / 60_000)} 分钟没有更新。`,
+          context: delegation.summary ?? delegation.brief,
+        })
+      } catch (error) {
+        this.options.log?.('router stalled sweep failed', delegation.id, error)
+      }
     }
   }
 

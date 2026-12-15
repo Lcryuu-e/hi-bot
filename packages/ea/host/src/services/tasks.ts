@@ -42,6 +42,14 @@ export class SteerInputError extends Error {
   }
 }
 
+/** A task control request conflicts with the task's current state. */
+export class TaskStateError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'TaskStateError'
+  }
+}
+
 export interface TaskServiceOptions {
   store: EnterpriseStore
   orchestrator: AgentOrchestrator
@@ -446,7 +454,7 @@ export class TaskService {
       throw new SteerInputError('补充/纠偏内容以“见下/如下”结尾但缺少正文；请把具体改法一起写入。')
     }
     const sent = await this.orchestrator.steerTask(project, task, message, input.actor)
-    if (!sent) throw new Error('Task has no live worker session to steer')
+    if (!sent) throw new TaskStateError('任务尚未派发或工作会话已结束，暂时不能追加指令。')
     const next = this.store.updateTask(project.id, taskId, { status: task.status === 'planning' ? 'planning' : 'running' }) ?? task
     this.event(project, next, 'task.steer', input.actor, { message: input.message.slice(0, 500) })
     this.store.appendMessage({

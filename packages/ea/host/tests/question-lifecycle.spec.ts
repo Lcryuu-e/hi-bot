@@ -1,4 +1,4 @@
-/** A timed-out question stays answerable until the Session's next turn. */
+/** A timed-out question is retired; it cannot be answered after its call settles. */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -59,23 +59,26 @@ function timeoutError(): Error & { code: string } {
 }
 
 describe('question lifecycle', () => {
-  it('keeps a timed-out question answerable instead of settling it', async () => {
+  it('reports the timeout and closes the wait', async () => {
     const { orchestrator, handlers, settled } = setup()
+    const timedOut: string[] = []
+    orchestrator.setQuestionTimedOutHandler((sessionId, callId) => { timedOut.push(sessionId + ':' + callId) })
     await expect(ask(handlers, 's1', 'call_1', () => Promise.reject(timeoutError()))).rejects.toThrow()
     expect(settled).toEqual([])
+    expect(timedOut).toEqual(['s1:call_1'])
     expect(orchestrator.hasPendingQuestion('s1', 'call_1')).toBe(false)
-    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(true)
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(false)
   })
 
-  it('does not drop a continued question when the pending tool result lands', async () => {
+  it('does not resurrect a timed-out question when the pending tool result lands', async () => {
     const { orchestrator, handlers } = setup()
     await expect(ask(handlers, 's1', 'call_1', () => Promise.reject(timeoutError()))).rejects.toThrow()
     const onSession = handlers.get('session/event')
     onSession?.({ id: 's1' }, { type: 'tool/result', data: { toolCallId: 'call_1' } })
-    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(true)
+    expect(orchestrator.hasPendingQuestion('s1', 'call_1')).toBe(false)
   })
 
-  it('closes a continued question when its late reply arrives', async () => {
+  it('closes a timed-out question when its late reply arrives', async () => {
     const { orchestrator, handlers } = setup()
     await expect(ask(handlers, 's1', 'call_1', () => Promise.reject(timeoutError()))).rejects.toThrow()
     let replied: string[] | undefined
@@ -92,9 +95,8 @@ describe('question lifecycle', () => {
   it('lets the next queued user message retire a continued question', async () => {
     const { orchestrator, handlers } = setup()
     await expect(ask(handlers, 's1', 'call_1', () => Promise.reject(timeoutError()))).rejects.toThrow()
-    // Continued, not blocking: the turn-boundary handler is allowed to retire it.
     expect(orchestrator.hasPendingQuestion('s1', 'call_1')).toBe(false)
-    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(true)
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(false)
     let retired: string | undefined
     orchestrator.setNewUserTurnHandler((sessionId) => { retired = sessionId })
     const onSession = handlers.get('session/event')
@@ -119,7 +121,7 @@ describe('question lifecycle', () => {
       },
     })
     expect(orchestrator.hasPendingQuestion('s1', 'call_1')).toBe(false)
-    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(true)
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_1')).toBe(false)
   })
 
   it('reads the tool envelope so a pending result still clears the wait', async () => {
@@ -137,7 +139,7 @@ describe('question lifecycle', () => {
       },
     })
     expect(orchestrator.hasPendingQuestion('s1', 'call_env')).toBe(false)
-    expect(orchestrator.hasAnswerableQuestion('s1', 'call_env')).toBe(true)
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_env')).toBe(false)
   })
 
   it('closes the record when the tool result carries a real answer', async () => {
@@ -182,9 +184,8 @@ describe('question lifecycle', () => {
     })
     expect(timedOut).toEqual(['s1:call_to'])
     // A late answer must not look possible any more.
-    expect(orchestrator.hasAnswerableQuestion('s1', 'call_to')).toBe(true)
+    expect(orchestrator.hasAnswerableQuestion('s1', 'call_to')).toBe(false)
     expect(orchestrator.hasPendingQuestion('s1', 'call_to')).toBe(false)
-    expect(handlers.get('session/event')).toBeDefined()
   })
 
   it('settles a real answer and a cancelled wait', async () => {

@@ -160,6 +160,10 @@ function installPanels(ctx: ClientContext, shell: ShellStore): void {
   )), 'ea-ui: main-board')
 }
 
+interface WorkspacesLike {
+  list: { getSnapshot: () => { items: Array<{ workspaceId: string; path: string }> } }
+}
+
 /** Open a project's lead conversation when its native workspace row is clicked. */
 function installProjectRows(ctx: ClientContext, shell: ShellStore): void {
   ctx.effect(() => {
@@ -168,30 +172,34 @@ function installProjectRows(ctx: ClientContext, shell: ShellStore): void {
       for (const row of document.querySelectorAll<HTMLElement>('[class*="projectRow"]')) {
         if (bound.has(row)) continue
         bound.add(row)
-        // The native tree puts a project row and its session rows in the same
-        // group section; the row's own parent is only the row wrapper.
+        // Map the workspace row to its project by workspace identity/path, not
+        // by session title: a lead Session may be renamed independently.
+        const resolveProjectId = async (): Promise<string | undefined> => {
+          const title = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
+          if (title === '' || title === '工作区' || title === '未分组') return undefined
+          const projects = await projectsApi.list()
+          const key = row.dataset.rowKey?.replace(/^workspace:/, '')
+          const workspaces = ctx.get?.('workspaces') as WorkspacesLike | undefined
+          const workspace = workspaces?.list.getSnapshot().items.find(item => item.workspaceId === key)
+          return projects.find(project => workspace !== undefined && project.workspacePath === workspace.path)?.id
+            ?? projects.find(project => project.name === title)?.id
+        }
         const openConversation = (): void => {
-          const target = row.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
-          if (target === '' || target === '工作区' || target === '未分组') return
-          const attempt = (left: number): void => {
-            const scope = row.closest<HTMLElement>('[class*="groupSection"]') ?? row.parentElement
-            const sessions = [...(scope?.querySelectorAll<HTMLElement>('[class*="sessionRow"]') ?? [])]
-            const session = sessions.find(item => {
-              const sessionTitle = item.querySelector<HTMLElement>('[class*="title"]')?.textContent?.trim() ?? ''
-              return sessionTitle === target || sessionTitle.includes(target)
-            })
-            if (session !== undefined) { session.click(); return }
-            if (left > 0) window.setTimeout(() => { attempt(left - 1) }, 60)
-          }
-          // Let the native row expand, then follow its first Session row. The
-          // tree can render asynchronously, so retry briefly instead of one
-          // fixed delay.
-          window.setTimeout(() => { attempt(25) }, 120)
+          void resolveProjectId().then((projectId) => {
+            if (projectId === undefined) return
+            navigationFor(ctx, shell).openProjectConversation(projectId)
+          }).catch(() => { /* the row stays a native tree row when the lookup fails */ })
         }
         row.addEventListener('click', (event) => {
           if (event.button !== 0) return
           const target = event.target as HTMLElement | null
           if (target === null || target.closest('button') !== null) return
+          // An expanded row's native click would fold the group and hide the
+          // Session we are about to open; the navigation itself reveals it.
+          if (row.getAttribute('aria-expanded') === 'true') {
+            event.preventDefault()
+            event.stopPropagation()
+          }
           openConversation()
         })
         row.addEventListener('keydown', (event) => {

@@ -68,11 +68,11 @@ function OverviewBlock({ total, active, completedProjects, current, completed }:
   )
 }
 
-function TokenBlock({ trend, total }: { readonly trend: BoardOverview['tokenTrend']; readonly total: number }): ReactNode {
+function TokenBlock({ trend, total, scope }: { readonly trend: BoardOverview['tokenTrend']; readonly total: number; readonly scope?: string }): ReactNode {
   const max = Math.max(...trend.map(item => item.tokens), 1)
   return (
     <section className="ea-b7-panel ea-b7-ink ea-b7-token">
-      <header><h2>用量趋势</h2><span>近 7 天 · {tokenLabel(total)} Token</span></header>
+      <header><h2>用量趋势</h2><span title={scope}>近 7 天 · {tokenLabel(total)} Token</span></header>
       {trend.length === 0 ? <span className="ea-b7-empty">暂无 Token 记录</span> : (
         <div className="ea-b7-bars">
           {trend.map((item, index) => (
@@ -263,7 +263,7 @@ export function BoardPanel({ onExit }: { readonly onExit: () => void }): ReactNo
       <div className="ea-b7-layout">
         <div className="ea-b7-left">
           <OverviewBlock total={data.projects.total} active={data.projects.active} completedProjects={data.projects.completed ?? 0} current={data.tasks.current} completed={data.tasks.completed7d} />
-          <TokenBlock trend={data.tokenTrend} total={data.tokenTotal} />
+          <TokenBlock trend={data.tokenTrend} total={data.tokenTotal} {...(data.tokenScope === undefined ? {} : { scope: data.tokenScope })} />
           <CalendarBlock />
         </div>
         <TimelineBlock projects={data.timeline} />

@@ -1,6 +1,6 @@
 /**
- * /enterprise HTTP API. Routes follow docs/CONTRACTS.md. Local mode relies on
- * the loopback listener; remote auth is a later milestone.
+ * /enterprise HTTP API. Routes follow docs/CONTRACTS.md. Requests pass the
+ * connection layer's browser cookie and Host/Origin fence; liveness is public.
  */
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -133,8 +133,8 @@ async function readBody(req: HttpRequestLike): Promise<Record<string, unknown>> 
       throw new Error('body must be a JSON object')
     }
     return parsed as Record<string, unknown>
-  } catch (error) {
-    throw new HttpError(400, 'INVALID_JSON', error instanceof Error ? error.message : '请求体不是合法的 JSON。')
+  } catch {
+    throw new HttpError(400, 'INVALID_JSON', '请求体不是合法的 JSON。')
   }
 }
 
@@ -194,8 +194,18 @@ function registerRoutes(ctx: CordisContextLike, deps: ApiDeps): Disposer | undef
     const url = new URL(req.url ?? '/', 'http://localhost')
     const path = url.pathname.startsWith('/enterprise') ? url.pathname.slice('/enterprise'.length) : url.pathname
     const method = (req.method ?? 'GET').toUpperCase()
+    // Liveness is deliberately anonymous: it reveals only service identity and
+    // uptime, and the UI/ops probe must work with an expired login cookie.
+    const liveness = method === 'GET' && path === '/api/health'
     const connection = connectionOf()
-    if (connection?.requestRejection !== undefined) {
+    if (!liveness && connection?.requestRejection === undefined) {
+      deps.log?.('enterprise api: connection service unavailable; refusing request')
+      res.statusCode = 503
+      res.setHeader('content-type', 'application/json; charset=utf-8')
+      res.end(JSON.stringify({ code: 'NOT_READY', message: '鉴权服务尚未就绪，请稍后重试。' }))
+      return
+    }
+    if (!liveness && connection?.requestRejection !== undefined) {
       const rejection = connection.requestRejection(req)
       if (rejection !== undefined) {
         res.statusCode = rejection
@@ -207,8 +217,10 @@ function registerRoutes(ctx: CordisContextLike, deps: ApiDeps): Disposer | undef
     if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
       const declared = req.headers['content-type']
       const type = Array.isArray(declared) ? declared.join(',') : String(declared ?? '')
+      const mediaType = type.split(';')[0]?.trim().toLowerCase() ?? ''
       const length = Number(req.headers['content-length'] ?? '0')
-      if ((type !== '' && !type.toLowerCase().startsWith('application/json')) || (type === '' && length > 0)) {
+      const chunked = req.headers['transfer-encoding'] !== undefined
+      if ((mediaType !== '' && mediaType !== 'application/json') || (mediaType === '' && (length > 0 || chunked))) {
         res.statusCode = 415
         res.setHeader('content-type', 'application/json; charset=utf-8')
         res.end(JSON.stringify({ code: 'UNSUPPORTED_MEDIA_TYPE', message: '请求体必须是 application/json。' }))
@@ -225,7 +237,7 @@ function registerRoutes(ctx: CordisContextLike, deps: ApiDeps): Disposer | undef
         sendJson(res, status, { code: error.code, message: error.message })
       } else {
         deps.log?.('enterprise api error', error)
-        sendJson(res, 500, { code: 'INTERNAL_ERROR', message: error instanceof Error ? error.message : String(error) })
+        sendJson(res, 500, { code: 'INTERNAL_ERROR', message: '服务内部错误，请稍后重试。' })
       }
     }
   }
@@ -713,7 +725,9 @@ async function route(
     const roots = [
       ...deps.store.listProjects().map(project => resolve(project.workspacePath)),
       ...deps.store.listDelegations().flatMap(delegation => delegation.workspacePath === undefined ? [] : [resolve(delegation.workspacePath)]),
-    ]
+    ].flatMap(root => {
+      try { return [realpathSync(root)] } catch { return [root] }
+    })
     let realRequested = requested
     try { realRequested = realpathSync(requested) } catch { throw new HttpError(404, 'ARTIFACT_NOT_FOUND', '产物文件不存在') }
     const inside = roots.some(root => realRequested === root || realRequested.startsWith(root + sep))
@@ -736,6 +750,8 @@ async function route(
     const asciiName = filename.replace(/[^\x20-\x7e]/g, '_').replaceAll('"', '')
     res.setHeader('content-disposition', `inline; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(filename)}`)
     res.setHeader('cache-control', 'private, max-age=60')
+    res.setHeader('x-content-type-options', 'nosniff')
+    res.setHeader('content-security-policy', "default-src 'none'; sandbox")
     res.end(readFileSync(realRequested))
     return
   }
@@ -900,7 +916,7 @@ async function route(
         // A delivered project is 100% complete; a reopened project's ad-hoc
         // task must not make a completed delivery look unfinished.
         progress: project.status === 'completed' ? 100 : tasks.length === 0 ? 0 : Math.round((done.length / tasks.length) * 100),
-        completedNodes: done.length,
+        completedNodes: project.status === 'completed' ? tasks.length : done.length,
         nodeTotal: tasks.length,
         lastActivityAt: project.updatedAt,
       }
@@ -921,7 +937,7 @@ async function route(
       tokenTotal: tokenTrend.reduce((sum, item) => sum + item.tokens, 0),
       // Token figures differ by scope; expose every scope the dashboard talks
       // about instead of one unexplained number.
-      tokenScope: 'tokenTotal = 所选区间内已关联项目的用量；tokenTotal7d = 同区间全部来源',
+      tokenScope: 'tokenTotal = 所选区间内已关联项目的用量；tokenTotal7d = 同区间全部来源；tokenTotalAll = 全部历史记录',
       tokenTotal7d: usageAll.reduce((sum, item) => sum + item.totalTokens, 0),
       tokenTotalAll: deps.store.listTokenUsage().reduce((sum, item) => sum + item.totalTokens, 0),
       timeline,
@@ -1111,6 +1127,13 @@ async function route(
           throw error
         }
         const stage = accepted.stages.find(item => item.id === segments[5])
+        deps.audit.append({
+          actorType: 'user',
+          projectId: project.id,
+          action: 'project.stage.accept',
+          decision: 'executed',
+          result: stage?.title ?? String(segments[5]),
+        })
         deps.projects.completeIfDone(project.id)
         sendJson(res, 200, accepted)
         if (stage !== undefined) {
@@ -1145,10 +1168,13 @@ async function route(
         const parsed = parse(ProjectPatchSchema, await readBody(req)) as Record<string, unknown>
         const expected = parsed.expectedUpdatedAt
         delete parsed.expectedUpdatedAt
-        if (expected !== undefined && String(expected) !== project.updatedAt) {
+        // Re-read after the body await: the route's first lookup may be stale by
+        // the time a second writer's body has arrived.
+        const fresh = deps.store.getProject(project.id) ?? project
+        if (expected !== undefined && String(expected) !== fresh.updatedAt) {
           throw new HttpError(409, 'E_STATE', '项目已被其他操作修改，请刷新后重试。')
         }
-        sendJson(res, 200, await deps.projects.update(project, parsed as never))
+        sendJson(res, 200, await deps.projects.update(fresh, parsed as never))
         return
       }
       if (segments.length === 4 && segments[3] === 'members' && method === 'GET') {
@@ -1187,10 +1213,7 @@ async function route(
           try {
             task = deps.tasks.create(project, input, 'lead')
           } catch (error) {
-            const message = error instanceof Error ? error.message : String(error)
-            if (message.includes('已完成') || message.includes('已验收')) {
-              throw new HttpError(409, 'E_STATE', message)
-            }
+            if (error instanceof TaskStateError) throw new HttpError(409, 'E_STATE', error.message)
             throw error
           }
           if ((input as { assigneeBotId?: string }).assigneeBotId) {
@@ -1278,7 +1301,13 @@ async function route(
           outputTokens: rows.reduce((sum, item) => sum + item.outputTokens, 0),
           cacheReadTokens,
           cacheWriteTokens,
-          hitRate: inputTokens + cacheReadTokens === 0 ? 0 : cacheReadTokens / (inputTokens + cacheReadTokens),
+          // Kept on the R19 denominator (total tokens) so the number is comparable
+          // across rounds; cacheWrite is reported separately and marked unsupported
+          // when the upstream usage event never carries it.
+          hitRate: rows.reduce((sum, item) => sum + item.totalTokens, 0) === 0
+            ? 0
+            : cacheReadTokens / rows.reduce((sum, item) => sum + item.totalTokens, 0),
+          cacheWriteSupported: rows.some(item => item.cacheWriteTokens > 0),
           totalTokens: rows.reduce((sum, item) => sum + item.totalTokens, 0),
           sources: [...new Set(rows.map(item => item.source).filter((value): value is string => value !== undefined))],
         })

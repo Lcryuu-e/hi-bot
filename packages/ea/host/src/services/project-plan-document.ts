@@ -5,7 +5,7 @@
  * recover the approved baseline and stage dates after context compaction.
  * @module @deepseek-ai/dsh-ea-host/services/project-plan-document
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Project, ProjectExecutionPlan, Task } from '@ea/shared'
 
@@ -75,6 +75,14 @@ export function renderProjectPlanMarkdown(project: Project, plan: ProjectExecuti
 export function writeProjectPlanDocument(project: Project, plan: ProjectExecutionPlan, tasks: readonly Task[]): string {
   mkdirSync(project.workspacePath, { recursive: true })
   const path = projectPlanPath(project)
-  writeFileSync(path, renderProjectPlanMarkdown(project, plan, tasks), 'utf8')
+  const markdown = renderProjectPlanMarkdown(project, plan, tasks)
+  // A read must not churn the file, and a crash mid-write must not leave half a
+  // document: only changed content is written, and it is renamed into place.
+  if (existsSync(path)) {
+    try { if (readFileSync(path, 'utf8') === markdown) return path } catch { /* rewrite below */ }
+  }
+  const tmp = `${path}.tmp-${process.pid}`
+  writeFileSync(tmp, markdown, 'utf8')
+  renameSync(tmp, path)
   return path
 }

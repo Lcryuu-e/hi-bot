@@ -192,7 +192,7 @@ export function TaskDetailContent({
       </div>
 
       {usage.data === undefined ? null : (
-        <div className="ea-task-usage">执行用量：{usage.data.requests} 次请求 · {(usage.data.totalTokens / 1000).toFixed(1)}K token</div>
+        <div className="ea-task-usage">执行用量：{usage.data.requests} 次请求 · {(usage.data.totalTokens / 1000).toFixed(1)}K token · 缓存命中 {(usage.data.hitRate * 100).toFixed(1)}%</div>
       )}
       {(decisions.data ?? []).length > 0 ? (
         <section className="ea-task-decision-history">

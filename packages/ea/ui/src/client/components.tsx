@@ -556,12 +556,17 @@ export function SearchInput({ value, onChange, placeholder }: { value: string; o
  * @param onClose - close callback.
  * @returns the ref to attach to the dialog element.
  */
+const openDialogStack: symbol[] = []
+
 function useDialogFocus<T extends HTMLElement>(open: boolean, onClose: () => void) {
   const panelRef = useRef<T | null>(null)
+  const tokenRef = useRef<symbol>(Symbol('dialog'))
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   useEffect(() => {
     if (!open) return undefined
+    const token = tokenRef.current
+    openDialogStack.push(token)
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const panel = panelRef.current
     const focusables = (): HTMLElement[] => panel === null
@@ -571,6 +576,9 @@ function useDialogFocus<T extends HTMLElement>(open: boolean, onClose: () => voi
     const first = focusables()[0]
     ;(first ?? panel)?.focus()
     const onKey = (event: KeyboardEvent): void => {
+      // Only the topmost dialog handles Tab/Escape; stacking must not close the
+      // dialog underneath with the same key press.
+      if (openDialogStack[openDialogStack.length - 1] !== token) return
       if (event.key === 'Escape') {
         event.preventDefault()
         closeRef.current()
@@ -596,6 +604,8 @@ function useDialogFocus<T extends HTMLElement>(open: boolean, onClose: () => voi
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
+      const index = openDialogStack.indexOf(token)
+      if (index !== -1) openDialogStack.splice(index, 1)
       previous?.focus()
     }
   }, [open])

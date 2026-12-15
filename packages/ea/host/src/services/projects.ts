@@ -312,9 +312,15 @@ export class ProjectService {
     const next = this.store.updateProject(projectId, { status: 'active', deliveredAt: undefined })
     if (next === undefined) throw new ProjectStateError('项目无法重新开启。')
     if (reopened !== undefined) {
-      const refreshed = refreshProjectPlan(this.store, projectId) ?? reopened
-      writeProjectPlanDocument(next, refreshed, this.store.listTasks(projectId))
-      syncPlanCalendar(this.store, next, refreshed)
+      try {
+        const refreshed = refreshProjectPlan(this.store, projectId) ?? reopened
+        writeProjectPlanDocument(next, refreshed, this.store.listTasks(projectId))
+        syncPlanCalendar(this.store, next, refreshed)
+      } catch (error) {
+        // The project is already active; a projection failure must not undo or
+        // mask that. The next plan read re-materialises the projections.
+        this.log('reopen projections failed', projectId, error)
+      }
     }
     this.audit.append({
       actorType: 'user',

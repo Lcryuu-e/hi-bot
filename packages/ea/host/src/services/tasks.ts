@@ -21,7 +21,7 @@ import {
   type TaskPlanSubmit,
   type TaskPlanReview,
 } from '@ea/shared'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { makeId, nowIso, type EnterpriseStore, type TaskEvent } from '../store.ts'
@@ -154,15 +154,15 @@ export class TaskService {
   }
 
   create(project: Project, input: TaskCreate, actor: 'user' | 'lead' = 'lead'): Task {
-    if (project.status === 'archived') throw new Error('Project is archived')
-    if (project.status === 'completed') throw new Error('项目已完成，不能再新建任务；如需补交请先重新开启项目。')
+    if (project.status === 'archived') throw new TaskStateError('项目已归档，不能新建任务。')
+    if (project.status === 'completed') throw new TaskStateError('项目已完成，不能再新建任务；如需补交请先重新开启项目。')
     const kind = input.kind ?? 'work'
     const plan = this.store.getProjectPlan(project.id)
     const acceptedStage = input.flowNodeId === undefined
       ? undefined
       : plan?.stages.find(stage => stage.flowNodeId === input.flowNodeId && stage.acceptedAt !== undefined)
     if (acceptedStage !== undefined) {
-      throw new Error('阶段「' + acceptedStage.title + '」已验收，不能自动补交任务；请先让用户确认并重新开启阶段。')
+      throw new TaskStateError('阶段「' + acceptedStage.title + '」已验收，不能自动补交任务；请先让用户确认并重新开启阶段。')
     }
     const dependsOn = input.dependsOn ?? []
     if (kind === 'gate') {
@@ -929,17 +929,21 @@ export class TaskService {
 
   /** Require every recorded artifact to exist inside the project workspace. */
   private normalizeArtifacts(project: Project, task: Task, artifacts: readonly string[] | undefined): string[] {
-    const root = resolve(project.workspacePath)
+    const root = realpathSync(resolve(project.workspacePath))
     const artifactsRoot = join(root, 'artifacts')
     mkdirSync(artifactsRoot, { recursive: true })
     return (artifacts ?? []).map(raw => {
-      const path = resolve(isAbsolute(raw) ? raw : (task.workspacePath ?? project.workspacePath), raw)
+      const base = task.workspacePath === undefined ? root : resolve(task.workspacePath)
+      const candidate = resolve(isAbsolute(raw) ? raw : base, raw)
+      if (!existsSync(candidate)) throw new Error('产物文件不存在：' + raw)
+      // A symlink is not an artifact: checking it only by string prefix would
+      // let a link inside the workspace copy an outside file into artifacts.
+      if (lstatSync(candidate).isSymbolicLink()) throw new Error('产物不能是符号链接：' + raw)
+      const path = realpathSync(candidate)
       if (path !== root && !path.startsWith(root + sep)) {
-        throw new Error('Artifacts must stay inside the project workspace: ' + raw)
+        throw new Error('产物必须位于项目工作区内：' + raw)
       }
-      if (!existsSync(path) || !statSync(path).isFile()) {
-        throw new Error('Artifact does not exist: ' + raw)
-      }
+      if (!statSync(path).isFile()) throw new Error('产物不是文件：' + raw)
       if (path.startsWith(artifactsRoot + sep)) return path
       const target = join(artifactsRoot, basename(path))
       copyFileSync(path, target)

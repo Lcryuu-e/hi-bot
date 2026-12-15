@@ -187,12 +187,6 @@ export class AttentionService {
   }
 
   /**
-   * Retire a question record whose original turn or topic is gone.
-   * @param id - attention id.
-   * @param reason - why the record no longer applies.
-   * @returns the updated item, or undefined when it was already settled.
-   */
-  /**
    * Retire earlier questions when the user starts a new turn.
    * @param input.sessionId - Session that received the message.
    * @param input.projectId - Project it speaks for, when the caller is user-facing.
@@ -218,12 +212,6 @@ export class AttentionService {
     return retired
   }
 
-  /**
-   * Retire a question when the next user turn starts in its Session.
-   * @param sessionId - Session that asked.
-   * @param reason - why the record no longer applies.
-   * @returns how many records were retired.
-   */
   /**
    * Retire a question whose wait expired without an answer.
    *

@@ -693,7 +693,9 @@ export function Modal({
   const panelRef = useDialogFocus<HTMLDivElement>(open, onClose)
 
   if (!open) return null
-  return (
+  // Portal like Drawer: the app root becomes inert while a dialog is open, and
+  // a modal rendered inside that root would itself become unclickable.
+  const content = (
     <div className="ea-overlay ea-overlay-center" onMouseDown={(event) => { event.preventDefault(); onClose() }}>
       <div className="ea-modal" ref={panelRef} tabIndex={-1} style={{ width }} onMouseDown={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-head">
@@ -710,6 +712,7 @@ export function Modal({
       </div>
     </div>
   )
+  return typeof document === 'undefined' ? content : createPortal(content, document.body)
 }
 
 /* ------------------------------------------------------------------ */

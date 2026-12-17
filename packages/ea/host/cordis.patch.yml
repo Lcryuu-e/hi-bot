@@ -1,4 +1,17 @@
-# @ea/host bundle: the enterprise product host plugin.
+# EA product bundle patch: the enterprise host plugin, product preset and client shell.
+# Loaded as a profile bundle in Desktop and via `--patch ea.overlay.yml` in Web.
+
+- id: ui-plugin-manager
+  disabled: true
+- id: ui-schedule
+  disabled: true
+- id: ui-trajectory
+  disabled: true
+- id: ui-settings-account
+  disabled: true
+- id: ui-account-notifications
+  disabled: true
+
 - insert:
     - id: ea-host
       name: '@ea/host'
@@ -39,3 +52,14 @@
       name: '@deepseek-ai/dsh-agent-team'
     - id: tool-agent-team
       name: '@deepseek-ai/dsh-tool-agent-team'
+
+    - id: ea-ui
+      name: '@ea/ui'
+      config: {}
+
+# Worker presets mount the blocking native ask tool; EA needs the timed form so
+# a question becomes answerable-as-continued instead of blocking a turn forever.
+- id: tool-ask-user
+  config:
+    mode: timed
+    timeout: 120

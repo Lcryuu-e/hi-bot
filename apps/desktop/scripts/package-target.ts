@@ -499,6 +499,15 @@ export async function packageTarget(
       '--pack-destination',
       buildPaths.packedDsh,
     ], buildEnv, REPOSITORY_ROOT)
+    for (const packageDirectory of ['packages/ea/shared', 'packages/ea/host', 'packages/ea/ui']) {
+      await executePreparation([
+        '--dir',
+        packageDirectory,
+        'pack',
+        '--pack-destination',
+        buildPaths.packedDsh,
+      ], buildEnv, REPOSITORY_ROOT)
+    }
     await executePreparation(['run', 'release:pack', '--family', 'vendor', '--out', buildPaths.packedVendor, ...packArguments], buildEnv, REPOSITORY_ROOT)
     rmSync(buildPaths.packedLandlock, { recursive: true, force: true })
     mkdirSync(buildPaths.packedLandlock, { recursive: true })

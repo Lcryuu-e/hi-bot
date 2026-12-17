@@ -25,20 +25,21 @@
     "@deepseek-ai/cordis": "workspace:~"
   },
   "dependencies": {
-    "js-yaml": "^4.1.0"
+    "@deepseek-ai/dsh-scope": "workspace:*",
+    "@deepseek-ai/dsh-session": "workspace:*",
+    "@ea/shared": "workspace:*",
+    "js-yaml": "^4.1.0",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-agent": "workspace:*",
-    "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-subagent": "workspace:*",
     "@deepseek-ai/dsh-tools": "workspace:*",
     "@deepseek-ai/dsh-system-prompt": "workspace:*",
     "@deepseek-ai/dsh-workspace": "workspace:*",
     "@deepseek-ai/dsh-schedule": "workspace:*",
-    "@deepseek-ai/dsh-scope": "workspace:*",
     "@deepseek-ai/dsh-tool-ask-user": "workspace:*",
-    "@deepseek-ai/dsh-app-boot": "workspace:*",
-    "@ea/shared": "workspace:*"
+    "@deepseek-ai/dsh-app-boot": "workspace:*"
   }
 }

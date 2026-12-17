@@ -1,6 +1,6 @@
 {
-  "name": "DeepSeek Harness",
-  "short_name": "DSH",
+  "name": "Hi Bot",
+  "short_name": "Hi Bot",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -35,6 +35,7 @@ import { handoffStyles } from './handoff/styles.ts'
 import { EaSidebar } from './sidebar/EaSidebar.tsx'
 import { SidebarHeader, type EaSidebarHeaderOwnerProps } from './sidebar/SidebarHeader.tsx'
 import { NavRail, type EaNavRailOwnerProps } from './nav/NavRail.tsx'
+import { HibotLogo } from './brand/HibotLogo.tsx'
 import { sidebarStyles } from './sidebar/styles.ts'
 import { botPanelStyles } from './bots/styles.ts'
 import { projectStyles } from './project/styles.ts'
@@ -83,6 +84,16 @@ const ATTENTION_PANEL = 'ea-attention'
 
 /** Global panel id of the board surface behind the rail's third entry. */
 const BOARD_PANEL = 'ea-board'
+
+/** Install the Hi Bot brand mark in the blank-session hero. */
+function installHeroBrand(ctx: ClientContext): void {
+  ctx.effect(() => ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register(
+    { name: 'conversation.hero.brand.mark' },
+    ((props: { size?: number; className?: string }) => (
+      <HibotLogo size={props.size ?? 34} className={props.className} />
+    )) as never,
+  )), 'ea-ui: hero-brand')
+}
 
 /** Install one style block once per client tree. */
 function installStyles(ctx: ClientContext): void {
@@ -713,6 +724,7 @@ export function apply(ctx: ClientContext): void {
   const navigation = navigationFor(ctx, shell)
   ctx.effect(() => installNavigation(navigation), 'ea-ui: navigation')
   installStyles(ctx)
+  installHeroBrand(ctx)
   installProjectRows(ctx, shell)
   installPanels(ctx, shell)
   installSidebar(ctx, shell, links)

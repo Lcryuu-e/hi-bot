@@ -12,7 +12,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { FishLogo } from '@deepseek-ai/dsh-client-ui-primitives'
+import { HibotLogo } from '../brand/HibotLogo.tsx'
 import { BoardIcon, BotsIcon, ProjectsIcon } from '../icons.tsx'
 
 /** Owner share the sidebar shell passes to the rail. */
@@ -77,7 +77,7 @@ export function NavRail(props: EaNavRailOwnerProps & EaNavRailInjected): ReactNo
   return (
     <div className={props.wide ? 'ea-nav-rail' : 'ea-nav-rail ea-nav-rail-compact'}>
       <BrowserTrafficLights />
-      <span className="ea-rail-brand" aria-hidden="true"><FishLogo size={18} /></span>
+      <span className="ea-rail-brand" aria-hidden="true"><HibotLogo size={20} /></span>
       <nav className="ea-nav" aria-label="主导航">
         <NavItem
           label="Bot"

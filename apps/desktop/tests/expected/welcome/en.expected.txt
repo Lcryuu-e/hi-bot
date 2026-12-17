@@ -1,6 +1,6 @@
-DeepSeek Harness
-DeepSeek Harness
-Welcome to DeepSeek Harness
+Hi Bot
+Hi Bot
+Welcome to Hi Bot
 Build potential. Explore intelligence.
 Sign in
 Add API Key

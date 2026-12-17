@@ -1621,6 +1621,11 @@ button[aria-label="账号菜单"] { display: none !important; }
 [data-ea-duplicate-project-session="hidden"] { display: none !important; }
 
 /* ---------- board v7: light palette follows the resolved shell theme ---------- */
+.ea-hibot-logo { display: block; flex: none; }
+body[data-ea-theme="light"] .ea-hibot-logo { filter: invert(1); }
+@media (prefers-color-scheme: light) {
+  body:not([data-ea-theme]) .ea-hibot-logo { filter: invert(1); }
+}
 body[data-ea-theme="light"] .ea-b7 { color: #20242a; background: #f5f6f8; }
 body[data-ea-theme="light"] .ea-b7-top { background: #f5f6f8; }
 body[data-ea-theme="light"] .ea-b7-back { color: #5b6470; }

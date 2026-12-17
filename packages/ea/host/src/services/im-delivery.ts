@@ -9,12 +9,12 @@
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Delegation } from '@ea/shared'
 import type { EnterpriseStore } from '../store.ts'
 import type { CordisContextLike } from '../dsh.ts'
 import { ImBindingDiscovery } from './im-binding-discovery.ts'
+import { resolveHibotHome } from '../product-home.ts'
 
 interface DshImInfo {
   channel: string
@@ -305,7 +305,7 @@ export class ImDeliveryService {
 
   private dingtalkConfig(botId?: string): DingtalkBotConfig | undefined {
     try {
-      const path = join(homedir(), '.dsh', 'integrations', 'dsh-dingtalk', 'config.json')
+      const path = join(resolveHibotHome(), 'integrations', 'dsh-dingtalk', 'config.json')
       const config = JSON.parse(readFileSync(path, 'utf8')) as { bots?: DingtalkBotConfig[] }
       return config.bots?.find(bot => botId !== undefined && (bot as { id?: string }).id === botId) ?? config.bots?.[0]
     } catch {
@@ -315,7 +315,7 @@ export class ImDeliveryService {
 
   private credentialSecret(ref: string): string | undefined {
     try {
-      const path = join(homedir(), '.dsh', '.credentials.yaml')
+      const path = join(resolveHibotHome(), '.credentials.yaml')
       const line = readFileSync(path, 'utf8').split('\n').find(item => item.includes(ref))
       if (line === undefined) return undefined
       return line.split(':').slice(1).join(':').trim().replace(/^['"]|['"]$/g, '')
@@ -341,7 +341,7 @@ export class ImDeliveryService {
 
   private feishuConfig(botId?: string): FeishuBotConfig | undefined {
     try {
-      const path = join(homedir(), '.dsh', 'integrations', 'dsh-feishu', 'config.json')
+      const path = join(resolveHibotHome(), 'integrations', 'dsh-feishu', 'config.json')
       const config = JSON.parse(readFileSync(path, 'utf8')) as { bots?: FeishuBotConfig[] }
       return config.bots?.find(bot => botId !== undefined && (bot as { id?: string }).id === botId) ?? config.bots?.[0]
     } catch {
@@ -417,7 +417,7 @@ export class ImDeliveryService {
 
   private wecomConfig(botId?: string): WecomAppBotConfig | undefined {
     try {
-      const path = join(homedir(), '.dsh', 'integrations', 'dsh-wecom-app', 'config.json')
+      const path = join(resolveHibotHome(), 'integrations', 'dsh-wecom-app', 'config.json')
       const config = JSON.parse(readFileSync(path, 'utf8')) as { bots?: WecomAppBotConfig[] }
       return config.bots?.find(bot => botId !== undefined && (bot as { id?: string }).id === botId) ?? config.bots?.[0]
     } catch {

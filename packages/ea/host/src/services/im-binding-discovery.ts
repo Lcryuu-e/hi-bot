@@ -7,8 +7,8 @@
  * @module @deepseek-ai/dsh-ea-host/im-binding-discovery
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { resolveHibotHome } from '../product-home.ts'
 
 /** One chat found in a dsh-im bot's session map. */
 export interface DiscoveredImBinding {
@@ -30,7 +30,7 @@ export class ImBindingDiscovery {
   private readonly home: string
 
   constructor(options: { home?: string } = {}) {
-    this.home = options.home ?? homedir()
+    this.home = options.home ?? resolveHibotHome()
   }
 
   /**
@@ -41,7 +41,7 @@ export class ImBindingDiscovery {
   discover(sessionId: string): DiscoveredImBinding[] {
     const found: DiscoveredImBinding[] = []
     for (const { dir, channel } of CHANNELS) {
-      const root = join(this.home, '.dsh', 'integrations', dir, 'bots')
+      const root = join(this.home, 'integrations', dir, 'bots')
       if (!existsSync(root)) continue
       let botDirs: string[]
       try {

@@ -7,9 +7,9 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { seedFlows } from './seed-flows.ts'
+import { resolveHibotDataDir } from './product-home.ts'
 import {
   BotSchema,
   DEFAULT_ENGINEER_NAME,
@@ -141,8 +141,7 @@ export type StoredFeedback = Feedback
 export type StoredMessage = ProjectMessage
 
 export function defaultDataDir(): string {
-  const home = process.env.DSH_HOME ?? join(homedir(), '.dsh')
-  return join(home, 'enterprise')
+  return resolveHibotDataDir()
 }
 
 export function enterprisePaths(root: string): EnterprisePaths {

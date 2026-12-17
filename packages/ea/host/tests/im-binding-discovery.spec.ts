@@ -21,7 +21,7 @@ describe('ImBindingDiscovery', () => {
     const home = mkdtempSync(join(tmpdir(), 'ea-im-discovery-'))
     roots.push(home)
     const write = (dir: string, botId: string, sessions: Record<string, string>) => {
-      const path = join(home, '.dsh', 'integrations', dir, 'bots', botId)
+      const path = join(home, 'integrations', dir, 'bots', botId)
       mkdirSync(path, { recursive: true })
       writeFileSync(join(path, 'state.json'), JSON.stringify({ version: 1, sessions }))
     }

@@ -58,7 +58,7 @@ export function SidebarHeader(props: EaSidebarHeaderOwnerProps & EaSidebarHeader
           type="button"
           className="ea-head-icon"
           onClick={props.onOpenApprovals}
-          aria-label="审批"
+          aria-label={props.inboxCount > 0 ? `审批（${props.inboxCount} 项）` : '审批'}
           title="待我审批"
         >
           <ApprovalsIcon size={20} />
@@ -68,7 +68,7 @@ export function SidebarHeader(props: EaSidebarHeaderOwnerProps & EaSidebarHeader
           type="button"
           className="ea-head-icon"
           onClick={props.onOpenAttention}
-          aria-label="待你决定"
+          aria-label={props.attentionCount > 0 ? `待你决定（${props.attentionCount} 项）` : '待你决定'}
           title="待你决定"
         >
           <AlertIcon size={19} />

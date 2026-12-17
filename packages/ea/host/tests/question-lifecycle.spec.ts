@@ -162,6 +162,9 @@ describe('question lifecycle', () => {
 
   it('treats a drive-by message as a superseded question, not an answer', () => {
     const { orchestrator, handlers } = setup()
+    // A blocking question card owns the composer: with no newer user message,
+    // text submitted in the card is its answer, even if it reads like a task.
+    expect(orchestrator.isSupersededAnswer('s1', { answers: [{ id: 'q1', selected: [], custom: '请立即做另一件事' }] })).toBe(false)
     const onSession = handlers.get('session/event')
     onSession?.({ id: 's1' }, { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '现在时间' }], source: { kind: 'user' } } })
     // The native card forwards that message as a free-text answer.

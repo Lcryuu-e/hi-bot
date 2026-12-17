@@ -29,43 +29,30 @@ export function ActiveTaskBar({ sessionId }: { sessionId: string }): ReactNode {
     tab?.click()
   }
   return (
-    <div
-      className="ea-active-tasks"
-      role="button"
-      tabIndex={0}
-      aria-label="打开任务视图"
-      onClick={openTasks}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          openTasks()
-        }
-      }}
-    >
-      <span className="ea-active-pulse" aria-hidden="true" />
-      <span className="ea-active-bots">
-        {shown.map(name => {
-          const bot = botFor(name)
-          return (
-            <span className="ea-active-bot" key={name}>
-              <BotGlyph color={bot?.avatarColor ?? '#7b61ff'} size={16} />
-              <strong>{name}</strong>
-            </span>
-          )
-        })}
-        {extra > 0 ? <span className="ea-active-extra">+{extra}</span> : null}
-      </span>
-      <span className="ea-active-copy">
-        已接棒，<strong>{count}</strong>个任务{count === 1 ? '进行中' : '并行中'}，主bot全程接管
-      </span>
+    <div className="ea-active-tasks">
+      <button type="button" className="ea-active-tasks-open" aria-label="打开任务视图" onClick={openTasks}>
+        <span className="ea-active-pulse" aria-hidden="true" />
+        <span className="ea-active-bots">
+          {shown.map(name => {
+            const bot = botFor(name)
+            return (
+              <span className="ea-active-bot" key={name}>
+                <BotGlyph color={bot?.avatarColor ?? '#7b61ff'} size={16} />
+                <strong>{name}</strong>
+              </span>
+            )
+          })}
+          {extra > 0 ? <span className="ea-active-extra">+{extra}</span> : null}
+        </span>
+        <span className="ea-active-copy">
+          已接棒，<strong>{count}</strong>个任务{count === 1 ? '进行中' : '并行中'}，主bot全程接管
+        </span>
+      </button>
       <button
         type="button"
         className="ea-active-close"
         aria-label="关闭后台任务状态条"
-        onClick={(event) => {
-          event.stopPropagation()
-          setDismissed(signature)
-        }}
+        onClick={() => setDismissed(signature)}
       >×</button>
     </div>
   )

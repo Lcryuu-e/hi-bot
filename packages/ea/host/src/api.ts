@@ -159,6 +159,20 @@ function lastSevenDays(): { from: string; to: string; dates: string[] } {
   }
 }
 
+/**
+ * Read an offset/limit page from a query with a hard cap on page size.
+ * @param query - request query.
+ * @param fallbackLimit - page size when no limit is supplied.
+ * @returns zero-based offset and bounded limit.
+ */
+function pageOf(query: URLSearchParams, fallbackLimit: number): { offset: number; limit: number } {
+  const rawLimit = Number(query.get('limit') ?? fallbackLimit)
+  const rawOffset = Number(query.get('offset') ?? 0)
+  const limit = Number.isFinite(rawLimit) ? Math.min(1000, Math.max(1, Math.floor(rawLimit))) : fallbackLimit
+  const offset = Number.isFinite(rawOffset) ? Math.min(1_000_000, Math.max(0, Math.floor(rawOffset))) : 0
+  return { offset, limit }
+}
+
 function parse(schema: { safeParse: (value: unknown) => { success: boolean; data?: unknown; error?: { issues: unknown } } }, value: unknown): unknown {
   const result = schema.safeParse(value)
   if (!result.success) {
@@ -560,13 +574,14 @@ async function route(
       const projectId = query.get('projectId') ?? undefined
       const status = query.get('status')
       const parentSessionId = query.get('parentSessionId') ?? undefined
-      sendJson(res, 200, {
-        items: deps.attention.list({
-          ...(projectId === undefined ? {} : { projectId }),
-          ...(parentSessionId === undefined ? {} : { parentSessionId }),
-          ...(status === null ? {} : { status: status as 'open' | 'answered' | 'cancelled' }),
-        }),
+      const all = deps.attention.list({
+        ...(projectId === undefined ? {} : { projectId }),
+        ...(parentSessionId === undefined ? {} : { parentSessionId }),
+        ...(status === null ? {} : { status: status as 'open' | 'answered' | 'cancelled' }),
       })
+      const { offset, limit } = pageOf(query, 200)
+      const items = all.slice(offset, offset + limit)
+      sendJson(res, 200, { items, total: all.length, limit, offset, hasMore: offset + items.length < all.length })
       return
     }
     if (segments.length === 4 && segments[3] === 'answer' && method === 'POST') {
@@ -810,7 +825,10 @@ async function route(
         createdAt: task.createdAt,
         updatedAt: task.updatedAt,
       })))
-    sendJson(res, 200, { items: [...delegationResults, ...taskResults].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) })
+    const all = [...delegationResults, ...taskResults].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    const { offset, limit } = pageOf(query, 200)
+    const items = all.slice(offset, offset + limit)
+    sendJson(res, 200, { items, total: all.length, limit, offset, hasMore: offset + items.length < all.length })
     return
   }
 
@@ -1583,9 +1601,9 @@ async function route(
 
   /* audit */
   if (method === 'GET' && segments[0] === 'api' && segments[1] === 'audit') {
-    const requested = Number(query.get('limit') ?? 200)
-    const limit = Number.isFinite(requested) ? Math.min(1000, Math.max(1, Math.floor(requested))) : 200
-    sendJson(res, 200, { items: deps.audit.list(limit) })
+    const { offset, limit } = pageOf(query, 200)
+    const all = deps.audit.list(offset + limit)
+    sendJson(res, 200, { items: all.slice(offset), limit, offset })
     return
   }
 

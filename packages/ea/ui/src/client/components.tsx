@@ -348,13 +348,15 @@ export interface TabDef {
   badge?: ReactNode
 }
 
-export function Tabs({ tabs, active, onChange, className }: { tabs: TabDef[]; active: string; onChange: (key: string) => void; className?: string }): ReactNode {
+export function Tabs({ tabs, active, onChange, className, panelId }: { tabs: TabDef[]; active: string; onChange: (key: string) => void; className?: string; panelId?: string }): ReactNode {
   return (
     <div className={`ea-tabs${className ? ` ${className}` : ''}`} role="tablist">
       {tabs.map(tab => (
         <button
           key={tab.key}
           role="tab"
+          id={panelId === undefined ? undefined : `${panelId}-tab-${tab.key}`}
+          aria-controls={panelId === undefined ? undefined : `${panelId}-panel-${tab.key}`}
           aria-selected={tab.key === active}
           className={`ea-tab${tab.key === active ? ' ea-tab-active' : ''}`}
           onClick={() => onChange(tab.key)}
@@ -569,6 +571,17 @@ function useDialogFocus<T extends HTMLElement>(open: boolean, onClose: () => voi
     openDialogStack.push(token)
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const panel = panelRef.current
+    const overlay = panel?.closest('.ea-overlay') ?? null
+    const inertSiblings: Array<{ element: HTMLElement; hadInert: boolean }> = []
+    if (overlay !== null) {
+      for (const child of document.body.children) {
+        if (!(child instanceof HTMLElement) || child === overlay) continue
+        if (child.classList.contains('ea-overlay') || child.classList.contains('ea-toasts')) continue
+        if (child.tagName === 'SCRIPT' || child.tagName === 'STYLE' || child.tagName === 'LINK') continue
+        inertSiblings.push({ element: child, hadInert: child.hasAttribute('inert') })
+        child.setAttribute('inert', '')
+      }
+    }
     const focusables = (): HTMLElement[] => panel === null
       ? []
       : [...panel.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
@@ -606,6 +619,9 @@ function useDialogFocus<T extends HTMLElement>(open: boolean, onClose: () => voi
       window.removeEventListener('keydown', onKey)
       const index = openDialogStack.indexOf(token)
       if (index !== -1) openDialogStack.splice(index, 1)
+      for (const record of inertSiblings) {
+        if (!record.hadInert) record.element.removeAttribute('inert')
+      }
       previous?.focus()
     }
   }, [open])
@@ -637,7 +653,7 @@ export function Drawer({
   // fixed overlay cannot escape that box. Rendering at the document root keeps
   // the drawer visible from every host seat.
   const content = (
-    <div className="ea-overlay" onMouseDown={onClose}>
+    <div className="ea-overlay" onMouseDown={(event) => { event.preventDefault(); onClose() }}>
       <aside className="ea-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} style={{ width }} onMouseDown={event => event.stopPropagation()} aria-label={typeof title === 'string' ? title : '详情'}>
         <header className="ea-drawer-head">
           <div>
@@ -678,7 +694,7 @@ export function Modal({
 
   if (!open) return null
   return (
-    <div className="ea-overlay ea-overlay-center" onMouseDown={onClose}>
+    <div className="ea-overlay ea-overlay-center" onMouseDown={(event) => { event.preventDefault(); onClose() }}>
       <div className="ea-modal" ref={panelRef} tabIndex={-1} style={{ width }} onMouseDown={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-head">
           <div>

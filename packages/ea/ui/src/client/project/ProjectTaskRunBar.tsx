@@ -24,40 +24,27 @@ export function ProjectTaskRunBar({ tasks, members, onOpenTasks }: {
   const nameFor = (id: string): string => members.find(bot => bot.id === id)?.name ?? (id === '未指派' ? '未指派' : id)
   const botFor = (id: string): Bot | undefined => members.find(bot => bot.id === id)
   return (
-    <div
-      className="ea-active-tasks"
-      role="button"
-      tabIndex={0}
-      aria-label="打开项目任务"
-      onClick={onOpenTasks}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onOpenTasks()
-        }
-      }}
-    >
-      <span className="ea-active-pulse" aria-hidden="true" />
-      <span className="ea-active-bots">
-        {shown.map(id => (
-          <span className="ea-active-bot" key={id}>
-            <BotGlyph color={botFor(id)?.avatarColor ?? '#7b61ff'} size={16} />
-            <strong>{nameFor(id)}</strong>
-          </span>
-        ))}
-        {extra > 0 ? <span className="ea-active-extra">+{extra}</span> : null}
-      </span>
-      <span className="ea-active-copy">
-        已接棒，<strong>{active.length}</strong>个任务{active.length === 1 ? '进行中' : '并行中'}，主bot全程接管
-      </span>
+    <div className="ea-active-tasks">
+      <button type="button" className="ea-active-tasks-open" aria-label="打开项目任务" onClick={onOpenTasks}>
+        <span className="ea-active-pulse" aria-hidden="true" />
+        <span className="ea-active-bots">
+          {shown.map(id => (
+            <span className="ea-active-bot" key={id}>
+              <BotGlyph color={botFor(id)?.avatarColor ?? '#7b61ff'} size={16} />
+              <strong>{nameFor(id)}</strong>
+            </span>
+          ))}
+          {extra > 0 ? <span className="ea-active-extra">+{extra}</span> : null}
+        </span>
+        <span className="ea-active-copy">
+          已接棒，<strong>{active.length}</strong>个任务{active.length === 1 ? '进行中' : '并行中'}，主bot全程接管
+        </span>
+      </button>
       <button
         type="button"
         className="ea-active-close"
         aria-label="关闭后台任务状态条"
-        onClick={(event) => {
-          event.stopPropagation()
-          setDismissed(signature)
-        }}
+        onClick={() => setDismissed(signature)}
       >×</button>
     </div>
   )

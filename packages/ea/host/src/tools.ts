@@ -313,9 +313,11 @@ export function registerEaTools(deps: ToolDeps): void {
         }
       } finally {
         if (durable !== undefined && answer !== undefined) {
-          // A user who starts a new turn instead of answering arrives here as a
-          // free-text "custom" answer. Recording that would settle the question
-          // with the new instruction, so such a card is retired instead.
+          // A newer real user message can arrive while this card waits (API/IM
+          // path); when the text submitted here only echoes that message, the
+          // card is retired rather than settled. A blocking card owns the
+          // composer, so a free-text submission with no newer user message is
+          // that card's answer by design.
           const record = store.getAttention(durable.id)
           const superseded = record !== undefined
             && deps.orchestrator.isSupersededAnswer(record.sessionId ?? scope.sessionId, answer)

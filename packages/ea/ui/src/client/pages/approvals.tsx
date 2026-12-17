@@ -128,6 +128,7 @@ export function ApprovalsPanel(): ReactNode {
               { key: 'decided', label: '已处理' },
             ]}
             active={tab}
+            panelId="ea-approvals"
             onChange={key => setTab(key as 'pending' | 'decided')}
           />
         </div>
@@ -140,33 +141,35 @@ export function ApprovalsPanel(): ReactNode {
         </div>
       </div>
 
-      {(tab === 'pending' ? approvals.loading : decided.loading) && filtered.length === 0 ? (
-        <LoadingBlock label="加载审批…" />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={<ApprovalsIcon size={28} />}
-          title={tab === 'pending' ? '没有待审批事项' : '还没有已处理审批'}
-          description={
-            tab === 'pending'
-              ? '当 Bot 请求本体高风险动作（如外发交付物）时会出现在这里。审批通过后动作会被重新执行。'
-              : '批准或拒绝后的审批记录会保留在这里，供审计复查。'
-          }
-        />
-      ) : (
-        <div className="ea-approval-list">
-          {filtered.map(approval => (
-            <ApprovalCard
-              key={approval.id}
-              approval={approval}
-              projectName={projectName(approval.projectId)}
-              botName={botName(approval.botId)}
-              taskTitle={approval.taskId ? taskLookup.get(approval.taskId) ?? approval.taskId : undefined}
-              onDecide={tab === 'pending' ? () => setDeciding(approval) : undefined}
-              degraded={degraded}
-            />
-          ))}
-        </div>
-      )}
+      <div role="tabpanel" id={`ea-approvals-panel-${tab}`} aria-labelledby={`ea-approvals-tab-${tab}`}>
+        {(tab === 'pending' ? approvals.loading : decided.loading) && filtered.length === 0 ? (
+          <LoadingBlock label="加载审批…" />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<ApprovalsIcon size={28} />}
+            title={tab === 'pending' ? '没有待审批事项' : '还没有已处理审批'}
+            description={
+              tab === 'pending'
+                ? '当 Bot 请求本体高风险动作（如外发交付物）时会出现在这里。审批通过后动作会被重新执行。'
+                : '批准或拒绝后的审批记录会保留在这里，供审计复查。'
+            }
+          />
+        ) : (
+          <div className="ea-approval-list">
+            {filtered.map(approval => (
+              <ApprovalCard
+                key={approval.id}
+                approval={approval}
+                projectName={projectName(approval.projectId)}
+                botName={botName(approval.botId)}
+                taskTitle={approval.taskId ? taskLookup.get(approval.taskId) ?? approval.taskId : undefined}
+                onDecide={tab === 'pending' ? () => setDeciding(approval) : undefined}
+                degraded={degraded}
+              />
+            ))}
+          </div>
+        )}
+      </div>
 
       <DecideModal
         approval={deciding}

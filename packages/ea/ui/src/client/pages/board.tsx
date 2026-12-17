@@ -5,7 +5,7 @@
  * expandable events. Right column: active project timelines on one date scale.
  * @module @deepseek-ai/dsh-ea-ui/client/pages/board
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { CalendarEvent } from '@ea/shared'
 import { RefreshIcon } from '../icons.tsx'
@@ -92,6 +92,23 @@ function CalendarBlock(): ReactNode {
   const [view, setView] = useState({ year: TODAY.getFullYear(), month: TODAY.getMonth() })
   const [selected, setSelected] = useState(TODAY.getDate())
   const [open, setOpen] = useState(false)
+  const closeRef = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    closeRef.current?.focus()
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      previous?.focus()
+    }
+  }, [open])
   const monthStart = `${view.year}-${String(view.month + 1).padStart(2, '0')}-01`
   const monthEnd = dateOnly(new Date(view.year, view.month + 1, 0))
   const calendar = useApiData(`ea-calendar-${view.year}-${view.month}`, () => calendarApi.list({ from: monthStart, to: monthEnd }), { cacheMs: 0 })
@@ -146,10 +163,10 @@ function CalendarBlock(): ReactNode {
       </div>
       {calendar.loading ? <span className="ea-b7-empty">加载日历…</span> : null}
       {open ? (
-        <div className="ea-b7-event-popover" role="dialog" aria-label={`${view.month + 1} 月 ${selected} 日事项`}>
+        <div className="ea-b7-event-popover" role="dialog" aria-modal="false" aria-label={`${view.month + 1} 月 ${selected} 日事项`}>
           <header>
             <div><strong>{view.month + 1} 月 {selected} 日</strong><span>{selectedEvents.length} 个事项</span></div>
-            <button type="button" aria-label="关闭事项" onClick={() => setOpen(false)}>×</button>
+            <button ref={closeRef} type="button" aria-label="关闭事项" onClick={() => setOpen(false)}>×</button>
           </header>
           <div className="ea-b7-event-list">
             {selectedEvents.length === 0

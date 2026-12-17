@@ -571,6 +571,10 @@ body.ea-child-session [class*="viewsMore"] { display: none !important; }
   background: var(--dsw-alias-bg-layer-2, #24272d); color: var(--dsw-alias-label-secondary, #c4c9d1);
   font-size: 11px; line-height: 1; box-sizing: border-box; overflow: hidden; cursor: pointer;
 }
+.ea-active-tasks-open {
+  display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; border: none;
+  background: transparent; color: inherit; padding: 0; text-align: left; cursor: pointer; font: inherit;
+}
 .ea-active-pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--dsw-alias-state-accent-primary, #4d6bfe); animation: ea-pulse 1.2s ease-in-out infinite; flex: none; }
 @keyframes ea-pulse { 0%,100% { opacity: .35; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.15); } }
 .ea-active-bots { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; }

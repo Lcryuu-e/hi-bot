@@ -321,6 +321,15 @@ export function downloadJson(filename: string, value: unknown): void {
   if (typeof document === 'undefined') return
   const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
+  const desktop = (window as Window & {
+    dshDesktop?: { fileActions?: { save: (input: { url: string; name?: string; mediaType?: string; mode: 'download' | 'saveAs' }) => Promise<unknown> } }
+  }).dshDesktop?.fileActions
+  if (desktop !== undefined) {
+    void desktop.save({ url, name: filename, mediaType: 'application/json', mode: 'download' })
+      .catch((cause: unknown) => { window.alert(cause instanceof Error ? cause.message : '导出失败，请重试。') })
+      .finally(() => { URL.revokeObjectURL(url) })
+    return
+  }
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = filename

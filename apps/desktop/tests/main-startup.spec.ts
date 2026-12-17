@@ -1604,6 +1604,10 @@ describe('desktop main startup', () => {
     expect(openWindow({ url: source })).toEqual({ action: 'deny' })
     expect(harness.openExternal).toHaveBeenCalledWith(source)
     harness.openExternal.mockClear()
+    expect(openWindow({ url: 'dsh-app://app/enterprise/api/artifacts/file?path=plan.md' })).toMatchObject({ action: 'allow' })
+    expect(openWindow({ url: 'dsh-app://app/enterprise/api/projects/p-1/plan/document' })).toMatchObject({ action: 'allow' })
+    expect(openWindow({ url: 'dsh-app://app/enterprise/api/private' })).toEqual({ action: 'deny' })
+    expect(harness.openExternal).not.toHaveBeenCalled()
     const external = { preventDefault: vi.fn() }
     window.webContents.emit('will-navigate', external, 'https://example.com/document')
     expect(external.preventDefault).toHaveBeenCalledOnce()

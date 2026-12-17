@@ -83,9 +83,9 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
     if (busy !== undefined) return
     setError(undefined)
     setNotice(undefined)
-    const url = new URL(`${API_BASE}/api/bots/import/template?download=1`, window.location.href).href
     const desktop = (window as Window & { dshDesktop?: { fileActions?: DesktopFileActionsLike } }).dshDesktop?.fileActions
     if (desktop === undefined) {
+      const url = new URL(`${API_BASE}/api/bots/import/template?download=1`, window.location.href).href
       browserDownload(url)
       void botsApi.importTemplate().then((result) => {
         setMarkdown(current => current.trim() === '' ? result.content : current)
@@ -97,12 +97,23 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
       return
     }
     setBusy('template')
-    void desktop.save({ url, name: 'bot-template.md', mediaType: 'text/markdown', mode: 'download' })
-      .then((result) => {
-        if (result.status === 'saved') setNotice(`模板已保存到：${result.path ?? '下载目录'}`)
-        if (result.status === 'requested') setNotice('已发起下载，请查看系统下载记录。')
-        if (result.status === 'error') setError('模板保存失败，请重试。')
-      })
+    void botsApi.importTemplate().then(async (result) => {
+      setMarkdown(current => current.trim() === '' ? result.content : current)
+      const blobUrl = URL.createObjectURL(new Blob([result.content], { type: 'text/markdown' }))
+      try {
+        const saved = await desktop.save({
+          url: blobUrl,
+          name: result.filename || 'bot-template.md',
+          mediaType: 'text/markdown',
+          mode: 'download',
+        })
+        if (saved.status === 'saved') setNotice(`模板已保存到：${saved.path ?? '下载目录'}`)
+        if (saved.status === 'requested') setNotice('已发起下载，请查看系统下载记录。')
+        if (saved.status === 'error') setError('模板保存失败，请重试。')
+      } finally {
+        URL.revokeObjectURL(blobUrl)
+      }
+    })
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => setBusy(undefined))
   }

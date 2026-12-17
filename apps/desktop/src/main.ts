@@ -296,7 +296,16 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
+    let target: URL
+    try { target = new URL(url) } catch { return { action: 'deny' } }
+    // EA artifact previews and plan documents open a same-origin window; the
+    // authenticated protocol handler forwards them to the Host.
+    if (target.protocol === `${SCHEME}:` && target.hostname === 'app'
+      && (/^\/enterprise\/api\/artifacts\/file$/u.test(target.pathname)
+        || /^\/enterprise\/api\/projects\/[^/]+\/plan\/document$/u.test(target.pathname))) {
+      return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 800, minWidth: 720, minHeight: 480 } }
+    }
+    if (['http:', 'https:'].includes(target.protocol)) void shell.openExternal(url)
     return { action: 'deny' }
   })
   if (process.platform === 'darwin' || process.platform === 'win32') {

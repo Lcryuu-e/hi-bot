@@ -364,6 +364,7 @@ export function BotProfilePanel({ botId, onClose }: BotProfilePanelProps): React
             </span>
           </div>
           <p className="ea-bot-footnote">技能只注入当前 Bot 的会话身份层；其他 Bot 不可见。保存后对新会话生效。</p>
+          {bot.kind === 'lead' ? <p className="ea-bot-footnote">主 Bot 的技能只用于提问、需求澄清、拆解、验收和汇报等方法；技能不会授予文件、命令、网页或子代理工具，也不能让它越过 Router 边界直接交付。若技能要求主 Bot 直接读写文件或完成任务，请把它装到工作 Bot 上。</p> : null}
           {skillError === undefined ? null : <p className="ea-bot-error">{skillError}</p>}
           {(bot.skills ?? []).length === 0 ? <div className="ea-bot-muted">还没有技能，点击「添加技能」。</div> : null}
           {(bot.skills ?? []).map(skill => (

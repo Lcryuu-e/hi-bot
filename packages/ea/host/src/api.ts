@@ -1602,8 +1602,9 @@ async function route(
   /* audit */
   if (method === 'GET' && segments[0] === 'api' && segments[1] === 'audit') {
     const { offset, limit } = pageOf(query, 200)
-    const all = deps.audit.list(offset + limit)
-    sendJson(res, 200, { items: all.slice(offset), limit, offset })
+    const all = deps.store.listAuditAll()
+    const items = all.slice(offset, offset + limit)
+    sendJson(res, 200, { items, total: all.length, limit, offset, hasMore: offset + items.length < all.length })
     return
   }
 

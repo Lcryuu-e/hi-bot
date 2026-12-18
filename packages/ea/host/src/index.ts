@@ -12,6 +12,7 @@ import {
 } from '@ea/shared'
 import { getLogger, type CordisContextLike, type Disposer } from './dsh.ts'
 import { createStore, defaultDataDir, makeId, nowIso } from './store.ts'
+import { resolveAppVersion } from './version.ts'
 import { registerEaTools } from './tools.ts'
 import { ImDeliveryService } from './services/im-delivery.ts'
 import { StageReminderService } from './services/stage-reminders.ts'
@@ -55,7 +56,7 @@ export interface EaHostConfig {
 export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): void {
   const logger = getLogger(ctx)
   const startedAt = nowIso()
-  const version = '0.1.0'
+  const version = resolveAppVersion()
   const dataDir = String(rawConfig.dataDir ?? process.env.EA_DATA_DIR ?? defaultDataDir())
 
   logger.info(`enterprise host starting (dataDir=${dataDir})`)

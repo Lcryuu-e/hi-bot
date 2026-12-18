@@ -108,6 +108,10 @@ export interface HealthResponse {
 
 export interface ListResponse<T> {
   items: T[]
+  total?: number
+  limit?: number
+  offset?: number
+  hasMore?: boolean
 }
 
 export interface MessagePostResponse {
@@ -268,6 +272,35 @@ const patch = <T>(path: string, body?: unknown, options?: RequestOptions) => req
 const del = <T>(path: string, options?: RequestOptions) => request<T>('DELETE', path, undefined, options)
 
 const enc = encodeURIComponent
+const LIST_PAGE_SIZE = 1000
+
+/**
+ * Load every server page for a paginated list endpoint. A caller-supplied total
+ * limit wins; otherwise the first page size is the server maximum and remaining
+ * pages are read until the server reports no more rows.
+ * @param path - enterprise API path.
+ * @param query - endpoint filters copied onto every page request.
+ * @param totalLimit - optional maximum number of rows to return.
+ * @returns rows across the requested pages.
+ */
+async function getAllPages<T>(
+  path: string,
+  query: Record<string, string | number | boolean | undefined | null> = {},
+  totalLimit?: number,
+): Promise<T[]> {
+  const rows: T[] = []
+  let offset = 0
+  for (;;) {
+    const remaining = totalLimit === undefined ? undefined : totalLimit - rows.length
+    if (remaining !== undefined && remaining <= 0) return rows
+    const limit = remaining === undefined ? LIST_PAGE_SIZE : Math.min(LIST_PAGE_SIZE, remaining)
+    const page = await get<ListResponse<T>>(path, { query: { ...query, limit, offset } })
+    const items = Array.isArray(page.items) ? page.items : []
+    rows.push(...items)
+    if (page.hasMore !== true || items.length === 0) return rows
+    offset += items.length
+  }
+}
 
 function normalizeList<T>(value: ListResponse<T> | T[]): T[] {
   if (Array.isArray(value)) return value
@@ -463,7 +496,7 @@ export const calendarApi = {
 
 export const attentionApi = {
   list: async (query?: { projectId?: string; status?: Attention['status']; parentSessionId?: string }) =>
-    normalizeList(await get<ListResponse<Attention>>('/api/attention', { query })),
+    getAllPages<Attention>('/api/attention', query),
   answer: (id: string, input: { answer: string; optionId?: string }) =>
     post<Attention>(`/api/attention/${enc(id)}/answer`, input),
   cancel: (id: string) => post<Attention>(`/api/attention/${enc(id)}/cancel`, {}),
@@ -473,7 +506,7 @@ export const attentionApi = {
 
 export const resultsApi = {
   list: async (query?: { botId?: string; parentSessionId?: string }) =>
-    normalizeList(await get<{ items: ResultEnvelope[] }>('/api/results', { query })),
+    getAllPages<ResultEnvelope>('/api/results', query),
 }
 
 export const delegationsApi = {
@@ -578,6 +611,8 @@ export const triggersApi = {
 }
 
 export const auditApi = {
-  list: async (query?: { projectId?: string; limit?: number }) =>
-    normalizeList(await get<ListResponse<AuditEvent>>('/api/audit', { query })),
+  list: async (query?: { projectId?: string; limit?: number }) => {
+    const { limit, ...filters } = query ?? {}
+    return getAllPages<AuditEvent>('/api/audit', filters, limit)
+  },
 }

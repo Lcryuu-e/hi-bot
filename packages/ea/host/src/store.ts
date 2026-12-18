@@ -974,8 +974,12 @@ export class EnterpriseStore {
     return event
   }
 
+  listAuditAll(): AuditEvent[] {
+    return readJsonl<AuditEvent>(this.paths.audit).reverse()
+  }
+
   listAudit(limit = 200): AuditEvent[] {
-    return readJsonl<AuditEvent>(this.paths.audit).slice(-limit).reverse()
+    return this.listAuditAll().slice(0, limit)
   }
 
   /* ------------------------------------------------------------------ */

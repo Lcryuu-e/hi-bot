@@ -3008,6 +3008,7 @@ describe('desktop main startup', () => {
     })
     expect(harness.hosts[0]!.environment).not.toBe(process.env)
     expect(harness.hosts[0]!.environment?.DSH_CLIENT_VERSION).toBe('1.2.3')
+    expect(harness.hosts[0]!.environment?.EA_APP_VERSION).toBe('1.0.0')
     expect(harness.hosts[0]!.environment?.EA_ONTOLOGY_ROOT).toBe(join(harness.app.getAppPath(), 'dsh', 'ontology', 'domains'))
     expect(harness.hosts[0]!.environment?.DSH_TEST_LOGIN_SHELL).toBe('login')
     expect(console.warn).toHaveBeenCalledWith('desktop login shell: /account/shell failed (timeout)')

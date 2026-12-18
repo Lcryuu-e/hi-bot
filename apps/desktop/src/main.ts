@@ -550,6 +550,7 @@ async function main(): Promise<void> {
       hostInspectPort, {
         ...hostEnvironment,
         DSH_CLIENT_VERSION: desktopClientVersion(),
+        EA_APP_VERSION: app.getVersion(),
         EA_ONTOLOGY_ROOT: join(resources.dsh, 'ontology', 'domains'),
       }, onFailure,
       primaryRuntime,

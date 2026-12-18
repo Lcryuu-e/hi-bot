@@ -27,6 +27,9 @@ it('retains one shared resource consumer in the Desktop Web profile', () => {
     expect(rows.filter(row => row.name === '@deepseek-ai/dsh-mcp-client')).toEqual([])
     expect(rows.find(row => row.id === 'webserver')).toMatchObject({ name: '@deepseek-ai/dsh-host-webserver' })
     expect(rows.find(row => row.id === 'webserver')?.disabled).not.toBe(true)
+    const preset = rows.find(row => row.id === 'preset-standard')
+    const plugins = (preset?.config as { plugins?: ReadonlyArray<{ id?: string; config?: unknown }> } | undefined)?.plugins
+    expect(plugins?.find(plugin => plugin.id === 'tool-ask-user')?.config).toEqual({ mode: 'timed', timeout: 120 })
     expect(warnings).toEqual([])
   } finally {
     rmSync(home, { recursive: true, force: true })

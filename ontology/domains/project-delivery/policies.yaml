@@ -4,12 +4,12 @@
 defaultDecision: deny
 rules:
   - id: deny_high_risk_non_lead
-    description: 高风险动作只允许项目主管角色执行。
+    description: 高风险动作只允许bot主管角色执行。
     decision: deny
     riskAtLeast: high
     rolesExclude:
       - lead
-    reason: 高风险动作仅允许项目主管执行。
+    reason: 高风险动作仅允许bot主管执行。
   - id: require_approval_medium_risk
     description: 中高风险动作一律需要人工审批。
     decision: require_approval

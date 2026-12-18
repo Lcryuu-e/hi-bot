@@ -1217,7 +1217,7 @@ export type AuditEvent = z.infer<typeof AuditEventSchema>
 /* startup seed defaults                                              */
 /* ------------------------------------------------------------------ */
 
-export const DEFAULT_LEAD_NAME = '项目主管'
+export const DEFAULT_LEAD_NAME = 'bot主管'
 export const DEFAULT_RESEARCHER_NAME = '研究员'
 export const DEFAULT_ENGINEER_NAME = '执行工程师'
 

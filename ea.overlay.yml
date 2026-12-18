@@ -21,7 +21,7 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: enterprise-lead
-        name: 项目主管
+        name: bot主管
         description: 企业主 Bot：承接用户对话、立项、派活、汇总；不挂重工具。
         order: 1
         plugins:
@@ -46,12 +46,6 @@
                   headChars: 4096
                   tailChars: 1024
 
-# Worker presets mount the blocking native ask tool; EA needs the timed form so
-# a question becomes answerable-as-continued instead of blocking a turn forever.
-- id: tool-ask-user
-  config:
-    mode: timed
-    timeout: 120
 
 - insert:
     - id: ea-host

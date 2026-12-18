@@ -658,6 +658,8 @@ export function apply(ctx: CordisContextLike, rawConfig: EaHostConfig = {}): voi
           result: published.join(','),
         })
       }).catch((error: unknown) => logger.warn('ontology auto-publish failed', error))
+    } else {
+      logger.warn('ontology runtime not loaded', 'ontology root not found')
     }
   } catch (error) {
     logger.warn('ontology runtime not loaded', error)

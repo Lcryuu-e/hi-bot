@@ -28,7 +28,7 @@ export const mockBots: Bot[] = [
     id: 'bot-lead',
     createdAt: at(60 * 24 * 12),
     updatedAt: at(60 * 5),
-    name: '项目主管',
+    name: 'bot主管',
     kind: 'lead',
     role: '主 Bot · 需求澄清 / 立项 / 派活 / 汇总',
     persona:
@@ -119,7 +119,7 @@ export const mockProjects: Project[] = [
     createdAt: at(60 * 24 * 9),
     updatedAt: at(60 * 2),
     name: '企业级桌面 Agent 落地',
-    goal: '交付一套可本地部署的企业级桌面 Agent：主 Bot 项目主管 + 工作 Bot 协作、项目记忆、任务看板、审批与审计闭环。',
+    goal: '交付一套可本地部署的企业级桌面 Agent：主 Bot bot主管 + 工作 Bot 协作、项目记忆、任务看板、审批与审计闭环。',
     scope: 'M1 聚焦单机企业部署：DSH 载体、Host 服务、产品 UI、本体运行时 v0、mock LLM 联调。',
     successCriteria: [
       'org 内 dsh --profile enterprise 一条命令启动',
@@ -408,7 +408,7 @@ export const mockTriggers: Trigger[] = [
   },
   {
     id: 'trig-3', createdAt: at(60 * 20), updatedAt: at(60 * 20),
-    name: '周一 9 点唤醒项目主管', scope: 'bot', botId: 'bot-lead',
+    name: '周一 9 点唤醒bot主管', scope: 'bot', botId: 'bot-lead',
     type: 'cron', expression: '0 9 * * 1', timezone: 'Asia/Shanghai',
     action: { kind: 'wake_bot', botId: 'bot-lead', prompt: '检查本周项目状态，给用户一条周计划。' },
     enabled: false, cooldownSeconds: 60, maxRunsPerHour: 2,
@@ -463,7 +463,7 @@ export const mockOntologyInstances: Record<string, unknown[]> = {
   'project-delivery': [
     { id: 'client-a', type: 'Client', name: '客户 A', industry: '制造', contact: 'pm@example.com' },
     { id: 'client-b', type: 'Client', name: '客户 B', industry: '零售', contact: 'ops@example.com' },
-    { id: 'project-agent', type: 'Project', name: '企业级桌面 Agent 落地', status: 'active', lead: '项目主管' },
+    { id: 'project-agent', type: 'Project', name: '企业级桌面 Agent 落地', status: 'active', lead: 'bot主管' },
     { id: 'deliverable-1', type: 'Deliverable', title: 'M1 验收汇报', deliverableType: 'report', recipient: '客户 A 项目经理', approved: false },
   ],
 }

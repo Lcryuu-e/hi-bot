@@ -12,13 +12,17 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createStore, nowIso, type EnterpriseStore } from '../src/store.ts'
 import { DelegationError, DelegationsService, type DelegationOrchestrator } from '../src/services/delegations.ts'
 import type { EaHandoffData } from '../src/handoff.ts'
+import { addTestWorker } from './fixtures.ts'
 
 const roots: string[] = []
 
 function tempStore(): EnterpriseStore {
   const root = mkdtempSync(join(tmpdir(), 'ea-deleg-'))
   roots.push(root)
-  return createStore(root)
+  const store = createStore(root)
+  addTestWorker(store, 'bot_researcher', '研究员')
+  addTestWorker(store, 'bot_engineer', '执行工程师')
+  return store
 }
 
 afterEach(() => {

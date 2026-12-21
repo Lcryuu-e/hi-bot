@@ -1218,8 +1218,6 @@ export type AuditEvent = z.infer<typeof AuditEventSchema>
 /* ------------------------------------------------------------------ */
 
 export const DEFAULT_LEAD_NAME = 'bot主管'
-export const DEFAULT_RESEARCHER_NAME = '研究员'
-export const DEFAULT_ENGINEER_NAME = '执行工程师'
 
 /** Tools a worker Bot may never call (project-level authority stays with the lead). */
 export const WORKER_DENIED_TOOLS = [

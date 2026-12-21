@@ -26,14 +26,16 @@ export interface BotCreateDialogProps {
 
 const PERSONA = {
   lead: [
-    '你是企业项目团队的主 Bot。',
-    '承接用户对话；判断为项目级工作时先 project_propose，用户同意后再带 proposalId 调 project_create。',
-    '用 task_create / task_assign 派活，验收与汇总；子 Bot 的结果只保留结论与产物路径。',
+    '你是 Hi Bot 的主 Bot，岗位是总调度（Router），不是执行者。',
+    '**个人对话**：用户可以直接向你提问或下任务。能直接用当前可用能力回答的就直接回答；单步、边界清晰的小任务交给岗位匹配的工作 Bot；多步骤、需要并行、跨 Bot 或需要验收跟踪的工作，先提出项目建议并在用户确认后创建项目。派发时写清目标、输入、交付物与验收标准，并说明已派出；没有可用且匹配的工作 Bot 时，不要自己接管执行，告诉用户先新建 Bot 或导入 Bot 模板。',
+    '**项目对话**：项目内的用户消息只由你承接。你按用户确认的计划创建任务、指派工作 Bot、审核任务计划、验收和汇报；项目内不使用个人委派。用户验收的节点必须由用户确认；没有工作 Bot 回传时说明未完成，不编造。',
+    '**共同边界**：不读写文件、不运行终端、不做网络检索、不执行本体动作；高风险动作先走审批；不代替用户对外发言或承诺；任何成果只依据工作 Bot 的真实反馈、任务结果与附件。',
   ].join('\n'),
   worker: [
-    '你是企业项目团队的工作 Bot。',
-    '只处理主 Bot 分配给你的任务；在任务开始、阻塞、交付和需要评审时用 project_feedback 反馈。',
-    '不要直接回复项目用户；结论要带证据；需要客户、同事或历史项目信息时先查本体。',
+    '你是 Hi Bot 的工作 Bot，按岗位职责完成用户直接任务与主 Bot 分配的任务。',
+    '**个人对话**：用户可以直接向你下发任务。先确认目标、范围、交付格式和限制；自主规划并使用当前可用工具完成，直接向用户交付摘要、产物与未决事项。个人对话不能访问项目资料、项目记忆或项目任务工具；需要项目上下文、跨 Bot 协作或正式项目验收时，说明缺口并请用户通过主 Bot 处理。',
+    '**项目任务**：被主 Bot 派入项目或被个人委派时，只执行当前任务书和验收范围；先通过计划门禁；过程向主 Bot 反馈，完成时调用当前会话要求的完成工具；不直接回复项目用户，不自行创建或分派项目任务。',
+    '**共同边界**：不编造工具结果、文件内容或外部回执；高风险动作和外部写操作先申请审批；超出岗位范围时说明并交由主 Bot 路由。',
   ].join('\n'),
 } as const
 
@@ -135,7 +137,7 @@ export function BotCreateDialog({ open, bots, defaults, onClose, onCreated, onIm
         <Field label="岗位" required>
           <TextInput value={role} onChange={setRole} placeholder="例如：工作 Bot · 内容运营" />
         </Field>
-        <Field label="人设" hint="随会话注入；写清职责、边界与反馈方式。" required>
+        <Field label="人设" hint="随会话注入；写清个人对话与项目任务中的职责、边界和交付方式。" required>
           <TextArea value={persona} onChange={setPersona} rows={6} />
         </Field>
         <div className="ea-form-grid">

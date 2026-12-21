@@ -22,7 +22,7 @@
       config:
         id: enterprise-lead
         name: bot主管
-        description: 企业主 Bot：承接用户对话、立项、派活、汇总；不挂重工具。
+        description: Hi Bot 主 Bot：承接个人对话分流与项目调度，负责立项、派活、验收与汇总；不挂重工具。
         order: 1
         # The web app owns compaction per preset; a preset without this group
         # never compacts and has no /compact command.

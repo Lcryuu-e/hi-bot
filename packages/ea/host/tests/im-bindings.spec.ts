@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createStore, nowIso } from '../src/store.ts'
 import { ImBindingError, ImBindingService } from '../src/services/im-bindings.ts'
+import { addTestWorker } from './fixtures.ts'
 
 const roots: string[] = []
 afterEach(() => {
@@ -22,7 +23,7 @@ function setup() {
   roots.push(root)
   const store = createStore(root)
   const lead = store.getLeadBot()!
-  const worker = store.allBots().find(bot => bot.kind === 'worker')!
+  const worker = addTestWorker(store, 'bot_test_worker', '测试工作 Bot')
   const now = nowIso()
   store.setSessionLink({ sessionId: 'session-lead', botId: lead.id, kind: 'lead', projectId: 'proj_1', createdAt: now })
   store.setSessionLink({ sessionId: 'session-worker-personal', botId: worker.id, kind: 'personal', createdAt: now })

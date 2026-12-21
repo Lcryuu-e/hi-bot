@@ -51,6 +51,33 @@ export interface BotAvatarGaze {
   readonly y: number
 }
 
+/** Fixed look for one of the three large Bot shortcut cards. */
+export interface BotShortcutLook {
+  /** Slot color; large cards do not follow the Bot's own avatarColor. */
+  readonly color: string
+  /** Large cards only use round or square marks. */
+  readonly shape: 'circle' | 'square'
+}
+
+/** Slot palette: lead, second worker, third worker. */
+const SHORTCUT_LOOKS: readonly BotShortcutLook[] = [
+  { color: AVATAR_COLORS[0], shape: 'circle' },
+  { color: AVATAR_COLORS[1], shape: 'square' },
+  { color: AVATAR_COLORS[2], shape: 'circle' },
+]
+
+/** Fallback used only if a caller renders more than three large shortcut cards. */
+const DEFAULT_SHORTCUT_LOOK: BotShortcutLook = { color: AVATAR_COLORS[0], shape: 'circle' }
+
+/**
+ * Return the fixed look for one large shortcut slot.
+ * @param index - Slot index (0-2) in the Bot hub.
+ * @returns the fixed color and silhouette for that slot.
+ */
+export function botShortcutLook(index: number): BotShortcutLook {
+  return SHORTCUT_LOOKS[index] ?? DEFAULT_SHORTCUT_LOOK
+}
+
 /** Props of one large Bot mark. */
 export interface BotAvatarProps {
   /** Solid silhouette color. */

@@ -13,7 +13,7 @@ import { useMemo, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Bot } from '@ea/shared'
 import { useApiData } from '../data.ts'
 import { botsApi } from '../api.ts'
-import { BotAvatar, botAvatarColor, botAvatarListColor, botAvatarListShape, botAvatarShape, type BotAvatarGaze, type BotAvatarShape } from '../components/BotAvatar.tsx'
+import { BotAvatar, botAvatarColor, botAvatarListColor, botAvatarListShape, botAvatarShape, botShortcutLook, type BotAvatarGaze, type BotAvatarShape } from '../components/BotAvatar.tsx'
 
 /** Owner share passed by the sidebar shell. */
 export interface EaSidebarOwnerProps {
@@ -28,9 +28,6 @@ export interface EaSidebarInjected {
   /** Open one Bot's personal conversation. */
   readonly openBot: (botId: string) => void
 }
-
-/** Fallback for the three large shortcut marks. */
-const DEFAULT_COLOR = '#2ee59d'
 
 /** Stable role label for the compact row's second line; never a Session title. */
 function conversationPreview(bot: Bot): string {
@@ -59,9 +56,10 @@ function botRow(bot: Bot, active: boolean, color: string, shape: BotAvatarShape,
 }
 
 /** One large shortcut card whose eye holes follow the pointer. */
-function BotTile({ bot, active, shape, onOpen }: {
+function BotTile({ bot, active, color, shape, onOpen }: {
   bot: Bot
   active: boolean
+  color: string
   shape: 'circle' | 'square'
   onOpen: () => void
 }): ReactNode {
@@ -86,7 +84,7 @@ function BotTile({ bot, active, shape, onOpen }: {
       title={bot.role}
     >
       <span className="ea-tile-face">
-        <BotAvatar color={bot.avatarColor ?? DEFAULT_COLOR} size={60} shape={shape} gaze={gaze} />
+        <BotAvatar color={color} size={60} shape={shape} gaze={gaze} />
       </span>
       <span className="ea-tile-label">{bot.name}</span>
     </button>
@@ -128,15 +126,19 @@ export function EaSidebar(props: EaSidebarOwnerProps & EaSidebarInjected): React
   return (
     <div className="ea-side">
       <div className="ea-tiles">
-        {big.map((bot, index) => (
-          <BotTile
-            key={bot.id}
-            bot={bot}
-            active={props.activeBotId === bot.id}
-            shape={index === 1 ? 'square' : 'circle'}
-            onOpen={() => { props.openBot(bot.id) }}
-          />
-        ))}
+        {big.map((bot, index) => {
+          const look = botShortcutLook(index)
+          return (
+            <BotTile
+              key={bot.id}
+              bot={bot}
+              active={props.activeBotId === bot.id}
+              color={look.color}
+              shape={look.shape}
+              onOpen={() => { props.openBot(bot.id) }}
+            />
+          )
+        })}
       </div>
       {small.length > 0 ? (
         <div className="ea-side-list">

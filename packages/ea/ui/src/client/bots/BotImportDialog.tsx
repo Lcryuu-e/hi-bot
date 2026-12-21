@@ -24,10 +24,10 @@ interface DesktopFileActionsLike {
   save: (input: { url: string; name?: string; mediaType?: string; mode: 'download' | 'saveAs' }) => Promise<DesktopSaveResult>
 }
 
-function browserDownload(url: string): void {
+function browserDownload(url: string, filename: string): void {
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = 'bot-template.md'
+  anchor.download = filename
   anchor.rel = 'noopener'
   document.body.appendChild(anchor)
   anchor.click()
@@ -38,7 +38,7 @@ function browserDownload(url: string): void {
 export function BotImportDialog({ open, onClose, onImported }: BotImportDialogProps): ReactNode {
   const [markdown, setMarkdown] = useState('')
   const [preview, setPreview] = useState<BotImportPreview | undefined>(undefined)
-  const [busy, setBusy] = useState<'preview' | 'import' | 'template' | undefined>(undefined)
+  const [busy, setBusy] = useState<'preview' | 'import' | 'template' | 'spec' | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [notice, setNotice] = useState<string | undefined>(undefined)
   const [fileName, setFileName] = useState<string | undefined>(undefined)
@@ -86,7 +86,7 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
     const desktop = (window as Window & { dshDesktop?: { fileActions?: DesktopFileActionsLike } }).dshDesktop?.fileActions
     if (desktop === undefined) {
       const url = new URL(`${API_BASE}/api/bots/import/template?download=1`, window.location.href).href
-      browserDownload(url)
+      browserDownload(url, 'bot-template.md')
       void botsApi.importTemplate().then((result) => {
         setMarkdown(current => current.trim() === '' ? result.content : current)
         setPreview(undefined)
@@ -110,6 +110,38 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
         if (saved.status === 'saved') setNotice(`模板已保存到：${saved.path ?? '下载目录'}`)
         if (saved.status === 'requested') setNotice('已发起下载，请查看系统下载记录。')
         if (saved.status === 'error') setError('模板保存失败，请重试。')
+      } finally {
+        URL.revokeObjectURL(blobUrl)
+      }
+    })
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+      .finally(() => setBusy(undefined))
+  }
+
+  const downloadDesignSpec = (): void => {
+    if (busy !== undefined) return
+    setError(undefined)
+    setNotice(undefined)
+    const desktop = (window as Window & { dshDesktop?: { fileActions?: DesktopFileActionsLike } }).dshDesktop?.fileActions
+    if (desktop === undefined) {
+      const url = new URL(`${API_BASE}/api/bots/import/design-spec?download=1`, window.location.href).href
+      browserDownload(url, 'HIBOT-BOT-DESIGN.md')
+      setNotice('已发起设计规范下载，请查看浏览器下载记录。')
+      return
+    }
+    setBusy('spec')
+    void botsApi.importDesignSpec().then(async (result) => {
+      const blobUrl = URL.createObjectURL(new Blob([result.content], { type: 'text/markdown' }))
+      try {
+        const saved = await desktop.save({
+          url: blobUrl,
+          name: result.filename,
+          mediaType: 'text/markdown',
+          mode: 'download',
+        })
+        if (saved.status === 'saved') setNotice(`设计规范已保存到：${saved.path ?? '下载目录'}`)
+        if (saved.status === 'requested') setNotice('已发起下载，请查看系统下载记录。')
+        if (saved.status === 'error') setError('设计规范保存失败，请重试。')
       } finally {
         URL.revokeObjectURL(blobUrl)
       }
@@ -162,6 +194,7 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
         <div className="ea-control-actions">
           <button type="button" className="ea-btn" onClick={onClose} disabled={busy !== undefined}>取消</button>
           <button type="button" className="ea-btn" onClick={downloadTemplate} disabled={busy !== undefined}>{busy === 'template' ? '保存中…' : '下载模板'}</button>
+          <button type="button" className="ea-btn" onClick={downloadDesignSpec} disabled={busy !== undefined}>{busy === 'spec' ? '保存中…' : '下载设计规范'}</button>
           <button type="button" className="ea-btn" onClick={parse} disabled={busy !== undefined}>{busy === 'preview' ? '解析中…' : '解析预览'}</button>
           <button type="button" className="ea-btn ea-btn-primary" onClick={importBot} disabled={preview === undefined || busy !== undefined}>
             {busy === 'import' ? '导入中…' : '导入 Bot'}
@@ -182,7 +215,7 @@ export function BotImportDialog({ open, onClose, onImported }: BotImportDialogPr
           />
           {fileName === undefined ? <span className="ea-role">或直接粘贴 Markdown 内容</span> : <span className="ea-role">已选择：{fileName}</span>}
         </div>
-        <Field label="Markdown 模板" required hint="包含名称、岗位、人设、岗位要求、工作说明、约束。">
+        <Field label="Markdown 模板" required hint="包含名称、岗位、人设、岗位要求、工作说明、约束；配套规范可点「下载设计规范」。">
           <TextArea value={markdown} onChange={(value) => { setMarkdown(value); setPreview(undefined) }} rows={12} placeholder="粘贴 Bot 模板…" />
         </Field>
         {error !== undefined ? <p className="ea-error">{error}</p> : null}

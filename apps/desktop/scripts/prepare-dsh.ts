@@ -155,6 +155,9 @@ async function main(): Promise<void> {
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:ontology', async () => {
       copyOntologyDomains(DSH_OUTPUT_ROOT, resolve(APP_ROOT, '..', '..'))
     })
+    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:bot-design-doc', async () => {
+      copyFileSync(resolve(APP_ROOT, '..', '..', 'HIBOT-BOT-DESIGN.md'), join(DSH_OUTPUT_ROOT, 'HIBOT-BOT-DESIGN.md'))
+    })
     writeFileSync(join(DSH_OUTPUT_ROOT, 'package.json'), `${JSON.stringify({
       name: '@deepseek-ai/dsh-desktop-runtime', private: true, version: release.version, type: 'module',
       dependencies: Object.fromEntries(packageSet.packages.map(entry => [entry.name, entry.version])),
@@ -163,6 +166,9 @@ async function main(): Promise<void> {
       if (!existsSync(join(DSH_OUTPUT_ROOT, 'node_modules', DESKTOP_HOST_PACKAGE, file))) {
         throw new Error(`desktop runtime: missing private Host file ${file}`)
       }
+    }
+    if (!existsSync(join(DSH_OUTPUT_ROOT, 'HIBOT-BOT-DESIGN.md'))) {
+      throw new Error('desktop runtime: missing Bot design standard')
     }
     if (!existsSync(join(DSH_OUTPUT_ROOT, 'node_modules', '@deepseek-ai', `libreoffice-kit-${officeEngine}`, 'prebuilds.json'))) {
       throw new Error(`desktop runtime: missing required LibreOffice engine ${officeEngine}`)

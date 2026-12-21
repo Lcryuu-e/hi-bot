@@ -336,6 +336,7 @@ export const botsApi = {
   get: (id: string) => get<Bot>(`/api/bots/${enc(id)}`),
   create: (input: BotCreate) => post<Bot>('/api/bots', input),
   importTemplate: () => get<{ filename: string; content: string }>('/api/bots/import/template'),
+  importDesignSpec: () => get<{ filename: string; content: string }>('/api/bots/import/design-spec'),
   previewImport: (markdown: string) => post<BotImportPreview>('/api/bots/import/preview', { markdown }, { timeoutMs: 30000 }),
   importMarkdown: (markdown: string) => post<Bot>('/api/bots/import', { markdown }, { timeoutMs: 30000 }),
   patch: (id: string, input: BotPatch) => patch<Bot>(`/api/bots/${enc(id)}`, input),

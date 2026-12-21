@@ -46,6 +46,7 @@ import type { TaskService } from './services/tasks.ts'
 import type { TriggerService } from './services/triggers.ts'
 import type { DelegationsService } from './services/delegations.ts'
 import type { CalendarService } from './services/calendar.ts'
+import { BOT_DESIGN_DOC_FILENAME, readBotDesignDoc } from './services/bot-design-doc.ts'
 import { BOT_IMPORT_TEMPLATE, BotImportError, importBotMarkdown, parseBotMarkdown } from './services/bot-import.ts'
 import { acceptProjectStage, approveProjectPlan, PlanStateError, refreshProjectPlan } from './services/project-plan.ts'
 import { SteerInputError, TaskStateError } from './services/tasks.ts'
@@ -319,6 +320,24 @@ async function route(
         return
       }
       sendJson(res, 200, { filename: 'bot-template.md', content: BOT_IMPORT_TEMPLATE })
+      return
+    }
+    if (segments.length === 4 && segments[3] === 'design-spec' && method === 'GET') {
+      let content: string
+      try {
+        content = readBotDesignDoc()
+      } catch {
+        throw new HttpError(503, 'BOT_DESIGN_UNAVAILABLE', 'Bot 设计规范文件不可用，请重新安装 Hi Bot。')
+      }
+      if (query.get('download') === '1') {
+        res.statusCode = 200
+        res.setHeader('content-type', 'text/markdown; charset=utf-8')
+        res.setHeader('content-disposition', `attachment; filename="${BOT_DESIGN_DOC_FILENAME}"`)
+        res.setHeader('cache-control', 'no-store')
+        res.end(content)
+        return
+      }
+      sendJson(res, 200, { filename: BOT_DESIGN_DOC_FILENAME, content })
       return
     }
     if (segments.length === 4 && segments[3] === 'preview' && method === 'POST') {

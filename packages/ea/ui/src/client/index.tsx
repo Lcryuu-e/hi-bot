@@ -17,6 +17,8 @@ import { createPortal } from 'react-dom'
 import type { Bot, WorkspaceDefaults } from '@ea/shared'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
+// Declares `ctx.commandUi` on the client Context (the command UI plugin owns the service).
+import type {} from '@deepseek-ai/dsh-client-ui-commands/client'
 // Declares `ctx.contextMenus` on the client Context (the context-menu plugin owns the service).
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 // Declares `ctx.slots` on the client Context (the renderer owns the service).
@@ -25,6 +27,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 // Declares the `settings.section` slot used by the enterprise settings page.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -72,6 +75,7 @@ import { createShellStore, type ShellStore } from './state.ts'
 import { createLinkIndex, type LinkIndex } from './session/links.ts'
 import { registerSessionMenus } from './session/sessionMenu.ts'
 import { installNavigation, type EaNavigation } from './navigation.ts'
+import { DocCoeditAction } from './documents/DocCoeditAction.tsx'
 
 /** Services the plugin body needs. */
 export const inject = [
@@ -725,6 +729,10 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => installNavigation(navigation), 'ea-ui: navigation')
   installStyles(ctx)
   installHeroBrand(ctx)
+  // Hi Bot's plan flow is EA's plan_submit; keep the upstream /plan command out of the menu.
+  ctx.inject(['commandUi'], (scope) => {
+    scope.commandUi.hide('plan')
+  })
   installProjectRows(ctx, shell)
   installPanels(ctx, shell)
   installSidebar(ctx, shell, links)
@@ -826,6 +834,12 @@ export function apply(ctx: ClientContext): void {
     return row?.kind === 'personal' ? row.botId : undefined
   }
   ctx.effect(() => installBotRightSeat(ctx as never, resolveBotId), 'ea-ui: bot right seat')
+
+  // AI co-creation entry in the shared document preview header.
+  ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document.actions', () => ctx.slots.register(
+    { name: 'sidebar.right.tab.document.actions', id: 'ea-doc-coedit', order: 50 },
+    DocCoeditAction as never,
+  )), 'ea-ui: document coedit')
 }
 
 export default { inject, apply }

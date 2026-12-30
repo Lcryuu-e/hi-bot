@@ -2,6 +2,27 @@
 
 _Read this first when starting a fresh session; update it at each milestone._
 
+## Latest milestone — AI 共创真实接入（2026-12-28）
+
+- 文档预览头部新增「AI 共创」action（`packages/ea/ui/src/client/documents/DocCoeditAction.tsx`），以全屏 iframe 打开当前文档；保存返回后按钮变为「继续共创」。
+- 编辑器页面位于 `apps/web/public/previews/ai-coedit/`，只接受 `embed=1&path=...&sessionId=...`，已移除样本文档与本地 mock 改写；产品页随 Web 构建发布。
+- EA Host 新接口 `/enterprise/api/documents/{load,save,ai,complete}`：真实 `.md` / `.docx` / `.xlsx` 读写，版本校验（冲突返回 409），Word/Excel/Markdown 转换，模型改写与完成摘要。
+- 产出 Bot 归属优先取任务产物 `task.assigneeBotId` 与委派 `delegation.botId`；未登记的工作区文件走当前会话链接。无法识别时由用户明确选择，不默认主 Bot。
+- 模型调用走 `ctx.llm`，使用产出 Bot 的 provider/model、persona、profile、Bot 记忆快照和项目记忆；客户端不持有密钥。完成时只写一条项目共享记忆摘要，并向主 Bot 写交付交接；个人委派写给父会话，不写主 Bot 私有记忆。
+- 已知边界：Markdown 只保留标准 Markdown 格式；Word 转换会简化页眉页脚和复杂版式；Excel 只编辑首个工作表，其余保留；单表上限 500 行 × 100 列。
+- 验证：`pnpm exec vitest run packages/ea/host/tests/document-coedit.spec.ts`（3 项通过）；临时真实 Host 组合下的浏览器验证覆盖 Markdown/Excel 编辑、自动保存、保存返回、完成与产出 Bot 选择；另在隔离的真实 Web 组合（独立 DSH_HOME/HIBOT_HOME）中验证了预览头部入口、iframe 加载和真实 DeepSeek 模型改写落盘。未执行桌面安装包构建。
+- 修复：连续编辑同一段时，整段选择（含三击和选区尾部空行）不再把文字移出段落；修改记录改为引用原块，选区收窄到实际文字，重复修改与回撤已复测。
+- AI 上下文收紧：首次改写读取一次全文生成文档记忆，后续每次只带文档记忆、实时大纲、章节路径、当前段落/表格行和 Bot/项目记忆，不再每次带全文。后续每次改写只调用一次模型，已移除逐次改前分析和「修改依据」UI。
+- 修复：含「结合全文」「保持全文方向和目标」的局部指令不再误判为整篇改写；明确的「全文润色」仍走整篇保护提示。
+- 修复：重点词汇标注此前被当作整段改写。现在按 mark 任务处理：模型只返回原文中的 2–6 个关键词，Host 校验不是整段且长度受限，编辑器只标记这些词而不改正文；Word 使用原生高亮，Markdown 改用加粗，修改记录列出已标注词并可回撤。
+- 修复：Excel 共创保存后原生预览仍显示旧内容或公式结果为空。保存返回会主动刷新原生预览，表格渲染器在收到新工作簿字节后重新挂载；保存时写入编辑器计算出的公式缓存结果，保留公式本身。实测 A1 修改和 C4 的 AVERAGE 结果保存后立即同步。Word 原生高亮在重开再保存后也保留。
+- 后续：富文本 Word/Markdown 保真与 provider 429 节流。
+
+## 2026-12-29 — /plan 菜单隐藏
+
+- Hi Bot 的斜杠菜单不再显示上游 `/plan`：EA UI 调用 `commandUi.hide('plan')`；命令仍保留，手输 `/plan` 仍可执行。`/compact` 与 EA 的 `plan_submit` 计划流程不变。
+- 验证：`ui-commands` 152 项、EA UI 4 项单测通过；隔离 HiBot 预览的标准模式主 Bot 菜单已无 `/plan`。
+
 ## Current state (2026-12-21)
 
 - Product repo: `dsh-app/` (branch `ea-app`).

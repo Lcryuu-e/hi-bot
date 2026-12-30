@@ -69,6 +69,8 @@ function submittedCommandName(line: string): string {
 interface LiveState {
   readonly contributions: Map<string, CommandContribution>
   readonly decorations: Map<string, CommandDecoration>
+  /** Menu-hidden command names and their active hide-registration counts. */
+  readonly hidden: Map<string, number>
   readonly popups: WeakMapWithValues<SessionBinding, PopupSelectController<ClientSessionContext>>
 }
 
@@ -80,6 +82,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   private readonly live: LiveState = {
     contributions: new Map(),
     decorations: new Map(),
+    hidden: new Map(),
     popups: new WeakMapWithValues(),
   }
   /** `command`-namespace translator (composer refusal notices). */
@@ -145,6 +148,27 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
       contributions.set(contribution.name, contribution)
       return () => { contributions.delete(contribution.name) }
     }, 'command.register()')
+    return () => { void dispose() }
+  }
+
+  /**
+   * Hide one command from future slash-menu candidate lists while keeping its
+   * registration (a host command keeps its catalog row and typed execution; a
+   * client contribution stays registered). Hides are reference-counted per
+   * name and ride the caller's fiber.
+   * @param name - command name without the leading slash.
+   * @returns the disposer releasing this hide registration.
+   */
+  hide(name: string): () => void {
+    const dispose = this.ctx.effect(() => {
+      const { hidden } = this.live
+      hidden.set(name, (hidden.get(name) ?? 0) + 1)
+      return () => {
+        const remaining = (hidden.get(name) ?? 1) - 1
+        if (remaining <= 0) hidden.delete(name)
+        else hidden.set(name, remaining)
+      }
+    }, 'command.hide()')
     return () => { void dispose() }
   }
 
@@ -245,7 +269,9 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
         ...(contribution.icon === undefined ? {} : { icon: contribution.icon }),
       })
     }
-    const visible = rows.filter(c => req.position === 'leading' || c.hint === undefined)
+    const visible = rows
+      .filter(c => !this.live.hidden.has(c.name))
+      .filter(c => req.position === 'leading' || c.hint === undefined)
     return req.query === '' ? sectionRows(visible, this.t) : rankByName(visible, req.query)
   }
 

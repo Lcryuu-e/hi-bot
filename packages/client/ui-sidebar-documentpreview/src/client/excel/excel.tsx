@@ -9,7 +9,7 @@ import type { LoadedExcelBodyProps } from './LazyExcelBody.tsx'
 import { parseExcel } from './parse.ts'
 import css from './ExcelBody.module.css'
 
-type State = { data: Uint8Array<ArrayBuffer>; format: ExcelFormat } & ({ value: ExcelPreview } | { error: string })
+type State = { data: Uint8Array<ArrayBuffer>; format: ExcelFormat; revision: number } & ({ value: ExcelPreview } | { error: string })
 const scopedStyles = `@scope ([data-excel-preview]) { ${fortuneCss} }`
 
 /**
@@ -22,14 +22,16 @@ export function ExcelBody({ content, format, limits, t, loading }: LoadedExcelBo
   const data = content.kind === 'bytes' ? content.data : undefined
   const [state, setState] = useState<State>()
   const [attempt, setAttempt] = useState(0)
+  const revisionRef = useRef(0)
   const workbookRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (data === undefined) return
     const controller = new AbortController()
+    const revision = ++revisionRef.current
     setState(undefined)
     void parseExcel(data, format, limits, controller.signal).then(
-      (value) => { if (!controller.signal.aborted) setState({ data, format, value }) },
-      (error: unknown) => { if (!controller.signal.aborted) setState({ data, format, error: error instanceof Error ? error.message : 'invalid' }) },
+      (value) => { if (!controller.signal.aborted) setState({ data, format, revision, value }) },
+      (error: unknown) => { if (!controller.signal.aborted) setState({ data, format, revision, error: error instanceof Error ? error.message : 'invalid' }) },
     )
     return () => { controller.abort() }
   }, [data, format, limits, attempt])
@@ -60,7 +62,7 @@ export function ExcelBody({ content, format, limits, t, loading }: LoadedExcelBo
           <IconWarningTriangleOutlineRegular size={14} />
         </button>
       </Tooltip>}
-      <Workbook key={`${attempt}:${t('language')}`} data={state.value.sheets} lang={t('language')}
+      <Workbook key={`${state.revision}:${attempt}:${t('language')}`} data={state.value.sheets} lang={t('language')}
         allowEdit={false} showToolbar={false} showFormulaBar showSheetTabs forceCalculation={false}
         cellContextMenu={['copy']} headerContextMenu={[]} sheetTabContextMenu={[]} filterContextMenu={[]} />
     </div>

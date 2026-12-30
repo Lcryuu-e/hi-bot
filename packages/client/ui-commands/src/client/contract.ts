@@ -139,6 +139,15 @@ export interface CommandUiContract {
    */
   register(contribution: CommandContribution): () => void
   /**
+   * Hide one command from future slash-menu candidate lists without
+   * unregistering it: a host command keeps its catalog row and typed
+   * execution, and a client contribution stays registered. Hides affect menus
+   * opened after the call and are reference-counted per name.
+   * @param name - command name without the leading slash.
+   * @returns effect disposer that releases this hide registration.
+   */
+  hide(name: string): () => void
+  /**
    * Hang a bare-invocation decoration on one host command; effect disposer.
    * Duplicate names throw at registration.
    */

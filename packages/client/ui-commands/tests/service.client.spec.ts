@@ -301,6 +301,30 @@ describe('candidates', () => {
     expect(names).toEqual(['plan'])
   })
 
+  it('hides a command from the menu while typed execution and reference-counted unhide still work', async () => {
+    const { command, source, executeCalls } = await bench()
+    const first = command.hide('plan')
+    const second = command.hide('plan')
+    const names = async () => (await source.candidates(proj('s1'), req(''))).map(c => c.name)
+    await expect(names()).resolves.toEqual(['goal'])
+
+    first()
+    await expect(names()).resolves.toEqual(['goal'])
+
+    await expect(source.matchEnter!(
+      proj('s1'),
+      '/plan',
+      new AbortController().signal,
+      { attachments: 0 },
+    )).resolves.toBe('handled')
+    await vi.waitFor(() => {
+      expect(executeCalls).toEqual([{ sessionId: sid('s1'), line: '/plan', images: [] }])
+    })
+
+    second()
+    await expect(names()).resolves.toEqual(['goal', 'plan'])
+  })
+
   it('merges available contributions and filters unavailable ones with the per-call projection', async () => {
     const { command, source } = await bench()
     const available = vi.fn((session: ClientSessionContext) => session.sessionId === sid('s1'))

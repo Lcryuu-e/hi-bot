@@ -97,6 +97,23 @@ body[data-ea-mode="projects"] button[aria-label*="新建会话"] { display: none
 .ea-linklike { appearance: none; border: none; background: none; color: var(--ea-blue); cursor: pointer; font-size: 12px; padding: 0; }
 .ea-linklike:hover { text-decoration: underline; }
 
+/* ---------- document AI co-creation ---------- */
+.ea-doc-coedit-action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  flex: none; height: 24px; padding: 0 7px; box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l4, #d5d9e0); border-radius: var(--dsw-radius-sm, 6px);
+  background: none; color: var(--dsw-alias-label-primary, #1a1d23);
+  font-family: var(--dsw-font-family, inherit); font-size: 11px; line-height: 16px; font-weight: 550;
+  white-space: nowrap; cursor: pointer;
+}
+.ea-doc-coedit-action:hover { background: var(--dsw-alias-interactive-bg-hover, #f1f3f6); }
+.ea-doc-coedit-action:focus-visible { outline: 2px solid var(--dsw-alias-focus-ring, #4d6bfe); outline-offset: 1px; }
+.ea-doc-coedit-overlay {
+  position: fixed; inset: 0; z-index: 1500; display: flex;
+  background: #0c0e0f; align-items: stretch; justify-content: stretch;
+}
+.ea-doc-coedit-frame { display: block; width: 100%; height: 100%; border: 0; background: #0c0e0f; }
+
 /* ---------- pills & badges ---------- */
 .ea-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 550; background: var(--ea-subtle); color: var(--ea-sub); }
 .ea-pill-ok { color: var(--ea-green); background: var(--ea-green-bg); }

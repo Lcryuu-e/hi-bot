@@ -32,6 +32,8 @@ apps\desktop\.desktop-build\targets\win-x64\unsigned-artifacts\hi-bot-0.2.2-rc.6
 
 也可以在 GitHub Release 页面下载该 tag 的 `Source code (zip)`，解压后进入仓库目录执行同样命令。请使用 tag 对应的源码，不要用 `master`；Hi Bot 的开发分支是 `ea-app`。
 
+如果你拿到的是已经解压的本地源码包 `hi-bot-0.2.2-rc.6-source.zip`，进入 `hi-bot-0.2.2-rc.6/` 后从下面的 `corepack enable` 开始执行，跳过 `git clone` / `git fetch` / `git checkout` 三步。
+
 ## 构建机要求
 
 - Windows 10/11 x64。
@@ -99,6 +101,8 @@ DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL=3
 pnpm run package:desktop:win:x64:unsigned --check
 ```
 
+如果当前 PowerShell 继承了 `ELECTRON_RUN_AS_NODE=1`，先执行 `Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue`；否则 Electron 会以 Node 模式启动，运行时冒烟会失败。
+
 完整构建会先执行仓库构建，再准备目标运行时、执行打包运行时 smoke 检查，最后生成 NSIS 安装包：
 
 ```powershell
@@ -139,5 +143,6 @@ $env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"
 - `requires an HTTPS origin` / `must be set to a non-empty value`：`.env.windows` 中选中的更新策略字段缺失或格式不对。
 - `vswhere` / `Visual Studio C++ build tools are not installed`：补装 VS 2022 Build Tools 的 C++ x64 组件和 Windows SDK。
 - 依赖安装提示 lockfile 不一致：不要改 `pnpm-lock.yaml`，重新执行 `pnpm install --frozen-lockfile`。
+- 冒烟停在 `runtime payload: pty`，并提示无法创建 PTY / `posix_openpt`：当前终端或沙箱不允许创建 PTY。换普通 PowerShell 或退出沙箱后重试；不要删除冒烟检查。
 
 仓库内置的 `.github/workflows/windows-package.yml` 使用自托管 Windows runner（标签 `dsh-win-package-trial`），不是 GitHub 托管机器；没有该 runner 时请使用上面的本地命令。

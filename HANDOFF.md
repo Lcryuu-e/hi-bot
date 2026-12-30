@@ -2,7 +2,15 @@
 
 _Read this first when starting a fresh session; update it at each milestone._
 
-## Latest milestone — AI 共创真实接入（2026-12-28）
+## 2026-12-30 — 0.2.2-rc.6 本地打包
+
+- 版本已 bump 到 `0.2.2-rc.6`；tag `v0.2.2-rc.6` 指向发布记录提交。GitHub Release：`https://github.com/Lcryuu-e/hi-bot/releases/tag/v0.2.2-rc.6`（推送 `ea-app` 和该 tag 后生效）。
+- 新包：`dsh-app/apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/hi-bot-0.2.2-rc.6-mac-arm64-unsigned.dmg`（284,698,049 B；SHA-256 `f75465b0b6f8181aadf43ad4de4f263dbf48bb6429f18c318a5d8d462317772f`）。未签名，打包冒烟通过。
+- 包含：文档 AI 共创真实接入；Excel/Word 原生预览刷新；`/plan` 菜单隐藏；Windows x64 打包指南 [HIBOT-WINDOWS-BUILD.md](HIBOT-WINDOWS-BUILD.md)。
+- Windows：本机不能交叉构建。rc.5 的 Release 同时附有 `hi-bot-0.2.2-rc.5-win-x64-unsigned.exe`，本次在 Windows x64 上按指南打包后再补资产。
+- 打包修复：文档编辑把 ExcelJS 带入 Host runtime，`exceljs@4.4.0` 补丁从 `workspace-only` 改为 `shared`；pty 冒烟失败是沙箱阻止 `posix_openpt`，不是产品问题。
+
+## 2026-12-28 — AI 共创真实接入
 
 - 文档预览头部新增「AI 共创」action（`packages/ea/ui/src/client/documents/DocCoeditAction.tsx`），以全屏 iframe 打开当前文档；保存返回后按钮变为「继续共创」。
 - 编辑器页面位于 `apps/web/public/previews/ai-coedit/`，只接受 `embed=1&path=...&sessionId=...`，已移除样本文档与本地 mock 改写；产品页随 Web 构建发布。
@@ -23,39 +31,42 @@ _Read this first when starting a fresh session; update it at each milestone._
 - Hi Bot 的斜杠菜单不再显示上游 `/plan`：EA UI 调用 `commandUi.hide('plan')`；命令仍保留，手输 `/plan` 仍可执行。`/compact` 与 EA 的 `plan_submit` 计划流程不变。
 - 验证：`ui-commands` 152 项、EA UI 4 项单测通过；隔离 HiBot 预览的标准模式主 Bot 菜单已无 `/plan`。
 
-## Current state (2026-12-21)
+## Current state (2026-12-30)
 
 - Product repo: `dsh-app/` (branch `ea-app`).
-- GitHub: `https://github.com/Lcryuu-e/hi-bot` (private; `origin`). `upstream` remains `deepseek-ai/deepseek-harness`.
+- GitHub: `https://github.com/Lcryuu-e/hi-bot` (public; `origin`). `upstream` remains `deepseek-ai/deepseek-harness`.
 - Latest commits:
-  - `54c30ee3` — `release(dsh): 0.2.2-rc.5`.
-  - `ce4f5dd6` — keep the three large Bot avatars on fixed slot colors/shapes; compact rows retain generated adjacent-different looks.
-  - `cd698325` — `release(dsh): 0.2.2-rc.4`.
-- New package (0.2.2-rc.5):
-  `/Users/l-unicorn/Desktop/Hi Bot-0.2.2-rc.5-mac-arm64-unsigned.dmg`
-  - 279,866,270 B; SHA-256 `58f5e1772cf1fc81dea6f690f9123bbeccf385bd3336ec74c4921546c09fb56a`.
-  - GitHub Release: `https://github.com/Lcryuu-e/hi-bot/releases/tag/v0.2.2-rc.5` (DMG + SHA256SUMS.txt).
+  - `fb2548df` — `fix(desktop): ship the patched ExcelJS parser in the runtime`.
+  - `90dedfdd` — `release(dsh): 0.2.2-rc.6`.
+  - `b7b44216` — document AI co-creation, Excel/Word preview refresh, `/plan` menu hide, Windows build guide.
+  - `91864a16` — docs: record Hi Bot 0.2.2-rc.5 release.
+- New package (0.2.2-rc.6):
+  `dsh-app/apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/hi-bot-0.2.2-rc.6-mac-arm64-unsigned.dmg`
+  - 284,698,049 B; SHA-256 `f75465b0b6f8181aadf43ad4de4f263dbf48bb6429f18c318a5d8d462317772f`.
+  - GitHub Release: `https://github.com/Lcryuu-e/hi-bot/releases/tag/v0.2.2-rc.6` (DMG + SHA256SUMS.txt).
   - Unsigned. Packaging smoke passed.
 - Bot hub avatar rule: the three large shortcut slots use fixed looks in order — green circle, purple square, blue circle; they no longer read the Bot's stored avatarColor. Compact list rows still derive color and shape from the name with adjacent-different fallback.
 - The “导入 Bot 模板” dialog has two separate downloads: the importable Markdown template and the companion `HIBOT-BOT-DESIGN.md`; the import format is unchanged.
 - Fresh workspaces seed only `bot_lead`; default researcher and engineer are removed. Existing workspaces keep their saved worker Bots and saved persona; no automatic migration.
 - This workstation’s workspace was manually reset on 2026-12-21 at the user’s request. Backup: `/Users/l-unicorn/Desktop/HiBot-workspace-backup-20261221-114142`; login credentials and profile config were preserved. The user has since recreated a PRD worker Bot.
 - Bot design standard: [HIBOT-BOT-DESIGN.md](HIBOT-BOT-DESIGN.md). Seed, new-Bot dialog and both template downloads are aligned; existing saved personae remain preserved.
-- Last local verification: EA host + EA UI 144 passed; root typecheck, full build and packaging smoke passed. The full desktop suite was not rerun for this release.
+- Last local verification: focused tests passed (document co-creation 3, Excel preview 18, ui-commands 152, EA UI 4, runtime patch policy 16); root typecheck and full build passed; unsigned macOS packaging smoke passed. The full desktop suite was not rerun for this release.
 - User decisions: no data migration / no old-data relocation (F-4 out of scope). Other tests are owned by the test agent.
 
 ## Next step
 
-1. Test agent validates the rc.5 package (fixed top-three avatar slots, the two Bot downloads, and the new-Bot dialog); fix only real defects that come back.
-2. Do not re-run the full suite unless a shared surface changed.
-3. Future release bumps: `pnpm run release:dsh <version>` (creates the release commit); this fork tags GitHub releases as `v<version>`. DMG uploads go to GitHub Releases, not git.
-4. Upload future changes to `origin`; never push to `upstream`. Never request a GitHub token in chat.
+1. Test agent validates the rc.6 package (document AI co-creation, preview refresh, `/plan` menu hide); fix only real defects that come back.
+2. Add the Windows x64 asset and its SHA-256 to the Release after the Windows build.
+3. Do not re-run the full suite unless a shared surface changed.
+4. Future release bumps: `pnpm run release:dsh <version>` (creates the release commit); this fork tags GitHub releases as `v<version>`. DMG uploads go to GitHub Releases, not git.
+5. Upload future changes to `origin`; never push to `upstream`. Never request a GitHub token in chat.
 
 ## Working rules
 
 - Data root `~/.hibot` (override `HIBOT_HOME`); appId `com.hibot.desktop`.
-- Packaging (npm registry was flaky): `DSH_DESKTOP_NPM_REGISTRY=https://registry.npmmirror.com pnpm run package:desktop:mac:arm64:unsigned`.
+- Packaging (npm registry was flaky): `env -u ELECTRON_RUN_AS_NODE -u NODE_OPTIONS DSH_DESKTOP_NPM_REGISTRY=https://registry.npmmirror.com pnpm run package:desktop:mac:arm64:unsigned`. The runtime smoke needs PTY creation; if the agent sandbox blocks `posix_openpt`, retry with full host access rather than disabling the smoke.
 - Tests: `env -u ELECTRON_RUN_AS_NODE -u NODE_OPTIONS pnpm exec vitest run <targets>`.
+- GitHub CLI stores its token in macOS Keychain. The agent workspace-write sandbox cannot read Keychain and reports `gh auth status` as invalid; run `gh auth status`, `git push`, and `gh release` with full host access. Never ask for the token in chat.
 - Read only targeted ranges, pipe command output through `tail`/`head`, and run only the tests/builds the change needs.
 
 ## Token economy
